@@ -30,9 +30,14 @@ wait_for_map() {
     # Deliver the page intent again after startup if the first frame was still the welcome page.
     if [ "$attempt" -eq 5 ]; then
       adb shell am start -n "$pkg/.MainActivity" --ez demo true --es open devices
+    elif [ "$attempt" -eq 10 ]; then
+      # Re-delivering the intent can leave the same activity in front throughout startup.
+      shot map-before-restart
+      start_map
     fi
     sleep 2
   done
+  shot map-timeout
   echo "The Environments map did not load" >&2
   return 1
 }
