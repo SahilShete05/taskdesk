@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { loadConnectors, pinMs365Client } from './connectors.mjs'
 import { ms365Pin } from './msclient.mjs'
-import { recordSignin, tokenFile } from './signin.mjs'
+import { emailOf, googleAccount, recordSignin, signinState, tokenFile } from './signin.mjs'
 import { BIN, CONFIG_DIR, HOME, NODE } from './util.mjs'
 
 const PROBES = {
@@ -36,7 +36,9 @@ async function deviceLogin(name, c) {
   if (code !== 0) throw new Error(`${name}: the Microsoft login did not finish (exit ${code}).`)
 }
 
-export function client(name, spawnChild = () => spawn(NODE, [BIN, 'run', name], { stdio: ['pipe', 'pipe', 'ignore'] })) {
+const launch = (name, env = process.env) => spawn(NODE, [BIN, 'run', name], { stdio: ['pipe', 'pipe', 'ignore'], env })
+
+export function client(name, spawnChild = () => launch(name)) {
   const child = spawnChild()
   child.stdin?.on('error', () => {})
   let buf = ''
@@ -102,8 +104,18 @@ export function client(name, spawnChild = () => spawn(NODE, [BIN, 'run', name], 
 
 const text = r => (r?.content ?? []).map(c => c.text ?? '').join('\n')
 
-/** fresh: sign in again through the browser even while the token works (the old token file waits aside and comes back
- * when the new sign-in does not finish). A browser sign-in of a Google account is recorded (signin.mjs). */
+// workspace-mcp saves the primary address returned by Google, even when the login hint was an alias.
+// Only inspect this attempt's files. Other accounts may refresh in the shared folder at any time.
+function checkGoogleAccount(dir, email) {
+  const other = fs.readdirSync(dir).find(f => /^[^@]+@[^@]+\.json$/.test(f) && f !== `${email}.json`)
+  if (!other) return
+  const actual = other.slice(0, -5)
+  const known = Object.values(loadConnectors()).some(c => googleAccount(c) && emailOf(c) === actual)
+  const action = known ? 'Check the access settings on the existing connector for that account.' : 'Check the account and use its primary address in Taskdesk.'
+  throw new Error(`Google returned ${actual} instead of ${email}. ${action}`)
+}
+
+/** fresh: sign in through the browser even while the old token works. Only replace it after the probe succeeds. */
 export async function login(name, { fresh = false } = {}) {
   const c = loadConnectors()[name]
   if (!c) throw new Error(`No connector ${name}. See: taskdesk list`)
@@ -115,48 +127,62 @@ export async function login(name, { fresh = false } = {}) {
   if (!probe) throw new Error(`${name} needs no login (it runs on its key).`)
   const [tool, args, what] = probe
   if (c.recipe === 'ms365') await deviceLogin(name, c)
-  const email = c.email ?? c.env?.USER_GOOGLE_EMAIL
-  const credFile = tokenFile(c) ?? (email && path.join((c.env?.WORKSPACE_MCP_CREDENTIALS_DIR ?? '').replaceAll('${HOME}', HOME).replaceAll('${TASKDESK_KIT_HOME}', CONFIG_DIR), `${email}.json`))
-  const aside = fresh && credFile && fs.existsSync(credFile) ? `${credFile}.before-login` : null
-  if (aside) fs.renameSync(credFile, aside)
-  let signedIn = false
-  const putBack = () => {
-    if (!aside) return
-    if (signedIn || fs.existsSync(credFile)) fs.rmSync(aside, { force: true })
-    else if (fs.existsSync(aside)) fs.renameSync(aside, credFile)
+  const email = emailOf(c)
+  const dest = tokenFile(c)
+  let stage
+  if (dest) {
+    fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 })
+    stage = fs.mkdtempSync(path.join(path.dirname(dest), '.login-'))
   }
-  // Stopped halfway (Taskdesk gives up when Google wants a password): the old token comes back all the same.
-  const onStop = () => {
-    putBack()
-    process.exit(143)
+  const credFile = stage && path.join(stage, path.basename(dest))
+  const cleanup = () => {
+    if (stage) fs.rmSync(stage, { recursive: true, force: true })
   }
+  const env = stage ? { ...process.env, TASKDESK_GOOGLE_LOGIN_DIR: path.basename(stage) } : process.env
+  const mcp = client(name, () => launch(name, env))
+  const onStop = signal => {
+    mcp.stop()
+    cleanup()
+    process.exit(signal === 'SIGINT' ? 130 : 143)
+  }
+  process.once('SIGINT', onStop)
   process.once('SIGTERM', onStop)
-
-  const mcp = client(name)
   try {
+    // A regular CLI login can reuse its current sign-in. If it needs consent after all, the callback
+    // must still write only into this attempt's folder.
+    if (stage && !fresh && signinState(name, c)?.signedIn) fs.copyFileSync(dest, credFile)
+    const before = credFile && fs.statSync(credFile, { throwIfNoEntry: false })?.mtimeMs
     await mcp.start()
     let r = await mcp.tool(tool, email ? { ...args, user_google_email: email } : args)
-    if (/auth|authoriz/i.test(text(r)) && r.isError) {
+    const consent = stage && r.isError && /auth/i.test(text(r))
+    if (consent) {
       const url = text(r).match(/https:\/\/accounts\.google\.com\/\S+/)?.[0]
       console.log(`Log in as ${email ?? 'your account'} in the browser window that just opened.`)
       if (url) console.log(`If none opened: ${url}`)
       console.log('Google may warn that the app is not verified: Advanced → Go to taskdesk.')
-      const before = credFile && fs.existsSync(credFile) ? fs.statSync(credFile).mtimeMs : 0
       const until = Date.now() + 5 * 60 * 1000
-      while (Date.now() < until) {
+      for (;;) {
+        checkGoogleAccount(stage, email)
+        const saved = fs.statSync(credFile, { throwIfNoEntry: false })
+        if (saved && saved.mtimeMs !== before) break
+        if (Date.now() >= until) throw new Error('Google did not finish the sign-in in time.')
         await new Promise(res => setTimeout(res, 1500))
-        if (credFile && fs.existsSync(credFile) && fs.statSync(credFile).mtimeMs > before) break
       }
-      r = await mcp.tool(tool, email ? { ...args, user_google_email: email } : args)
-      signedIn = !r.isError
+      r = await mcp.tool(tool, { ...args, user_google_email: email })
     }
+    if (stage) checkGoogleAccount(stage, email)
     if (r.isError) throw new Error(`${name}: ${text(r).split('\n')[0]}`)
-    if (signedIn && tokenFile(c)) recordSignin(name)
+    if (stage && (before === undefined || consent)) {
+      if (!fs.existsSync(credFile)) throw new Error('Google did not save a sign-in for this account.')
+      fs.renameSync(credFile, dest)
+      recordSignin(name)
+    }
     const lines = text(r).split('\n').filter(l => l.trim())
     console.log(`${name} works${email ? ` as ${email}` : ''} (${what}: ${Math.max(0, lines.length - 1)}).`)
   } finally {
     mcp.stop()
+    process.off('SIGINT', onStop)
     process.off('SIGTERM', onStop)
-    putBack()
+    cleanup()
   }
 }

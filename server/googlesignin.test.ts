@@ -143,6 +143,23 @@ test('job on a sealed connector: a failure shows on its row (needs-login with th
   assert.equal(row().state, 'ok');
 });
 
+test('a mismatched account ends the wait and explains a signed-out connector until the next successful sign-in', async () => {
+  const name = 'google-alias';
+  const error = 'Google returned sam@work.example instead of sam@old.example. Check the access settings on the existing connector for that account.';
+  G.setGoogleSigninIo({ login: async () => ({ ok: false, error }), done: () => {} });
+  const job = G.ticketJob(G.googleTicket(alice.id, name, 'sam@old.example'), alice.id, name)!;
+  await G.runJob(alice, job);
+  assert.deepEqual(G.ownAddressEnd(job), { message: error });
+  const row = (signedIn: boolean) => {
+    const status = L.withSeal({ person: alice.id, port: 1, connectors: [{ name, kind: 'local', loginable: true, signedIn }] }, alice.id);
+    return L.summarize(status, []).connectors[0];
+  };
+  assert.equal(row(false).error, L.SIGNIN_FAILED + error);
+  assert.equal(row(true).state, 'ok', 'a working unsealed connector stays usable');
+  L.noteSignin(alice.id, name, null);
+  assert.equal(row(false).error, undefined);
+});
+
 test('the route: status only with the ticket, the page escapes the address', async () => {
   const res = () => {
     const r = { status: 0, headers: {} as Record<string, string>, body: '', writeHead(s: number, h: Record<string, string>) { r.status = s; r.headers = h; return r; }, end(b: string) { r.body = b; } };

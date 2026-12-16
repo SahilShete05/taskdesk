@@ -12,7 +12,7 @@ import { applyPluginServersQuietly } from './plugins.mjs'
 import { deleteSecret, getSecret, hasSecret, keychainRead, keychainWrite, promptSecret } from './secrets.mjs'
 import { CONNECTOR_NAME, appConnector, isGithubMcp } from './github.mjs'
 import { BIN, CACHE_DIR, CONFIG_DIR, HOME, NODE, UPDATING, fail, fill, has, placeholders, readJson, slug, tryRun, writeJson } from './util.mjs'
-import { renameSignin, signinState } from './signin.mjs'
+import { googleAccount, renameSignin, signinState } from './signin.mjs'
 import { ms365Pin } from './msclient.mjs'
 import { cloudScopes, launcherArgs } from './googleclient.mjs'
 
@@ -541,9 +541,16 @@ export function runServer(name) {
   const env = { ...process.env }
   delete env.TASKDESK_KIT_GRANT_ENV
   delete env.TASKDESK_KIT_GRANT_KEYS
+  delete env.TASKDESK_GOOGLE_LOGIN_DIR
   // The desktop app may start this without the shell's PATH; make Homebrew, ~/.local/bin and node findable.
   env.PATH = [path.dirname(NODE), '/opt/homebrew/bin', '/usr/local/bin', path.join(process.env.HOME ?? '', '.local', 'bin'), env.PATH].filter(Boolean).join(':')
   for (const [k, v] of Object.entries(c.env ?? {})) env[k] = fill(v, lookup)
+  // A browser login gets a private subdirectory. A different Google account must never replace a sibling's token.
+  const loginDir = process.env.TASKDESK_GOOGLE_LOGIN_DIR
+  if (loginDir && googleAccount(c)) {
+    if (!/^\.login-[a-zA-Z0-9]{6}$/.test(loginDir)) fail('taskdesk: invalid Google sign-in folder', 2)
+    env.WORKSPACE_MCP_CREDENTIALS_DIR = path.join(env.WORKSPACE_MCP_CREDENTIALS_DIR, loginDir)
+  }
   // An open Microsoft connector not signed in yet signs in through Taskdesk's own Entra app (lib/msclient.mjs).
   const ms = ms365Pin(c, env)
   if (ms) env.MS365_MCP_CLIENT_ID = pinMs365Client(name, ms)

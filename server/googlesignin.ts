@@ -13,7 +13,7 @@
 //   3. The page polls …/status and goes on like oauthCallback: back into the iPhone app (APP_RETURN) or to
 //      /?connectorLogin=<name>&ok=1 (or &error=).
 // When Google asks for a password or passkey (the browser's Google session is gone), it stops, leaves the tab open
-// and says so: the person signs in once in Taskdesk › Browser and tries again. The kit puts the old token back. A
+// and says so: the person signs in once in Taskdesk › Browser and tries again. The kit leaves the old token in place. A
 // connector at "Asks you" whose sign-in is sealed works the same way (no token file here, the new one is in the clear
 // until connseal.ts seals it); its row would still say signed in after a failure, so the failure is kept for the row
 // (logins.ts noteSignin) until a sign-in succeeds.
@@ -282,17 +282,42 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export function waitPage(email: string, statusUrl: string, nonce?: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Signing in…</title></head>
 <body style="font:16px -apple-system,system-ui,sans-serif;background:#fafaf8;color:#3d3833;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:0 24px">
-<div><p style="font-weight:600">Signing in ${esc(email)}…</p><p id="s" style="color:#857d75">The server signs in to Google in its own browser. This takes up to a minute.</p></div>
+<style>
+main { max-width: 32rem; overflow-wrap: anywhere; line-height: 1.5 }
+h1 { font-size: 1.15rem; font-weight: 600; margin: 0 }
+p { color: #716961; margin: 10px 0 0 }
+@media (prefers-reduced-motion: no-preference) {
+  h1[aria-busy=true] { background: linear-gradient(90deg, #3d3833 35%, #9a9187 50%, #3d3833 65%); background-size: 250% 100%; background-clip: text; color: transparent; animation: td-shimmer 1.6s linear infinite }
+  @keyframes td-shimmer { from { background-position: 100% 0 } to { background-position: -100% 0 } }
+}
+</style>
+<main aria-live="polite"><h1 aria-busy="true">Signing in ${esc(email)}…</h1><p id="s">Taskdesk is waiting for Google. This can take a few minutes.</p></main>
 <script${nonce ? ` nonce="${esc(nonce)}"` : ''}>
 const u = ${JSON.stringify(statusUrl)};
+const deadline = Date.now() + 8 * 60_000;
+const expired = 'This sign-in has expired. Start it again in Taskdesk.';
+function finish(ok, message) {
+  const title = document.querySelector('h1');
+  title.removeAttribute('aria-busy');
+  title.textContent = document.title = ok ? 'Signed in' : 'Google sign-in stopped';
+  document.getElementById('s').textContent = message;
+}
 async function poll() {
+  if (Date.now() >= deadline) return finish(false, 'Taskdesk could not confirm the result. Check Connectors before trying again.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const r = await fetch(u, { cache: 'no-store', credentials: 'same-origin' });
+    const r = await fetch(u, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal });
+    if (r.status === 403 || r.status === 404) return finish(false, expired);
     const j = await r.json();
+    if (!r.ok) return finish(false, j.error || expired);
     if (j.to) return location.replace(j.to);
-    if (j.message) { document.getElementById('s').textContent = j.message; return; }
-    if (!r.ok) { document.getElementById('s').textContent = j.error || 'This sign-in has expired. Start it again in Taskdesk.'; return; }
-  } catch {}
+    if (j.message) return finish(j.state === 'ok', j.message);
+  } catch {
+    // A restart or a temporary network failure can interrupt a poll.
+  } finally {
+    clearTimeout(timer);
+  }
   setTimeout(poll, 1500);
 }
 poll();
@@ -305,7 +330,9 @@ export function ownAddressEnd(j: Pick<Job, 'state' | 'error' | 'to' | 'app' | 'b
   if (j.state !== 'ok' && j.state !== 'error') return {};
   if (j.app && j.to) return { to: j.to };
   if (j.web && j.back) return { to: `https://${j.web}/?${j.back}` };
-  return { message: j.state === 'ok' ? 'Signed in. You can close this page and go back to Taskdesk.' : `${(j.error ?? 'The sign-in did not finish.').slice(0, 200)} Start it again in Taskdesk.` };
+  if (j.state === 'ok') return { message: 'You can close this page and go back to Taskdesk.' };
+  const error = (j.error ?? 'The sign-in did not finish.').slice(0, 200);
+  return { message: error.startsWith('Google returned ') ? error : `${error} Start it again in Taskdesk.` };
 }
 
 /**

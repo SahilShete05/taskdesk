@@ -262,7 +262,7 @@ export function withSeal(status: GatewayStatus, person: string): GatewayStatus {
       if (c.protected) return c;
       const seal = sealOf(person, c.name);
       const locked = seal !== 'sealed' && !!c.sealed;
-      const failed = c.sealed && !locked ? signinFailedOf(person, c.name, c.signedInAt) : null;
+      const failed = !locked && (c.sealed || (c.loginable && !c.signedIn)) ? signinFailedOf(person, c.name, c.signedInAt) : null;
       return { ...c, ...(locked ? { locked: true } : {}), ...(failed ? { signinFailed: failed } : {}), ...(unsealing(person, c.name) ? { unsealing: true } : {}) };
     }),
   };
