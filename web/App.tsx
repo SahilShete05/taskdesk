@@ -8215,7 +8215,6 @@ export function App() {
           }}
         >
           {isCurrentChat && <span className="srow-selection" aria-hidden="true" />}
-          {botDrag && <span className="srow-grip" aria-hidden="true"><I.grip /></span>}
           {t.bot ? (
             <span className="srow-face" aria-hidden="true">
               <BotFace state={expression(t)} face={face || "🤖"} size={32} rowHover />
