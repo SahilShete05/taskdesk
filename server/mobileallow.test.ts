@@ -560,3 +560,14 @@ test('Settings parity: Settings › GitHub on the phone reads and changes the Gi
     ['POST', '/api/github/logout/x'],
   ] as const) assert.equal(ok(m, p), false, `${m} ${p}`);
 });
+
+test('chat parity: Linear issues are read-only and task chat actions pass the phone allowlist', () => {
+  assert.equal(ok('GET', '/api/tasks/abc/linear'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/linear'), false);
+  assert.equal(ok('GET', '/api/tasks/abc/linear/extra'), false);
+  assert.equal(ok('POST', '/api/tasks/abc/route-mode'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/pin'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/model'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/reply'), true);
+  assert.equal(ok('GET', '/api/providers'), true);
+});

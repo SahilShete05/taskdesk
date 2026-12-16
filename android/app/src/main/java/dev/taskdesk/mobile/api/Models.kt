@@ -94,7 +94,7 @@ data class TaskItem(
     @Serializable data class WorkItem(val id: String = "", val title: String = "", val status: String = "backlog", val note: String? = null, val from: String? = null, val url: String? = null, val createdAt: Double = 0.0, val updatedAt: Double = 0.0, val doneAt: Double? = null)
     @Serializable data class DoneTodo(val i: Int = 0, val text: String = "", val at: Double = 0.0)
     @Serializable data class OpenTodo(val i: Int = 0, val text: String = "", val due: String? = null, val group: String? = null, val agentTask: String? = null, val remind: List<Int>? = null)
-    @Serializable data class Route(val pick: String? = null)
+    @Serializable data class Route(val pick: String? = null, val mode: String? = null)
     @Serializable data class Workflow(val jobs: List<Job> = emptyList()) {
         /** `about`: what each run checks, in plain words; `last`: how the last run ended (quiet | report | failed). */
         @Serializable data class Job(val cron: String = "", val id: String? = null, val title: String? = null, val prompt: String? = null, val about: String? = null, val nextRunAt: Double? = null, val paused: Double? = null, val last: Last? = null)
@@ -132,6 +132,22 @@ data class TaskItem(
             "error" -> "Error"; "limit" -> "Usage limit"; else -> null // i18n-ignore
         }
 }
+
+/** A Linear issue referenced in a chat, with its live status (GET /api/tasks/:id/linear). */
+@Serializable data class LinearIssue(
+    val identifier: String = "",
+    val title: String = "",
+    val url: String = "",
+    val state: State = State(),
+    val assignee: String? = null,
+) {
+    @Serializable data class State(val name: String = "", val type: String = "", val color: String = "")
+}
+@Serializable data class LinearIssuesPage(val issues: List<LinearIssue> = emptyList())
+
+/** A ready provider offered on the limit banner ("Continue on {name}", GET /api/providers?offersFor=...). */
+@Serializable data class LimitOffer(val id: String = "", val name: String = "", val credit: Boolean? = null, val balance: String? = null)
+@Serializable data class LimitOffersPage(val offers: List<LimitOffer>? = null)
 
 @Serializable data class Option(val label: String = "", val description: String? = null, val reply: String? = null, val kind: String? = null, val at: String? = null, val atMs: Double? = null) {
     val isRemind: Boolean get() = kind == "remind"

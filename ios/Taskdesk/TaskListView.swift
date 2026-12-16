@@ -193,12 +193,23 @@ struct TaskListView: View {
             VStack(spacing: 6) {
             ZStack(alignment: .top) {
             if let id = headsUp, let t = store.task(id) {
-                PriorityHeadsUp(task: t, open: {
+                PriorityHeadsUp(task: t, api: store.api, open: {
                     headsUp = nil
                     showNew = false; showSettings = false
                     section = chipOf(t.view)
                     open(id)
-                }, later: { headsUp = nil })
+                }, later: { headsUp = nil }, reply: { text, askId in
+                    guard let api = store.api else { return tr("Offline") }
+                    do {
+                        try await api.reply(t.id, text: text, mode: "continue", askId: askId)
+                        headsUp = nil
+                        store.show(tr("Sent to {title}.", ["title": t.title]), icon: "checkmark")
+                        Task { await store.refresh() }
+                        return nil
+                    } catch {
+                        return error.localizedDescription
+                    }
+                })
                 .padding(.horizontal, 12).padding(.top, 4)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -1706,12 +1717,19 @@ struct RowMark: View {
     }
 }
 
-/// The in-app heads-up for a priority task's new card (amber edge, ⚡, title and its question) with Open and Later;
-/// Later only puts the banner away, the task stays in Needs you.
+/// The in-app heads-up for a priority task's new card (amber edge, ⚡, title and its question) with Open, Later, and
+/// Quick answer directly on an open question card (web/Peek.tsx); Later only puts the banner away, the task stays in Needs you.
 struct PriorityHeadsUp: View {
     let task: TaskItem
+    var api: API? = nil
     let open: () -> Void
     let later: () -> Void
+    var reply: ((_ text: String, _ askId: String) async -> String?)? = nil
+    @State private var askId: String?
+    @State private var cardQuestion: String?
+    @State private var answer = ""
+    @State private var sending = false
+    @State private var sendError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1724,6 +1742,34 @@ struct PriorityHeadsUp: View {
                     Text(line).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+            }
+            if let aid = askId, reply != nil {
+                HStack(spacing: 6) {
+                    TextField(tr("Quick answer…"), text: $answer)
+                        .font(.subheadline)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .background(Palette.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
+                        .disabled(sending)
+                        .submitLabel(.send)
+                        .onSubmit { sendQuickAnswer(aid) }
+                        .accessibilityLabel(tr("Quick answer"))
+                    let empty = answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Button { sendQuickAnswer(aid) } label: {
+                        Image(systemName: sending ? "hourglass" : "arrow.up")
+                            .font(.subheadline.weight(.bold))
+                            .frame(width: 34, height: 34)
+                            .background(empty || sending ? Palette.surfaceStrong : Palette.ink, in: Circle())
+                            .foregroundStyle(empty || sending ? Palette.inkFaint : Palette.onInk)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(empty || sending)
+                    .accessibilityLabel(tr("Send"))
+                }
+                if let sendError {
+                    Text(sendError).font(.caption).foregroundStyle(Palette.danger)
+                }
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -1749,10 +1795,35 @@ struct PriorityHeadsUp: View {
         .frame(maxWidth: 560)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Priority: {title}. {line}", ["title": task.title, "line": line]))
+        .task(id: "\(task.id):\(task.viewAt ?? task.updatedAt)") {
+            askId = nil; cardQuestion = nil; answer = ""; sendError = nil
+            guard let api, let evs = try? await api.events(task.id), !Task.isCancelled else { return }
+            for e in evs.reversed() {
+                if e.kind == "ask", e.answered != true, e.closed == nil {
+                    askId = e.id
+                    cardQuestion = e.question
+                    return
+                }
+                if e.kind == "done" || e.kind == "error" { return }
+            }
+        }
+    }
+
+    private func sendQuickAnswer(_ aid: String) {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !sending, let reply else { return }
+        sending = true
+        sendError = nil
+        Task {
+            let err = await reply(trimmed, aid)
+            sending = false
+            if let err { sendError = err } else { answer = "" }
+        }
     }
 
     /// The card's question or summary, else what the list says it waits for.
     private var line: String {
+        if let q = cardQuestion, !q.isEmpty { return q }
         if let p = task.preview, !p.isEmpty { return p }
         return task.pendingLabel ?? tr("Needs you")
     }

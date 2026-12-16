@@ -607,5 +607,15 @@
   "AI accounts and providers": "KI-Konten und Anbieter",
   "Keyboard shortcuts and help": "Tastenkürzel und Hilfe",
   "Check the setup": "Einrichtung prüfen",
-  "A terminal in the chat's folder": "Ein Terminal im Ordner des Chats"
+  "A terminal in the chat's folder": "Ein Terminal im Ordner des Chats",
+ "Continue on {name}": "Mit {name} weitermachen",
+ "Switching to {name}…": "Wechsle zu {name}…",
+ "Switched to {name}": "Gewechselt zu {name}",
+ "Usage limit reached on all resetting providers. Continue with a credit-based provider or switch account.": "Nutzungslimit bei allen sich zurücksetzenden Anbietern erreicht. Mach mit einem Anbieter mit Guthaben weiter oder wechsle das Konto.",
+ "Quick answer…": "Schnelle Antwort…",
+ "Quick answer": "Schnelle Antwort",
+ "Sent to {title}.": "An {title} gesendet.",
+ "Linear ({n})": "Linear ({n})",
+ "Mode": "Modus",
+ "Could not send": "Konnte nicht senden"
 }

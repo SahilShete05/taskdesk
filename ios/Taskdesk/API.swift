@@ -42,6 +42,25 @@ struct ArchivePage: Decodable {
     var total: Int?
 }
 
+/// A Linear issue referenced in a chat, with its live status (GET /api/tasks/:id/linear).
+struct LinearIssue: Decodable, Identifiable, Equatable {
+    var id: String { identifier }
+    let identifier: String
+    let title: String
+    let url: String
+    let state: State
+    let assignee: String?
+    struct State: Decodable, Equatable { let name: String; let type: String; let color: String }
+}
+
+/// A ready provider offered on the limit banner ("Continue on {name}", GET /api/providers?offersFor=...).
+struct LimitOffer: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let credit: Bool?
+    let balance: String?
+}
+
 struct TaskItem: Codable, Identifiable, Equatable {
     let id: String
     var title: String
@@ -53,7 +72,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var route: Route? // Automatic model routing (server modelroute.ts): on while set
     /// The picks of the model's options (reasoning, speed, …; ModelOptions), set with the task action `traits`.
     var traits: ModelOptions.Traits?
-    struct Route: Codable, Equatable { var pick: String }
+    struct Route: Codable, Equatable { var pick: String; var mode: String? = nil }
     /// What the session runs on now, always: "Sonnet 5.5 · Auto", "Opus 5.5", "glm-5.4 · OpenRouter".
     var modelText: String? {
         guard let m = model, !m.isEmpty else { return nil }
@@ -1571,6 +1590,19 @@ struct API {
     func providers() async throws -> [ProviderUsage] {
         struct Resp: Codable { var providers: [ProviderUsage] }
         return try JSONDecoder().decode(Resp.self, from: await send("/api/providers", timeout: 35)).providers
+    }
+    /// Ready providers the person can switch a limited chat onto (web/limitOffers.ts, GET /api/providers?offersFor=...).
+    func limitOffers(for provider: String?, away: Bool) async throws -> [LimitOffer] {
+        struct Resp: Decodable { var offers: [LimitOffer]? }
+        let cur = (provider?.isEmpty == false ? provider! : "claude")
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "claude"
+        let path = "/api/providers?offersFor=\(cur)&away=\(away ? "1" : "0")"
+        return try JSONDecoder().decode(Resp.self, from: await send(path, timeout: 20)).offers ?? []
+    }
+    /// Linear issues mentioned in a task's chat, with their live status (GET /api/tasks/:id/linear).
+    func linearIssues(_ id: String) async throws -> [LinearIssue] {
+        struct Resp: Decodable { var issues: [LinearIssue]? }
+        return try JSONDecoder().decode(Resp.self, from: await send("/api/tasks/\(id)/linear", timeout: 15)).issues ?? []
     }
     /// Settings › AI cost: the selected period, then subscription costs once the provider lookup finishes.
     func usage(days: Int, month: String? = nil, waitPlans: Bool = false) async throws -> UsageSummary {

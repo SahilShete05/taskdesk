@@ -337,6 +337,15 @@ class Api(private val pairing: Pairing) {
         val page = json.decodeFromString(ProvidersPage.serializer(), raw)
         return page.copy(inUse = dev.taskdesk.mobile.InUseState.of(json.parseToJsonElement(raw)))
     }
+    /** Ready providers the person can switch a limited chat onto (web/limitOffers.ts, GET /api/providers?offersFor=...). */
+    suspend fun limitOffers(provider: String?, away: Boolean): List<LimitOffer> {
+        val cur = enc(provider?.takeIf { it.isNotBlank() } ?: "claude")
+        val path = "/api/providers?offersFor=$cur&away=${if (away) "1" else "0"}"
+        return json.decodeFromString(LimitOffersPage.serializer(), send(path)).offers.orEmpty()
+    }
+    /** Linear issues mentioned in a task's chat, with their live status (GET /api/tasks/:id/linear). */
+    suspend fun linearIssues(id: String): List<LinearIssue> =
+        json.decodeFromString(LinearIssuesPage.serializer(), send("/api/tasks/$id/linear")).issues
     /** `refresh`: the server asks Claude for every account's numbers now instead of showing the last ones (Refresh). */
     suspend fun accounts(refresh: Boolean = false): List<AccountUsage> =
         json.decodeFromString(ListSerializer(AccountUsage.serializer()), sendRaw(if (refresh) "/api/accounts?refresh=1" else "/api/accounts", "GET", null, slow = refresh))

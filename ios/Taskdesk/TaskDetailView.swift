@@ -129,8 +129,13 @@ struct TaskChat: View {
     @State private var newTitle = ""
     /// A decision moved the screen on to the next task (a late error then shows as an alert there).
     @State private var moved = false
-    /// The limit row's account switch (pending "limit").
+    /// The limit row's account switch (pending "limit") and ready providers to continue on.
     @State private var showAccounts = false
+    @State private var limitOffers: [LimitOffer] = []
+    @State private var switchingProvider: String?
+    /// Linear issues referenced in this chat (GET /api/tasks/:id/linear).
+    @State private var linearIssues: [LinearIssue] = []
+    @State private var showLinearSheet = false
     /// A Bot's page (BotSheet.swift): a tap on its stat tiles.
     @State private var showBot = false
     /// The setup session's chat: the checklist's open items (nil for every other chat), and its sheet.
@@ -624,6 +629,7 @@ struct TaskChat: View {
                         }
                     }
                     .animation(.snappy, value: store.flash)
+                if !linearIssues.isEmpty { linearBar }
             }
         }
         // The visible chat: this height less the reply box (the keyboard makes it smaller). Into ChatLayout, not state.
@@ -712,7 +718,26 @@ struct TaskChat: View {
         .sheet(isPresented: $showSetup, onDismiss: { Task { setupOpen = await SetupChecklist.openCount(store.api, taskId: taskId) } }) {
             if let api = store.api { SetupChecklistSheet(api: api) }
         }
-        .task(id: taskId) { setupOpen = await SetupChecklist.openCount(store.api, taskId: taskId) }
+        .sheet(isPresented: $showLinearSheet) { LinearIssuesSheet(issues: linearIssues) }
+        .task(id: taskId) {
+            linearIssues = []
+            setupOpen = await SetupChecklist.openCount(store.api, taskId: taskId)
+        }
+        .task(id: "\(taskId):\(events.count)") {
+            guard let api = store.api else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            if let list = try? await api.linearIssues(taskId), !Task.isCancelled { linearIssues = list }
+        }
+        .task(id: "\(taskId):\(task?.pending ?? ""):\(task?.status ?? ""):\(task?.provider ?? ""):\(task?.place ?? ""):\(own)") {
+            switchingProvider = nil
+            guard let t = task, t.pending == "limit", t.status == "input", t.incognito != true, t.limitLogin != true, own, let api = store.api else {
+                limitOffers = []
+                return
+            }
+            let away = t.place != nil && t.place != "mac"
+            if let offers = try? await api.limitOffers(for: t.provider, away: away), !Task.isCancelled { limitOffers = offers }
+        }
         #if DEBUG
         // Simulator shots: `-demoBotSheet 1` opens the Bot's page.
         .task { if UserDefaults.standard.bool(forKey: "demoBotSheet") { try? await Task.sleep(for: .seconds(1)); showBot = true } }
@@ -725,8 +750,8 @@ struct TaskChat: View {
         .sheet(item: $exported) { f in ActivityView(items: [f.url]) }
         .sheet(isPresented: $showModels) {
             if let t = task, let api = store.api {
-                ModelPicker(current: ModelPicker.current(of: t), picked: t.traits, api: api, startTab: UserDefaults.standard.string(forKey: "demoModelTab").map { $0 == "fav" ? ModelRows.fav : $0 },
-                            onTraits: setTraits) { provider, model in
+                ModelPicker(current: ModelPicker.current(of: t), picked: t.traits, autoMode: t.route?.mode, personMode: store.personal?.routeMode ?? "balanced", api: api, startTab: UserDefaults.standard.string(forKey: "demoModelTab").map { $0 == "fav" ? ModelRows.fav : $0 },
+                            onTraits: setTraits, onAutoMode: setRouteMode) { provider, model in
                     showModels = false
                     setModel(provider, model)
                 }
@@ -1016,24 +1041,61 @@ struct TaskChat: View {
         }
     }
 
-    /// The task waits for a usage limit or an expired Claude login: the same row as the web's, with the account switch.
+    /// The task waits for a usage limit or an expired Claude login: the same row as the web's, with ready providers to
+    /// continue on and the account switch.
     private func limitRow(login: Bool, noModel: Bool = false, failed: String? = nil, removed: String? = nil) -> some View {
-        Notice(tone: .danger) { VStack(alignment: .leading, spacing: 10) {
+        let creditOnly = !limitOffers.isEmpty && limitOffers.allSatisfy { $0.credit == true }
+        return Notice(tone: .danger) { VStack(alignment: .leading, spacing: 10) {
             Label(noModel ? tr("No AI model is connected yet. Connect one, then reply to go on.")
                   : login ? tr("The Claude login expired. Sign in again (or switch the account), then reply to go on.")
                   : removed.map { tr("{provider} was removed. Pick another model to go on.", ["provider": $0]) }
                         ?? failed.map { tr("{provider} could not finish the turn. Taskdesk goes on when another subscription has room.", ["provider": $0]) }
-                        ?? tr("The Claude account hit its usage limit. Switch the account and the chat goes on."),
+                        ?? (creditOnly ? tr("Usage limit reached on all resetting providers. Continue with a credit-based provider or switch account.")
+                            : tr("The Claude account hit its usage limit. Switch the account and the chat goes on.")),
                   systemImage: login ? "person.crop.circle.badge.exclamationmark" : failed != nil && removed == nil ? "exclamationmark.circle" : "gauge.with.dots.needle.100percent")
                 .font(.footnote).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
-            Button { showAccounts = true } label: {
-                Text(noModel ? tr("Connect a model") : login ? tr("Sign in again") : tr("Switch account")).font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).frame(height: 34)
-                    .background(Palette.ink, in: Capsule())
-                    .foregroundStyle(Palette.onInk)
+            FlowLayout(spacing: 8) {
+                ForEach(Array(limitOffers.enumerated()), id: \.element.id) { idx, offer in
+                    let label = switchingProvider == offer.id
+                        ? tr("Switching to {name}…", ["name": offer.name])
+                        : "\(tr("Continue on {name}", ["name": offer.name]))\(offer.balance.map { " (\($0))" } ?? "")"
+                    Button { continueOn(offer) } label: {
+                        Text(label).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(idx == 0 ? Palette.ink : Palette.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(idx == 0 ? Color.clear : Palette.line, lineWidth: 1))
+                            .foregroundStyle(idx == 0 ? Palette.onInk : Palette.ink)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(switchingProvider != nil)
+                }
+                Button { showAccounts = true } label: {
+                    Text(noModel ? tr("Connect a model") : login ? tr("Sign in again") : tr("Switch account")).font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14).frame(height: 34)
+                        .background(limitOffers.isEmpty ? Palette.ink : Palette.surface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(limitOffers.isEmpty ? Color.clear : Palette.line, lineWidth: 1))
+                        .foregroundStyle(limitOffers.isEmpty ? Palette.onInk : Palette.ink)
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(switchingProvider != nil)
             }
-            .buttonStyle(PressableStyle())
         } }
+    }
+
+    /// Continues a limited chat on another ready provider (POST /api/tasks/:id/model with model "").
+    private func continueOn(_ offer: LimitOffer) {
+        switchingProvider = offer.id
+        let id = taskId
+        let st = store
+        Task {
+            let ok = await st.run(id, "model", body: ["provider": offer.id, "model": ""])
+            if ok {
+                st.show(tr("Switched to {name}", ["name": offer.name]), undo: nil, reopen: nil, icon: "cpu")
+                await load()
+            } else {
+                switchingProvider = nil
+            }
+        }
     }
 
     /// The small Archive under a plain reply: quiet, not a card.
@@ -1415,6 +1477,45 @@ struct TaskChat: View {
         }
     }
 
+    /// Compact strip of Linear issues mentioned in this chat (GET /api/tasks/:id/linear), under the topic bar.
+    private var linearBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(linearIssues) { issue in
+                    if let url = URL(string: issue.url) {
+                        Link(destination: url) {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(Color(personHex: issue.state.color) ?? Palette.inkMuted)
+                                    .frame(width: 7, height: 7)
+                                Text(issue.identifier)
+                                    .font(.caption.monospaced().weight(.semibold))
+                                    .foregroundStyle(Palette.ink)
+                                Text(issue.title)
+                                    .font(.caption)
+                                    .foregroundStyle(Palette.inkMuted)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 160, alignment: .leading)
+                                Text(issue.state.name)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(Color(personHex: issue.state.color) ?? Palette.inkMuted)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Palette.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(issue.identifier) \(issue.title), \(issue.state.name)")
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+        }
+        .background {
+            Palette.bg.overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 0.5) }
+        }
+    }
+
     #if DEBUG
     private static var demoTopicOpen: Bool { UserDefaults.standard.bool(forKey: "demoTopicOpen") }
     #else
@@ -1583,6 +1684,14 @@ struct TaskChat: View {
                 if store.me?.caps?.bots == true, own, let b = store.bot(taskId), !b.isAssistant {
                     Button(tr("Bot settings and routines"), systemImage: "person.crop.circle.badge.clock") { showBot = true }
                 }
+                if t.status != "archived", t.channel == nil {
+                    Button(store.isPinned(t) ? tr("Unpin") : tr("Pin"), systemImage: store.isPinned(t) ? "pin.slash" : "pin") {
+                        toggleChatPin(t)
+                    }
+                }
+                if !linearIssues.isEmpty {
+                    Button(tr("Linear ({n})", ["n": linearIssues.count]), systemImage: "checklist") { showLinearSheet = true }
+                }
             }
             if own { ownerActions(t) }
             Section {
@@ -1689,6 +1798,19 @@ struct TaskChat: View {
         let st = store
         let body: [String: Any] = ["traits": traits.mapValues { v -> Any in v.string ?? v.isOn }]
         Task { if await st.run(id, "traits", body: body) { await load() } }
+    }
+
+    /// Automatic's mode for this chat only (`economy`, `balanced`, `quality`; POST /api/tasks/:id/route-mode).
+    private func setRouteMode(_ mode: String) {
+        let id = taskId
+        let st = store
+        Task { if await st.run(id, "route-mode", body: ["mode": mode]) { await load() } }
+    }
+
+    /// Pin or unpin the open chat for me (POST /api/tasks/:id/pin).
+    private func toggleChatPin(_ t: TaskItem) {
+        Haptics.selection()
+        Task { await store.setPin(t, !store.isPinned(t)) }
     }
 
     /// A new title (the list shows it at once, Optimistic.swift); an empty one changes nothing.
@@ -3227,5 +3349,59 @@ private struct HistorySearch: View {
             .searchable(text: $query)
             .navigationTitle(tr("Chats"))
         }
+    }
+}
+
+/// Full list of Linear issues referenced in a chat, opened from the chat's ⋯ menu.
+private struct LinearIssuesSheet: View {
+    let issues: [LinearIssue]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(issues) { issue in
+                if let url = URL(string: issue.url) {
+                    Link(destination: url) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle()
+                                .fill(Color(personHex: issue.state.color) ?? Palette.inkMuted)
+                                .frame(width: 9, height: 9)
+                                .padding(.top, 5)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(issue.identifier)
+                                        .font(.caption.monospaced().weight(.semibold))
+                                        .foregroundStyle(Palette.ink)
+                                    Text(issue.state.name)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Color(personHex: issue.state.color) ?? Palette.inkMuted)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .overlay(Capsule().strokeBorder(Color(personHex: issue.state.color) ?? Palette.line, lineWidth: 1))
+                                }
+                                Text(issue.title)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Palette.ink)
+                                if let assignee = issue.assignee, !assignee.isEmpty {
+                                    Text(assignee)
+                                        .font(.caption)
+                                        .foregroundStyle(Palette.inkMuted)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption)
+                                .foregroundStyle(Palette.inkFaint)
+                                .padding(.top, 4)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle("Linear") // i18n-ignore: product name
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Close")) { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

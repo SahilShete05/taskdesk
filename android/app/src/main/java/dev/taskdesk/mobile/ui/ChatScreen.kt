@@ -10,8 +10,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -30,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,7 +44,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -134,6 +141,18 @@ class TaskActions(
     val model: (provider: String, model: String?) -> Unit,
     /** The model's options (reasoning, speed, …): the whole set of picks (the task action `traits`). */
     val traits: (Map<String, kotlinx.serialization.json.JsonPrimitive>) -> Unit = {},
+    /** Automatic's mode for this chat only (`economy`, `balanced`, `quality`; the task action `route-mode`). */
+    val routeMode: (String) -> Unit = {},
+    /** Pin or unpin the open chat for me (POST /api/tasks/:id/pin). */
+    val pin: (Boolean) -> Unit = {},
+    /** Continues a limited chat on another ready provider (POST /api/tasks/:id/model with model ""). */
+    val continueOn: (dev.taskdesk.mobile.api.LimitOffer, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
+    /** The person's default Automatic mode (Settings › AI providers › Automatic choice prefers). */
+    val personRouteMode: String = "balanced",
+    /** Loads Linear issues mentioned in this chat (GET /api/tasks/:id/linear). */
+    val loadLinear: (suspend (String) -> List<dev.taskdesk.mobile.api.LinearIssue>)? = null,
+    /** Loads ready providers to continue a limited chat (GET /api/providers?offersFor=...). */
+    val loadLimitOffers: (suspend (String?, Boolean) -> List<dev.taskdesk.mobile.api.LimitOffer>)? = null,
     val loadModels: () -> Unit,
     /** Report a bug about this task (its steps can go along). */
     val reportBug: () -> Unit = {},
@@ -155,7 +174,7 @@ class ReplyActions(
     val dictate: (ByteArray, (String) -> Unit) -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
     task: TaskItem?,
@@ -274,6 +293,30 @@ fun ChatScreen(
     var renaming by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
+    val taskId = task?.id
+    val switchKey = if (task == null) "" else "${task.id}:${task.pending}:${task.provider}"
+    val limitKey = if (task == null) "" else "${task.id}:${task.pending}:${task.status}:${task.provider}:${task.place}:${owner == null}"
+    var linearIssues by remember(taskId) { mutableStateOf<List<dev.taskdesk.mobile.api.LinearIssue>>(emptyList()) }
+    var showLinear by remember(taskId) { mutableStateOf(false) }
+    var limitOffers by remember(taskId) { mutableStateOf<List<dev.taskdesk.mobile.api.LimitOffer>>(emptyList()) }
+    var switchingTo by remember(switchKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(taskId, events.size, actions.loadLinear) {
+        val id = taskId ?: return@LaunchedEffect
+        val loader = actions.loadLinear ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        linearIssues = loader(id)
+    }
+    LaunchedEffect(limitKey, actions.loadLimitOffers) {
+        switchingTo = null
+        val t = task
+        val loader = actions.loadLimitOffers
+        if (t == null || archived || t.status != "input" || t.pending != "limit" || t.incognito == true || t.limitLogin == true || owner != null || loader == null) {
+            limitOffers = emptyList()
+            return@LaunchedEffect
+        }
+        val away = t.place != null && t.place != "mac"
+        limitOffers = loader(t.provider, away)
+    }
     var files by remember(task?.id) { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     // A share sent into this task: the files attached, the text in the box, ready for my message (like WhatsApp).
     LaunchedEffect(task?.id, sharedIn) {
@@ -497,7 +540,7 @@ fun ChatScreen(
             }
         },
         topBar = {
-            Column {
+            Column(Modifier.background(p.bg)) {
             TopAppBar(
                 title = {
                     Column {
@@ -542,6 +585,18 @@ fun ChatScreen(
                                 if ((task.remindAt ?: 0.0) > System.currentTimeMillis()) DropdownMenuItem(
                                     text = { Text(tr("Unremind")) },
                                     onClick = { menu = false; actions.act("unremind", emptyMap()) {} },
+                                )
+                                if (!archived && task.channel == null) {
+                                    val pinned = dev.taskdesk.mobile.Pins.isPinned(task, me.orEmpty())
+                                    DropdownMenuItem(
+                                        text = { Text(if (pinned) tr("Unpin") else tr("Pin")) },
+                                        enabled = !offline,
+                                        onClick = { menu = false; actions.pin(!pinned) },
+                                    )
+                                }
+                                if (linearIssues.isNotEmpty()) DropdownMenuItem(
+                                    text = { Text(tr("Linear ({n})", "n" to linearIssues.size)) },
+                                    onClick = { menu = false; showLinear = true },
                                 )
                                 // Priority: pinned at the top, its cards push as urgent (Priority.kt).
                                 if (task.isPriority()) DropdownMenuItem(
@@ -604,6 +659,7 @@ fun ChatScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
             )
             SideTabs(tabs, boxId, openChat, if (editable) archiveSide else null, if (canAdd) ({ branch(null) }) else null)
+            if (linearIssues.isNotEmpty()) LinearBar(linearIssues) { issue -> openLink(issue.url) }
             }
         },
         bottomBar = {
@@ -850,15 +906,31 @@ fun ChatScreen(
                     }
                 }
             }
-            // The task waits for a usage limit or an expired Claude login: the web's row, with the account switch.
+            // The task waits for a usage limit or an expired Claude login: the web's row, with ready providers to
+            // continue on and the account switch.
             if (task != null && !archived && task.status == "input" && task.pending == "limit" && onAccounts != null) {
                 item(key = "limit") {
                     val login = task.limitLogin == true
-                    val (text, button) = dev.taskdesk.mobile.AccountRules.limitRow(login, task.limitNoModel == true, task.limitFailed, task.limitRemoved)
+                    val creditOnly = !login && task.limitNoModel != true && task.limitRemoved == null && task.limitFailed == null && limitOffers.isNotEmpty() && limitOffers.all { it.credit == true }
+                    val (rawText, button) = dev.taskdesk.mobile.AccountRules.limitRow(login, task.limitNoModel == true, task.limitFailed, task.limitRemoved)
+                    val text = if (creditOnly) tr("Usage limit reached on all resetting providers. Continue with a credit-based provider or switch account.") else tr(rawText)
                     Notice(NoticeTone.danger) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(tr(text), style = MaterialTheme.typography.bodySmall, color = p.ink)
-                            androidx.compose.material3.Button(onClick = { onAccounts(login) }, enabled = !offline) { Text(tr(button)) }
+                            Text(text, style = MaterialTheme.typography.bodySmall, color = p.ink)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                limitOffers.forEachIndexed { idx, offer ->
+                                    val label = if (switchingTo == offer.id) tr("Switching to {name}…", "name" to offer.name)
+                                    else tr("Continue on {name}", "name" to offer.name) + (offer.balance?.let { " ($it)" } ?: "")
+                                    val click = {
+                                        switchingTo = offer.id
+                                        actions.continueOn(offer) { ok -> if (!ok) switchingTo = null }
+                                    }
+                                    if (idx == 0) androidx.compose.material3.Button(onClick = click, enabled = !offline && switchingTo == null) { Text(label) }
+                                    else OutlinedButton(onClick = click, enabled = !offline && switchingTo == null) { Text(label) }
+                                }
+                                if (limitOffers.isEmpty()) androidx.compose.material3.Button(onClick = { onAccounts(login) }, enabled = !offline && switchingTo == null) { Text(tr(button)) }
+                                else OutlinedButton(onClick = { onAccounts(login) }, enabled = !offline && switchingTo == null) { Text(tr(button)) }
+                            }
                         }
                     }
                 }
@@ -888,7 +960,19 @@ fun ChatScreen(
     if (working && task != null) botSheet?.invoke { working = false }
     if (remindAt && task != null) RemindAtDialog(onPick = { at -> remindAt = false; actions.later(at) }, onDismiss = { remindAt = false })
     if (picking && task != null) {
-        ModelSheet(currentOf(task), models, providers, favorites, onToggleFavorite, onDismiss = { picking = false }, traits = task.traits, onTraits = actions.traits, loaded = modelsLoaded) { prov, m -> picking = false; actions.model(prov, m) }
+        ModelSheet(
+            currentOf(task), models, providers, favorites, onToggleFavorite,
+            onDismiss = { picking = false },
+            traits = task.traits,
+            onTraits = actions.traits,
+            autoMode = task.route?.mode,
+            personMode = actions.personRouteMode,
+            onAutoMode = actions.routeMode,
+            loaded = modelsLoaded,
+        ) { prov, m -> picking = false; actions.model(prov, m) }
+    }
+    if (showLinear && linearIssues.isNotEmpty()) {
+        LinearIssuesSheet(linearIssues, onOpen = { showLinear = false; openLink(it.url) }, onDismiss = { showLinear = false })
     }
     if (changesDialogFiles != null) {
         val changedList = changesDialogFiles.orEmpty()
@@ -1157,5 +1241,103 @@ private fun NewMessagesPill(text: String, onClick: () -> Unit) {
     ) {
         Icon(Icons.Filled.KeyboardArrowDown, null, tint = p.onInk, modifier = Modifier.size(16.dp))
         Text(text, color = p.onInk, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** Compact horizontal strip of Linear issues mentioned in this chat (GET /api/tasks/:id/linear). */
+@Composable
+private fun LinearBar(issues: List<dev.taskdesk.mobile.api.LinearIssue>, onOpen: (dev.taskdesk.mobile.api.LinearIssue) -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().background(p.bg)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            issues.forEach { issue ->
+                val dot = groupColor(issue.state.color, p.inkMuted)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(p.surface)
+                        .border(1.dp, p.line, RoundedCornerShape(50))
+                        .clickable { onOpen(issue) }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+                    Text(
+                        issue.identifier,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        fontWeight = FontWeight.SemiBold,
+                        color = p.ink,
+                    )
+                    Text(
+                        issue.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 160.dp),
+                    )
+                    if (issue.state.name.isNotBlank()) Text(
+                        issue.state.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = dot,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = p.line)
+    }
+}
+
+/** Full list of Linear issues referenced in a chat, opened from the chat's overflow menu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LinearIssuesSheet(
+    issues: List<dev.taskdesk.mobile.api.LinearIssue>,
+    onOpen: (dev.taskdesk.mobile.api.LinearIssue) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val p = LocalPalette.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
+        Text("Linear", style = MaterialTheme.typography.titleMedium, color = p.ink, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp)) // i18n-ignore: product name
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            items(issues, key = { it.identifier }) { issue ->
+                val dot = groupColor(issue.state.color, p.inkMuted)
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(issue) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(Modifier.padding(top = 5.dp).size(9.dp).clip(CircleShape).background(dot))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                issue.identifier,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                                fontWeight = FontWeight.SemiBold,
+                                color = p.ink,
+                            )
+                            if (issue.state.name.isNotBlank()) Text(
+                                issue.state.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = dot,
+                                modifier = Modifier.border(1.dp, dot, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                        Text(issue.title, style = MaterialTheme.typography.bodyMedium, color = p.ink)
+                        issue.assignee?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = p.inkMuted)
+                        }
+                    }
+                }
+                HorizontalDivider(color = p.line, modifier = Modifier.padding(start = 39.dp))
+            }
+        }
     }
 }
