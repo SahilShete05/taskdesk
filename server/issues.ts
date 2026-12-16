@@ -67,7 +67,10 @@ export type Group = { id: string; name: string; color: string; key: string; /** 
 export type Label = { name: string; color: string };
 /** An imported issue's origin: Linear's issue id, GitHub's "owner/repo#12", or a CSV row's id. */
 export type IssueExt = { linear?: string; github?: string; csv?: string; url?: string; state?: IssueStatus };
-type File = { version: 1; issues: Issue[]; groups: Group[]; labels: Label[]; seq: Record<string, number> };
+// A tag saved through Manage tags stays in that person's picker even before its first use.
+type StoredLabel = Label & { savedFor?: string[] };
+const publicLabel = ({ name, color }: StoredLabel): Label => ({ name, color });
+type File = { version: 1; issues: Issue[]; groups: Group[]; labels: StoredLabel[]; seq: Record<string, number> };
 
 const FILE = () => path.join(DATA_DIR, 'issues.json');
 let cache: File | null = null;
@@ -119,6 +122,10 @@ function adoptSingle(f: File): boolean {
     if (i.assignee === 'me') (i.assignee = to), (changed = true);
   }
   for (const g of f.groups) if (g.owner === 'me') (g.owner = to), (changed = true);
+  for (const l of f.labels) if (l.savedFor?.includes('me')) {
+    l.savedFor = l.savedFor.map((id) => id === 'me' ? to : id);
+    changed = true;
+  }
   return changed;
 }
 
@@ -259,7 +266,9 @@ export function listIssues(person: string | null, opts: { task?: string; open?: 
   if (opts.open === 'mine') issues = issues.filter((i) => i.assignee === me && !closed(i.status));
   const people = isMultiplayer() ? listPeople().map((p) => ({ id: p.id, name: p.name })) : [{ id: 'me', name: 'You' }];
   const used = new Set(issues.flatMap((i) => i.labels));
-  return { issues, groups: f.groups.filter((g) => seesGroup(me, g)), labels: f.labels.filter((l) => used.has(l.name)), people, me };
+  const all = !opts.task && !opts.open;
+  const labels = f.labels.filter((l) => used.has(l.name) || (all && l.savedFor?.includes(me))).map(publicLabel);
+  return { issues, groups: f.groups.filter((g) => seesGroup(me, g)), labels, people, me };
 }
 
 /** An issue by id or key (also an old key), if the person sees it. */
@@ -554,7 +563,8 @@ export function removeGroup(person: string | null, id: string) {
 
 /** Labels are one list for the whole server, but a person changes them only on the issues they see: a rename or a
  *  removal leaves the label on everyone else's issues, and a label someone else's issue still carries keeps its colour. */
-const hiddenUse = (f: File, me: string, name: string) => f.issues.some((i) => !sees(f, me, i) && i.labels.includes(name));
+const hiddenUse = (f: File, me: string, label: StoredLabel) =>
+  label.savedFor?.some((id) => id !== me) || f.issues.some((i) => !sees(f, me, i) && i.labels.includes(label.name));
 
 export function setLabel(person: string | null, body: Record<string, unknown>): Label {
   const f = load();
@@ -564,24 +574,26 @@ export function setLabel(person: string | null, body: Record<string, unknown>): 
   const was = typeof body.was === 'string' ? f.labels.find((l) => l.name.toLowerCase() === String(body.was).toLowerCase()) : undefined;
   const color = typeof body.color === 'string' && /^#[0-9a-f]{6}$/i.test(body.color) ? body.color.toLowerCase() : undefined;
   // `was` itself becomes the label only when nobody else's issue keeps its old name (also a change of case only).
-  const free = was && !hiddenUse(f, me, was.name);
+  const free = was && !hiddenUse(f, me, was);
   const same = f.labels.find((x) => x.name.toLowerCase() === n.toLowerCase());
   let l = same && (same !== was || free || was.name === n) ? same : free ? was : undefined;
+  if (l && color && color !== l.color && hiddenUse(f, me, l)) {
+    throw new Error(`"${l.name}" is also in use by someone else, so its colour stays.`);
+  }
   if (was && was.name !== n) {
+    was.savedFor = was.savedFor?.filter((id) => id !== me);
     for (const i of f.issues) if (sees(f, me, i)) i.labels = i.labels.map((x) => (x === was.name ? n : x));
     if (l === was) was.name = n;
-    else if (!hiddenUse(f, me, was.name)) f.labels.splice(f.labels.indexOf(was), 1);
+    else if (!hiddenUse(f, me, was)) f.labels.splice(f.labels.indexOf(was), 1);
   }
   if (!l) {
     l = { name: n, color: was?.color ?? nextColor(f.labels.map((x) => x.color)) };
     f.labels.push(l);
   }
-  if (color && color !== l.color) {
-    if (hiddenUse(f, me, l.name)) throw new Error(`"${l.name}" is also on issues you do not see, so its colour stays.`);
-    l.color = color;
-  }
+  if (color) l.color = color;
+  if (!l.savedFor?.includes(me)) (l.savedFor ??= []).push(me);
   save(f);
-  return l;
+  return publicLabel(l);
 }
 
 export function removeLabel(person: string | null, name: string) {
@@ -589,8 +601,9 @@ export function removeLabel(person: string | null, name: string) {
   const me = meOf(person);
   const l = f.labels.find((x) => x.name.toLowerCase() === name.toLowerCase());
   if (!l) throw new Error('No such label.');
+  l.savedFor = l.savedFor?.filter((id) => id !== me);
   for (const i of f.issues) if (sees(f, me, i)) i.labels = i.labels.filter((x) => x !== l.name);
-  if (!hiddenUse(f, me, l.name)) f.labels.splice(f.labels.indexOf(l), 1);
+  if (!hiddenUse(f, me, l)) f.labels.splice(f.labels.indexOf(l), 1);
   save(f);
 }
 

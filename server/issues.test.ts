@@ -128,6 +128,28 @@ test('labels: made when used, renamed and removed everywhere', () => {
   assert.deepEqual(issues.findIssue('ann', i.id)!.labels, []);
 });
 
+test('Manage tags: an unused tag survives reload for its creator alone', () => {
+  const name = 'Launch';
+  const tag = issues.setLabel('ann', { name, color: '#123456' });
+  assert.deepEqual(tag, { name, color: '#123456' });
+  const seesTag = (person: string, value: string) => issues.listIssues(person).labels.find((l) => l.name === value);
+  issues.resetIssuesCache();
+  assert.deepEqual(seesTag('ann', name), tag);
+  assert.equal(seesTag('bob', name), undefined);
+  assert.ok(!issues.listIssues('ann', { task: 'none' }).labels.length);
+  issues.setLabel('bob', { name });
+  issues.setLabel('ann', { was: name, name: 'Release', color: '#abcdef' });
+  assert.deepEqual(seesTag('ann', 'Release'), { name: 'Release', color: '#abcdef' });
+  assert.equal(seesTag('ann', name), undefined);
+  assert.deepEqual(seesTag('bob', name), tag);
+  assert.equal(seesTag('bob', 'Release'), undefined);
+  issues.removeLabel('bob', 'Release');
+  assert.ok(seesTag('ann', 'Release'));
+  issues.removeLabel('ann', 'Release');
+  assert.equal(seesTag('ann', 'Release'), undefined);
+  issues.removeLabel('bob', name);
+});
+
 test('labels: Bob cannot rename, recolour or remove a label on Ann\'s private issue', () => {
   const a = issues.addIssue(ann, { title: 'Ann alone', labels: ['secret'] });
   const b = issues.addIssue(bob, { title: 'Bob alone', labels: ['secret'] });
