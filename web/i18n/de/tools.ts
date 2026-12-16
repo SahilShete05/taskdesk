@@ -90,6 +90,7 @@ export const DE_TOOLS: Record<string, string> = {
   'Closed a card': 'Karte geschlossen',
   'Listed chats': 'Chats aufgelistet',
   'Read a chat': 'Chat gelesen',
+  'Told another chat': 'Anderem Chat Bescheid gegeben',
   'Switched the account': 'Konto gewechselt',
   'Switched the model': 'Modell gewechselt',
   'Called Taskdesk: {what}': 'Taskdesk aufgerufen: {what}',

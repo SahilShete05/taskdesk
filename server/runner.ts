@@ -142,6 +142,7 @@ import { STOPPED, cancelVoice, joinVoice, retriedForAgent, retryVoice, taskVoice
 import { approvedNote, checkApprovals, POLL_MS, type ApprovalDeps } from './approval.ts';
 import { resolveClaude } from './claudebin.ts';
 import { heavyEngineEnv, heavyHooks, heavyInput, heavyOn, heavyPoll } from './heavy.ts';
+import { flushPending, startNoteFor, takePending, topicNoteFor } from './overlap.ts';
 
 /** Claude Code for the sessions: the one shared resolver (claudebin.ts), else the name on the PATH. */
 export const claudeBin = () => resolveClaude() ?? 'claude';
@@ -1329,13 +1330,22 @@ export function stepListNote(taskId: string, planTool?: string): string {
 const PLAN_TOOL: Record<string, string> = { codex: 'update_plan', antigravity: 'update_steps', loop: 'TodoWrite', acp: 'your plan tool' };
 
 /** The hooks of a session: the chat's (above), the step list's rule (not in the WhatsApp chat, which has no step list)
- *  and, for a session on this server, the heavy-job slots (heavy.ts). */
+ *  and, for a session on this server, the heavy-job slots (heavy.ts). Notes about other chats that work on the same
+ *  thing (overlap.ts) reach a working agent after its next tool call. */
 function sessionHooks(task: Task, fresh: boolean, here: boolean): Options['hooks'] | undefined {
   const chat = chatHooks(task, fresh);
   const heavy = here && heavyOn() ? heavyHooks() : null;
   const steps = isChat(task) || task.incognito ? null : stepListHooks(task.id);
   if (!heavy && !steps) return chat;
-  return { ...(chat ?? {}), ...(steps ? { UserPromptSubmit: steps } : {}), ...(heavy ? { PreToolUse: heavy } : {}) };
+  return { ...(chat ?? {}), ...(steps ? { UserPromptSubmit: steps, PostToolUse: overlapHooks(task.id) } : {}), ...(heavy ? { PreToolUse: heavy } : {}) };
+}
+
+/** A note waiting for a working agent (overlap.ts `tell`) after its next tool call. */
+function overlapHooks(taskId: string): NonNullable<Options['hooks']>['PostToolUse'] {
+  return [{ hooks: [async () => {
+    const note = takePending(taskId);
+    return note ? { hookSpecificOutput: { hookEventName: 'PostToolUse' as const, additionalContext: note } } : {};
+  }] }];
 }
 
 /** The fresh run (of possibly several ended ones with an open card, #1812) whose own card `freshSession` names, or
@@ -2099,6 +2109,15 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
   // A new session of the WhatsApp chat starts with its open threads and the last two days of the chat.
   if (isChat(task) && !fresh && !task.sessionId) message = `${chatContext(task.owner ?? null, chatNotesDir(task.owner ?? null, homeOf(task)), ownerName(task), 'new', Date.now(), isMultiplayer() ? homeOf(task) : undefined, personZone(task.owner))}\n\n${message}`;
 
+  // The first turn of a chat: the other work in progress (overlap.ts), so its agent does not build what another chat
+  // already builds. Keep commands, retries, queued messages and provider handovers intact.
+  if (!fresh && !command && !redelivered && !explain && !taken.length && message === messageBefore
+    && !isAgentCommand(ownText(task.id, evIds, text), task.commands)) {
+    const first = !task.sessionId && !getEvents(task.id).some((e) => e.kind === 'assistant' || e.kind === 'tool');
+    const other = first ? startNoteFor(task) : fromPerson && !askId ? topicNoteFor(task, text) : '';
+    if (other) message = `${other}\n\n${message}`;
+  }
+
   // The step list's rule before each message, as Claude Code gets it from its prompt hook (stepListHooks): the other
   // engines have no such hook, so it goes in front of the message the engine reads (not the one the chat shows).
   // Not in front of a slash command: the engines find `/compact` only at the start of the message.
@@ -2202,7 +2221,11 @@ async function driveTurn(task: Task, run: Run, provider: Provider, go: () => Pro
     // Also after a stop or an error (no result came): the next message's parent is the session's last entry.
     if (run.lastUuid && can(engineOf(provider), 'rewind') && runSessionId(task.id, run)) saveSession(task.id, { lastUuid: run.lastUuid });
     // Only this turn's own entry: a newer turn of the task (started while this one ended) keeps its own.
-    if (running.get(task.id) === run) running.delete(task.id);
+    if (running.get(task.id) === run) {
+      running.delete(task.id);
+      // Overlap notes its agent did not read in this turn (no tool call came after them) go with the next one.
+      flushPending(task.id);
+    }
     clearTimeout(run.idleTimer);
     clearTimeout(run.lostTimer);
     run.inbox.close();
@@ -4365,7 +4388,10 @@ export async function handleMcp(taskId: string, msg: { jsonrpc?: string; id?: st
       const parsed = z.object(t.shape).safeParse(msg.params?.arguments ?? {});
       if (!parsed.success) return reply({ content: [{ type: 'text', text: `Invalid arguments: ${parsed.error.message}` }], isError: true });
       try {
-        return reply(await t.handler(parsed.data));
+        const result = await t.handler(parsed.data);
+        // Engines using HTTP MCP can coordinate during a turn as well. Keep structured results intact.
+        const note = takePending(taskId);
+        return reply(note ? { ...result, content: [...result.content, { type: 'text', text: note }] } : result);
       } catch (e) {
         return reply({ content: [{ type: 'text', text: (e as Error).message }], isError: true });
       }

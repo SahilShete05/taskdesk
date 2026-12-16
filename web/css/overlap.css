@@ -1,0 +1,4 @@
+/* The other chat is the action. Keep its link reachable even on a narrow phone. */
+.act-row[data-act="overlap"] { border-radius: var(--radius-bubble); padding-block: 6px; }
+.act-row[data-act="overlap"] .act-text, .act-row[data-act="overlap"] .act-link { white-space: normal; overflow-wrap: anywhere; }
+.act-row[data-act="overlap"] .act-link { display: inline; }

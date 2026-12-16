@@ -77,6 +77,7 @@ private fun activityTime(at: Double): String {
 fun ActivityRow(e: ChatEvent, openTask: ((String) -> Unit)? = null) {
     val p = LocalPalette.current
     val ref = e.ref?.takeIf { it.id.isNotEmpty() }
+    val overlap = e.act == "overlap"
     val line = buildAnnotatedString {
         append(Activities.text(e))
         ref?.let { r -> append(" "); withStyle(SpanStyle(color = p.inkMuted, textDecoration = TextDecoration.Underline)) { append(r.title) } }
@@ -86,12 +87,12 @@ fun ActivityRow(e: ChatEvent, openTask: ((String) -> Unit)? = null) {
     val tap = if (ref != null && openTask != null) Modifier.clickable { openTask(ref.id) } else Modifier
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
-            tap.background(p.surface, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+            tap.background(p.surface, if (overlap) RoundedCornerShape(12.dp) else RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(activityIcon(Activities.icon(e)), contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp))
-            Text(line, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(line, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = if (overlap) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, textAlign = if (overlap) TextAlign.Start else TextAlign.Center)
         }
     }
 }

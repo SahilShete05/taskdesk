@@ -193,7 +193,7 @@ const INFO_KEEP = 3600_000;
  *  gets its card a minute later. */
 const FRESH_PER_CHECK = 40;
 const infoKey = (t: Pick<Task, 'id' | 'title' | 'cwd'>) => `${eventsRev(t.id)}|${t.cwd}|${t.title}`;
-const hasWorkInfo = (t: Pick<Task, 'id' | 'title' | 'cwd'>, now: number) => {
+export const hasWorkInfo = (t: Pick<Task, 'id' | 'title' | 'cwd'>, now: number) => {
   const have = infoCache.get(t.id);
   return !!have && have.key === infoKey(t) && now - have.at < INFO_KEEP;
 };

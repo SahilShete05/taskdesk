@@ -55,7 +55,7 @@ export const TOOL_LABEL_KEYS = [
   'Loaded tools', 'Used {server}: {what}', 'Used {server}', '{what}', '{what}: {detail}',
   'Reported done', 'Saved a memory', 'Searched memory', 'Read a memory', 'Forgot a memory', 'Renamed the chat', 'Scheduled a run',
   'Shared port {port}', 'Filled a login', 'Listed logins', 'Got a sign-in code', 'Got an SMS code', 'Reacted', 'Showed a widget',
-  'Closed a card', 'Listed chats', 'Read a chat', 'Switched the account', 'Switched the model', 'Called Taskdesk: {what}',
+  'Closed a card', 'Listed chats', 'Read a chat', 'Told another chat', 'Switched the account', 'Switched the model', 'Called Taskdesk: {what}',
   'Used Taskdesk: {what}', 'Thought for {time}', 'Thought',
 ] as const;
 
@@ -660,7 +660,7 @@ const TASKDESK_TOOLS: Record<string, string> = {
   ask_user: 'Asked you', report_done: 'Reported done', memory_save: 'Saved a memory', memory_search: 'Searched memory',
   memory_read: 'Read a memory', memory_forget: 'Forgot a memory', set_title: 'Renamed the chat', schedule: 'Scheduled a run',
   login_fill: 'Filled a login', login_list: 'Listed logins', login_otp: 'Got a sign-in code', sms_code: 'Got an SMS code',
-  react: 'Reacted', widget: 'Showed a widget', close_question: 'Closed a card', list_tasks: 'Listed chats', read_chat: 'Read a chat',
+  react: 'Reacted', widget: 'Showed a widget', close_question: 'Closed a card', list_tasks: 'Listed chats', read_chat: 'Read a chat', tell_chat: 'Told another chat',
   switch_account: 'Switched the account', use_provider: 'Switched the model', clipboard_set: 'Copied to the clipboard',
 };
 

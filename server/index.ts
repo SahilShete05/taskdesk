@@ -126,6 +126,7 @@ import { startTodoReminders } from './todos.ts';
 import { watchTasks } from './issues.ts';
 import { watchTaskApprovals } from './taskapprovals.ts';
 import { startStreams } from './streams.ts';
+import { startOverlap } from './overlap.ts';
 import { ensureRetro } from './retro.ts';
 import { startTaskTmpSweep } from './tasktmp.ts';
 import { requestRelogin } from './relogin.ts';
@@ -788,6 +789,7 @@ server.listen(PORT, '127.0.0.1', () => {
     if (n) console.log(`Ended ${n} process(es) an earlier 1Password call left behind.`);
   }
   startStreams();
+  startOverlap();
   // Sessions that resume now wait for the server browser (browserReady in runner.ts), so they keep their browser tools.
   if (isServer() && !DEMO) planBrowsers();
   recover();

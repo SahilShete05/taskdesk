@@ -26,7 +26,7 @@ object Activities {
         "account" to "account", "provider" to "model", "place" to "server", "schedule" to "repeat", "unschedule" to "repeat",
         "remind" to "bell", "reminded" to "bell", "unremind" to "bellOff", "archive" to "archive", "unarchive" to "unarchive",
         "reply" to "message", "stop" to "stop", "resume" to "play", "rename" to "pencil", "access" to "lock", "report" to "bug",
-        "clipboard" to "copy", "priority" to "priority", "import" to "import",
+        "clipboard" to "copy", "priority" to "priority", "import" to "import", "overlap" to "merge",
     )
 
     /** The icon's name: the server's, else by the act. */

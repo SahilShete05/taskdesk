@@ -22,7 +22,7 @@ enum Activities {
         "page": "globe", "widget": "visual", "split": "split", "kept": "kept", "merge": "merge", "closed": "closed", "account": "account",
         "provider": "model", "place": "server", "schedule": "repeat", "unschedule": "repeat", "remind": "bell", "reminded": "bell",
         "unremind": "bellOff", "archive": "archive", "unarchive": "unarchive", "reply": "message", "stop": "stop", "resume": "play",
-        "rename": "pencil", "access": "lock", "report": "bug", "clipboard": "copy", "priority": "priority", "import": "import",
+        "rename": "pencil", "access": "lock", "report": "bug", "clipboard": "copy", "priority": "priority", "import": "import", "overlap": "merge",
     ]
 
     /// The icon's name: the server's, else by the act.
@@ -86,12 +86,12 @@ struct ActivityRow: View {
     var body: some View {
         let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: Activities.symbol(Activities.icon(event))).font(.system(size: 11, weight: .medium))
-            Text(line).lineLimit(2).multilineTextAlignment(.center)
+            Text(line).lineLimit(event.act == "overlap" ? nil : 2).multilineTextAlignment(event.act == "overlap" ? .leading : .center)
         }
         .font(.body)
         .foregroundStyle(Palette.inkFaint)
         .padding(.horizontal, 10).padding(.vertical, 4)
-        .background(Palette.surfaceHover, in: Capsule())
+        .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: event.act == "overlap" ? 12 : 999))
         if let ref = event.ref {
             Button { Push.shared.openTask = ref.id } label: { row }.buttonStyle(.plain).accessibilityHint(tr("Opens {title}", ["title": ref.title]))
         } else {
