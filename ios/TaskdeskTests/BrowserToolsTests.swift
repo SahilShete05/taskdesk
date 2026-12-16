@@ -108,7 +108,7 @@ final class BrowserToolsTests: XCTestCase {
         }
 
         let png = Data([1, 2, 3]).base64EncodedString()
-        if case let .capture(pick, image) = try XCTUnwrap(parse(#"{"t":"picked","info":{"name":"a","selector":"#x","url":"https://a.test","rect":{"x":10,"y":20,"w":30,"h":40}},"shot":"\#(png)"}"#)) {
+        if case let .capture(pick, image) = try XCTUnwrap(parse(##"{"t":"picked","info":{"name":"a","selector":"#x","url":"https://a.test","rect":{"x":10,"y":20,"w":30,"h":40}},"shot":"\##(png)"}"##)) {
             XCTAssertEqual(pick?.selector, "#x")
             XCTAssertEqual(image, Data([1, 2, 3]))
         } else {
