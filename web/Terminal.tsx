@@ -5,7 +5,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { wsUrl } from './api.ts';
-import { linksIn, signInFrom, type SignIn } from './termlinks.ts';
+import { terminalLinks, signInFrom, type SignIn } from './termlinks.ts';
 import { isPasteKey } from './termkeys.ts';
 import { useT } from './i18n.ts';
 import { Button, Shimmer } from './ui.tsx';
@@ -56,11 +56,9 @@ export function TerminalPane({ spec, onClose, docked = false, hidden = false }: 
     // Links in the output open with a click (in the desktop app: in the browser), like a terminal app's ⌘-click.
     const links = term.registerLinkProvider({
       provideLinks(y, done) {
-        const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? '';
-        const found = linksIn(line).map((text) => {
-          const x = line.indexOf(text) + 1;
-          return { text, range: { start: { x, y }, end: { x: x + text.length - 1, y } }, activate: () => openUrl(text) };
-        });
+        const found = terminalLinks(term.buffer.active, term.cols, y).map(({ text, range }) => ({
+          text, range, activate: () => openUrl(text),
+        }));
         done(found.length ? found : undefined);
       },
     });

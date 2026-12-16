@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linksIn, plainText, signInFrom } from './termlinks.ts';
+import xterm from '@xterm/xterm';
+import { linksIn, plainText, signInFrom, terminalLinks } from './termlinks.ts';
 
 // The output of `codex login --device-auth` (0.174), colors included.
 const CODEX =
@@ -58,4 +59,43 @@ test('an installer is never the sign-in page: the echoed command and script link
   assert.equal(signInFrom('Get it with https://example.com/install.sh now\n'), null);
   // The sign-in link that follows still counts.
   assert.equal(signInFrom(`${install}Visit https://claude.ai/oauth/authorize?code=true\n`)?.url, 'https://claude.ai/oauth/authorize?code=true');
+});
+
+async function output(cols: number, data: string) {
+  const term = new xterm.Terminal({ cols });
+  await new Promise<void>((done) => term.write(data, done));
+  return term;
+}
+
+test('every row opens the same full URL, including a split scheme and a nested redirect', async () => {
+  const text = 'https://example.com/login?next=https://example.com/welcome&flow=1';
+  const term = await output(20, 'Previous row\r\nOpen this link: ' + text + '.\r\nNext row');
+  const range = { start: { x: 17, y: 2 }, end: { x: 1, y: 6 } };
+  for (let y = 2; y <= 6; y++) {
+    assert.deepEqual(terminalLinks(term.buffer.active, term.cols, y), [{ text, range }]);
+  }
+  assert.deepEqual(terminalLinks(term.buffer.active, term.cols, 7), []);
+  term.dispose();
+});
+
+test('a hard newline or a space on the last column ends the link', async () => {
+  const text = 'https://example.com';
+  for (const separator of ['\r\n', ' ']) {
+    const term = await output(text.length + (separator === ' ' ? 1 : 0), text + separator + 'more');
+    assert.deepEqual(terminalLinks(term.buffer.active, term.cols, 1).map((l) => l.text), [text]);
+    assert.deepEqual(terminalLinks(term.buffer.active, term.cols, 2), []);
+    term.dispose();
+  }
+});
+
+test('repeated URLs have separate click ranges in terminal cells after wide and combined characters', async () => {
+  const text = 'https://example.com';
+  const term = await output(32, '界 e\u0301 ' + text + ' ' + text);
+  const links = terminalLinks(term.buffer.active, term.cols, 1);
+  assert.deepEqual(links, [
+    { text, range: { start: { x: 6, y: 1 }, end: { x: 24, y: 1 } } },
+    { text, range: { start: { x: 26, y: 1 }, end: { x: 12, y: 2 } } },
+  ]);
+  assert.deepEqual(terminalLinks(term.buffer.active, term.cols, 2), [links[1]]);
+  term.dispose();
 });

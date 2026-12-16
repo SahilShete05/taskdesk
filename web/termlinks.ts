@@ -1,3 +1,5 @@
+import type { IBuffer, IBufferRange } from '@xterm/xterm';
+
 // What a sign-in in the embedded terminal asks the person to do in a browser: the link to open and, for a device
 // code sign-in (Codex's `login --device-auth` on a server, which has no browser of its own), the one-time code to type
 // there. The terminal pane shows both above the output as a button and a copy line, so nobody has to select text in
@@ -13,9 +15,46 @@ export function plainText(out: string): string {
 
 const URL_RE = /https?:\/\/(?:\[[0-9a-f:.]+\]|[^\s"'<>`\]\)])[^\s"'<>`\]\)]*/gi;
 
+function linkMatches(text: string) {
+  return Array.from(text.matchAll(URL_RE), (m) => ({ index: m.index, text: m[0].replace(/[.,;:!?]+$/, '') }));
+}
+
 /** Every web link in the text, in order, without a trailing period or comma. */
 export function linksIn(text: string): string[] {
-  return (text.match(URL_RE) ?? []).map((u) => u.replace(/[.,;:!?]+$/, ''));
+  return linkMatches(text).map((m) => m.text);
+}
+
+/** xterm asks about one row (1-based), but a URL can span several soft wraps. */
+export function terminalLinks(buffer: IBuffer, cols: number, y: number) {
+  let first = y - 1;
+  while (first > 0 && buffer.getLine(first)?.isWrapped) first--;
+
+  // Keep spaces at the right edge. A real space there still separates two words.
+  // Regex offsets count UTF-16 units, while xterm counts cells (including wide and combined glyphs).
+  let line = '';
+  const cells: number[] = [];
+  const cell = buffer.getNullCell();
+  for (let row = first; row < buffer.length; row++) {
+    const part = buffer.getLine(row);
+    if (!part || (row > first && !part.isWrapped)) break;
+    for (let x = 0; x < cols; x++) {
+      if (!part.getCell(x, cell) || !cell.getWidth()) continue;
+      const chars = cell.getChars() || ' ';
+      line += chars;
+      for (let i = 0; i < chars.length; i++) cells.push(row * cols + x);
+    }
+  }
+
+  const position = (n: number) => ({ x: n % cols + 1, y: Math.floor(n / cols) + 1 });
+  const links: { text: string; range: IBufferRange }[] = [];
+  for (const { index, text } of linkMatches(line)) {
+    const start = position(cells[index]);
+    const end = position(cells[index + text.length - 1]);
+    if (start.y > y || end.y < y) continue;
+    if (buffer.getLine(end.y - 1)?.getCell(end.x - 1, cell)?.getWidth() === 2) end.x++;
+    links.push({ text, range: { start, end } });
+  }
+  return links;
 }
 
 export type SignIn = { url: string; code?: string };
