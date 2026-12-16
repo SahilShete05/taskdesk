@@ -168,7 +168,7 @@ struct DictationJobStatus: View {
     var body: some View {
         if jobs.working(box) {
             HStack(spacing: 8) {
-                Image(systemName: "waveform").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.live)
+                Image(systemName: "waveform").font(.footnote.weight(.semibold)).foregroundStyle(Palette.live)
                     .symbolEffect(.variableColor.iterative, isActive: true)
                 Text(tr("Transcribing…")).font(.footnote.weight(.medium)).foregroundStyle(Palette.live).shimmer()
                 // The key keeps its arrow (shared with the web); the arrow shows as the send button's symbol.
@@ -176,11 +176,8 @@ struct DictationJobStatus: View {
                 (Text(Image(systemName: "arrow.up")) + Text(" " + (sends.hasPrefix("↑ ") ? String(sends.dropFirst(2)) : sends)))
                     .font(.footnote).foregroundStyle(Palette.inkFaint).lineLimit(1)
                 Spacer(minLength: 4)
-                Button { withAnimation { jobs.drop(box) } } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkFaint)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
+                Button { withAnimation { jobs.drop(box) } } label: { Image(systemName: "xmark") }
+                .buttonStyle(IconButtonStyle(tint: Palette.inkFaint))
                 .accessibilityLabel(tr("Drop the dictated text"))
             }
             .padding(.horizontal, 8)
@@ -192,10 +189,8 @@ struct DictationJobStatus: View {
                 if jobs.canRetry(box) {
                     Button(tr("Try again")) { jobs.retry(box) }.font(.footnote.weight(.semibold)).buttonStyle(.borderless)
                 }
-                Button { jobs.clearError(box) } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkFaint).frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
+                Button { jobs.clearError(box) } label: { Image(systemName: "xmark") }
+                .buttonStyle(IconButtonStyle(tint: Palette.inkFaint))
                 .accessibilityLabel(tr("Close"))
             }
             .padding(.horizontal, 8)

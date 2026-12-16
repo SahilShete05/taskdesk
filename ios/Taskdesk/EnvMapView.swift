@@ -73,7 +73,7 @@ struct EnvMapView: View {
 
     private func control(_ label: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 13)).frame(width: 38, height: 38)
+            Image(systemName: icon).iconSize(.small).frame(width: 38, height: 38)
         }
         .buttonStyle(.borderless)
         .foregroundStyle(Palette.ink)

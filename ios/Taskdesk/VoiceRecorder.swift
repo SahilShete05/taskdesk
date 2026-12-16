@@ -120,7 +120,7 @@ private struct RecordingPillRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Button(action: delete) {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.inkMuted)
+                Image(systemName: "xmark").iconSize(.regular, weight: .semibold).foregroundStyle(Palette.inkMuted)
                     .frame(width: 34, height: 34)
             }
             .accessibilityLabel(tr("Delete recording"))
@@ -135,7 +135,7 @@ private struct RecordingPillRow: View {
             .accessibilityLabel(tr("Recording for {title}", ["title": title]))
             .accessibilityHint(tr("Opens where it records"))
             Button(action: done) {
-                Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Palette.onInk)
+                Image(systemName: "checkmark").iconSize(.regular, weight: .bold).foregroundStyle(Palette.onInk)
                     .frame(width: 34, height: 34)
                     .background(Palette.ink, in: Circle())
             }

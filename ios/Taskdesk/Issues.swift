@@ -1196,7 +1196,7 @@ struct IssueEditor: View {
     private func actionRow(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 20)
+                Image(systemName: icon).font(.body.weight(.semibold)).frame(width: 24)
                 Text(title).font(.body)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkFaint)

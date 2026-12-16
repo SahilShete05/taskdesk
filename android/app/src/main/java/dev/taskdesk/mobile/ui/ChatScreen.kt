@@ -938,7 +938,7 @@ fun QuoteBlock(quote: Quote, onClick: (() -> Unit)?, onRemove: (() -> Unit)? = n
             Text(quoteLabel(quote), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = p.inkMuted, maxLines = 1)
             Text(quote.excerpt, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        if (onRemove != null) IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, tr("Remove the quote"), Modifier.size(16.dp)) }
+        if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, tr("Remove the quote"), Modifier.size(IconSize.inline)) }
     }
 }
 
@@ -1125,7 +1125,7 @@ private fun PickedList(picks: List<Picks.Shown>) {
     Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         picks.forEach { pk ->
             Row(Modifier.background(p.surface, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.Top) {
-                androidx.compose.material3.Icon(Glyphs.Picked, tr("Picked element"), tint = p.inkMuted, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                androidx.compose.material3.Icon(Glyphs.Picked, tr("Picked element"), tint = p.inkMuted, modifier = Modifier.padding(end = 6.dp).size(IconSize.inline))
                 Column {
                     Text(
                         (if (pk.n > 0) tr("image #{n}", "n" to pk.n) + " · " else "") + pk.what,
@@ -1155,7 +1155,7 @@ private fun NewMessagesPill(text: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Filled.KeyboardArrowDown, null, tint = p.onInk, modifier = Modifier.size(16.dp))
+        Icon(Icons.Filled.KeyboardArrowDown, null, tint = p.onInk, modifier = Modifier.size(IconSize.inline))
         Text(text, color = p.onInk, style = MaterialTheme.typography.labelMedium)
     }
 }

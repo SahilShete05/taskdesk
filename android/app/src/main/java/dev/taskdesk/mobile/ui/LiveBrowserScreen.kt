@@ -226,13 +226,13 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
             // The address bar.
             Row(Modifier.fillMaxWidth().background(p.surface).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("Close the browser")) }
-                IconButton(onClick = { browser.send(mapOf("t" to "back")) }, Modifier.size(36.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
+                IconButton(onClick = { browser.send(mapOf("t" to "back")) }, Modifier.size(DenseIconButton)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
                 Row(
                     Modifier.weight(1f).height(38.dp).background(p.surfaceStrong, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (address.startsWith("https://")) Icon(Icons.Filled.Lock, null, Modifier.size(13.dp), tint = p.inkFaint)
-                    else Icon(Glyphs.Globe, null, Modifier.size(13.dp), tint = p.inkFaint)
+                    if (address.startsWith("https://")) Icon(Icons.Filled.Lock, null, Modifier.size(IconSize.inline), tint = p.inkFaint)
+                    else Icon(Glyphs.Globe, null, Modifier.size(IconSize.inline), tint = p.inkFaint)
                     Spacer(Modifier.size(6.dp))
                     BasicTextField(
                         address, { address = it },
@@ -252,12 +252,12 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
                         decorationBox = { inner -> Box { if (address.isEmpty()) Text(tr("Address"), color = p.inkFaint, style = MaterialTheme.typography.bodyMedium); inner() } },
                     )
                 }
-                IconButton(onClick = { browser.send(mapOf("t" to "reload")) }, Modifier.size(40.dp)) { Icon(Icons.Filled.Refresh, tr("Reload")) }
-                IconButton(onClick = { autoKeyboard = false; keyboard = !keyboard }, Modifier.size(40.dp)) {
+                IconButton(onClick = { browser.send(mapOf("t" to "reload")) }, Modifier.size(DenseIconButton)) { Icon(Icons.Filled.Refresh, tr("Reload")) }
+                IconButton(onClick = { autoKeyboard = false; keyboard = !keyboard }, Modifier.size(DenseIconButton)) {
                     Icon(if (keyboard) Glyphs.KeyboardHide else Glyphs.Keyboard, if (keyboard) tr("Hide the keyboard") else tr("Type into the page"))
                 }
                 Box {
-                    IconButton(onClick = { menu = true }, Modifier.size(40.dp)) { Icon(Icons.Filled.MoreVert, tr("More")) }
+                    IconButton(onClick = { menu = true }, Modifier.size(DenseIconButton)) { Icon(Icons.Filled.MoreVert, tr("More")) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         fun item(label: String, enabled: Boolean = true, act: () -> Unit) =
                             @Composable { DropdownMenuItem(text = { Text(label) }, enabled = enabled, onClick = { menu = false; act() }) }
@@ -367,7 +367,7 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
                 Box(
                     Modifier.weight(1f).height(36.dp).background(p.ink, RoundedCornerShape(8.dp)).clickable { autoKeyboard = false; keyboard = false },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Glyphs.KeyboardHide, tr("Hide the keyboard"), tint = p.onInk, modifier = Modifier.size(18.dp)) }
+                ) { Icon(Glyphs.KeyboardHide, tr("Hide the keyboard"), tint = p.onInk, modifier = Modifier.size(IconSize.row)) }
             }
         }
     }
@@ -490,7 +490,7 @@ private fun TabStrip(tabs: List<dev.taskdesk.mobile.LiveTab>, active: String?, b
         tabs.forEach { t ->
             val on = t.id == active
             Row(
-                Modifier.height(30.dp).background(if (on) p.surfaceStrong else p.bg, CircleShape).padding(start = 12.dp, end = 4.dp),
+                Modifier.height(DenseIconButton).background(if (on) p.surfaceStrong else p.bg, CircleShape).padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -498,16 +498,16 @@ private fun TabStrip(tabs: List<dev.taskdesk.mobile.LiveTab>, active: String?, b
                     color = if (on) p.ink else p.inkMuted,
                     modifier = Modifier.widthIn(max = 150.dp).clickable { browser.send(mapOf("t" to "tab", "id" to t.id)) },
                 )
-                IconButton(onClick = { browser.send(mapOf("t" to "closetab", "id" to t.id)) }, Modifier.size(26.dp)) {
-                    Icon(Icons.Filled.Close, tr("Close tab"), Modifier.size(12.dp), tint = p.inkMuted)
+                IconButton(onClick = { browser.send(mapOf("t" to "closetab", "id" to t.id)) }, Modifier.size(DenseIconButton)) {
+                    Icon(Icons.Filled.Close, tr("Close tab"), Modifier.size(IconSize.inline), tint = p.inkMuted)
                 }
             }
         }
         // A plain circle the height of a tab (IconButton would grow to 48 dp and stick out of the strip).
         Box(
-            Modifier.size(30.dp).clip(CircleShape).background(p.bg).clickable(onClickLabel = tr("New tab")) { browser.send(mapOf("t" to "newtab")) },
+            Modifier.size(DenseIconButton).clip(CircleShape).background(p.bg).clickable(onClickLabel = tr("New tab")) { browser.send(mapOf("t" to "newtab")) },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, tr("New tab"), Modifier.size(16.dp)) }
+        ) { Icon(Icons.Filled.Add, tr("New tab"), Modifier.size(IconSize.inline)) }
     }
 }
 
@@ -562,7 +562,7 @@ fun LiveBrowserButton(url: String?, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().height(44.dp).background(p.ink, RoundedCornerShape(10.dp)).clickable(onClick = onOpen).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Glyphs.Globe, null, Modifier.size(18.dp), tint = p.onInk)
+        Icon(Glyphs.Globe, null, Modifier.size(IconSize.row), tint = p.onInk)
         Spacer(Modifier.size(8.dp))
         Text(tr("Open server browser"), color = p.onInk, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Live.hostOf(url)?.let { Text(it, color = p.onInk.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall, maxLines = 1) }

@@ -381,7 +381,7 @@ fun TaskListScreen(
                         if (s.head != null) item(key = "head-" + s.head.substringBefore(" ·")) {
                             val offer = s.head.startsWith(OFFER_HEAD)
                             Row(Modifier.semantics(mergeDescendants = true) { heading() }.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (offer) { Icon(Glyphs.Handover, null, tint = p.info, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)) }
+                                if (offer) { Icon(Glyphs.Handover, null, tint = p.info, modifier = Modifier.size(IconSize.inline)); Spacer(Modifier.width(6.dp)) }
                                 Text(sectionHead(s.head), style = MaterialTheme.typography.labelMedium, fontWeight = if (offer) FontWeight.SemiBold else FontWeight.Medium, color = if (offer) p.info else p.inkMuted)
                             }
                         }
@@ -443,15 +443,15 @@ private fun ProjectHead(name: String, count: Int, folded: Boolean, onFold: () ->
             .padding(start = 12.dp, top = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (folded) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, null, tint = p.inkMuted, modifier = Modifier.size(18.dp))
+        Icon(if (folded) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).padding(start = 4.dp))
             Text("$count", style = MaterialTheme.typography.labelMedium, color = p.inkFaint, modifier = Modifier.padding(start = 6.dp))
         }
-        if (onNew != null) IconButton(onClick = onNew) { Icon(Icons.Filled.Add, tr("New chat in {project}", "project" to name), tint = p.inkMuted, modifier = Modifier.size(20.dp)) }
+        if (onNew != null) IconButton(onClick = onNew) { Icon(Icons.Filled.Add, tr("New chat in {project}", "project" to name), tint = p.inkMuted, modifier = Modifier.size(IconSize.row)) }
         if (onOpen != null || onNew != null) Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted, modifier = Modifier.size(20.dp)) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted, modifier = Modifier.size(IconSize.row)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (onOpen != null) DropdownMenuItem(text = { Text(tr("Open project")) }, onClick = { menu = false; onOpen() })
                 if (onNew != null) DropdownMenuItem(text = { Text(tr("New chat in {project}", "project" to name)) }, onClick = { menu = false; onNew() })
@@ -495,7 +495,7 @@ private fun ViewTiles(tiles: List<ViewTile>, onSegment: (Segment) -> Unit) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(t.icon, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
+                    Icon(t.icon, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
                     if (t.count > 0) Count(t.count, modifier = Modifier.padding(start = 6.dp))
                 }
                 Spacer(Modifier.height(4.dp))
@@ -633,7 +633,7 @@ internal fun TaskRow(t: TaskItem, v: View, unread: Boolean = false, owner: dev.t
         // Priority: an amber bolt before the title, and how long it still lasts when it has an end.
         val priority = t.isPriority()
         if (priority) {
-            Icon(Glyphs.Bolt, tr("Priority"), tint = p.amber, modifier = Modifier.size(16.dp))
+            Icon(Glyphs.Bolt, tr("Priority"), tint = p.amber, modifier = Modifier.size(IconSize.inline))
             Spacer(Modifier.width(4.dp))
         }
         if (offerFrom != null) Column(Modifier.weight(1f)) {
@@ -646,7 +646,7 @@ internal fun TaskRow(t: TaskItem, v: View, unread: Boolean = false, owner: dev.t
         if (since != null) {
             Box(Modifier.width(58.dp), contentAlignment = Alignment.CenterEnd) { RunTime(since.toLong()) }
         }
-        if (t.bot != null) Icon(Glyphs.SmartToy, null, tint = p.inkMuted, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+        if (t.bot != null) Icon(Glyphs.SmartToy, null, tint = p.inkMuted, modifier = Modifier.padding(start = 6.dp).size(IconSize.inline))
     }
 }
 
@@ -761,7 +761,7 @@ private fun ServerSwitcher(servers: ServerChoice) {
                 Text(tr("Chats"), fontWeight = FontWeight.SemiBold)
                 servers.currentLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             }
-            Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
+            Icon(androidx.compose.material.icons.Icons.Filled.ArrowDropDown, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             servers.entries.forEach { e ->

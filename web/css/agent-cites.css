@@ -9,7 +9,7 @@
 .plan li.in_progress { color: var(--ink); font-weight: 500; }
 .todo-mark { width: 14px; height: 14px; border-radius: 50%; border: 1.5px dotted var(--ink-disabled); display: grid; place-items: center; flex: none; }
 .plan li.completed .todo-mark { border-color: transparent; background: var(--surface-strong); color: var(--ink-muted); }
-.plan li.completed .todo-mark svg { width: 10px; height: 10px; }
+.plan li.completed .todo-mark svg { width: 12px; height: 12px; }
 .plan li.in_progress .todo-mark { border: 0; }
 /* The agent's references (cite.ts), like Claude's: a small curve from the label or the quoted message down to the
    agent's text, and "1 reply" under the person's message it answers. */

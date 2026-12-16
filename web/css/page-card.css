@@ -2,7 +2,7 @@
 /* Page card (Chat.tsx PageCard): a page the agent opened in the preview or the browser. */
 .pgc-card { display: flex; align-items: center; gap: 12px; margin: 6px 0; padding: 10px 10px 10px 12px; border-radius: var(--radius-md); box-shadow: 0 0 0 1px var(--line); background: var(--surface); max-width: 560px; }
 .pgc-ico { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-sm); background: var(--sidebar); color: var(--ink-muted); }
-.pgc-ico svg { width: 18px; height: 18px; }
+.pgc-ico svg { width: 20px; height: 20px; }
 .pgc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .pgc-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pgc-sub { font-size: var(--fs-xs); color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

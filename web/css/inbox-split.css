@@ -24,9 +24,9 @@
 .ib-acts { display: none; gap: 2px; }
 .ib-row:hover .ib-acts, .ib-row.sel .ib-acts { display: flex; }
 .ib-row:hover .ib-time, .ib-row.sel .ib-time { display: none; }
-.ib-acts .icon-btn { width: 26px; height: 26px; color: var(--ink-faint); }
+.ib-acts .icon-btn { color: var(--ink-faint); }
 .ib-acts .icon-btn:hover { color: var(--ink); }
-.ib-acts svg { width: 15px; height: 15px; }
+.ib-acts svg { width: 16px; height: 16px; }
 
 /* Done or later, like Superhuman: the row's height folds up while it fades out (150 ms, ease-out); the selection is on
    the next row from the first frame. J/K moves the selection with no motion at all. */

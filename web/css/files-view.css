@@ -8,7 +8,7 @@
 .fv .sp-crumbs { flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; }
 .fv-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; color: var(--ink-muted); font-size: var(--fs-sm); }
 .fv-empty p { margin: 0; max-width: 260px; line-height: 1.5; }
-.fv-empty svg { width: 22px; height: 22px; color: var(--ink-faint); }
+.fv-empty svg { width: 20px; height: 20px; color: var(--ink-faint); }
 .fv-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--bg); }
 .fv-bar { display: flex; align-items: center; gap: 2px; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--line); flex: none; }
 .fv-filter { flex: 1; margin-right: 4px; }
@@ -17,9 +17,9 @@
 .fv-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding-right: 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; }
 .fv-row:hover { background: var(--surface-hover); }
 .fv-row.on { background: var(--sidebar-sel); }
-.fv-row svg { width: 14px; height: 14px; flex: none; color: var(--ink-muted); }
+.fv-row svg { width: 16px; height: 16px; flex: none; color: var(--ink-muted); }
 .fv-twist { display: inline-grid; place-items: center; width: 12px; flex: none; }
-.fv-twist svg { width: 10px; height: 10px; transition: transform .12s; }
+.fv-twist svg { width: 12px; height: 12px; transition: transform .12s; }
 .fv-row[aria-expanded="true"] .fv-twist svg { transform: rotate(90deg); }
 .fv-hitfile { padding-left: 8px; font-family: var(--font-mono); font-size: var(--fs-xs); }
 .fv-hit { padding-left: 26px; height: 22px; color: var(--ink-muted); font-family: var(--font-mono); font-size: var(--fs-xs); }

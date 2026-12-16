@@ -844,22 +844,22 @@ private fun ProviderEditForm(
                         IconButton(
                             onClick = { selectedModels = ProviderModels.move(selectedModels, idx, -1) },
                             enabled = idx > 0,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(DenseIconButton),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowUp, tr("Move up"), tint = if (idx > 0) p.inkMuted else p.inkFaint, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.KeyboardArrowUp, tr("Move up"), tint = if (idx > 0) p.inkMuted else p.inkFaint, modifier = Modifier.size(IconSize.row))
                         }
                         IconButton(
                             onClick = { selectedModels = ProviderModels.move(selectedModels, idx, 1) },
                             enabled = idx < selectedModels.lastIndex,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(DenseIconButton),
                         ) {
-                            Icon(Icons.Filled.KeyboardArrowDown, tr("Move down"), tint = if (idx < selectedModels.lastIndex) p.inkMuted else p.inkFaint, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.KeyboardArrowDown, tr("Move down"), tint = if (idx < selectedModels.lastIndex) p.inkMuted else p.inkFaint, modifier = Modifier.size(IconSize.row))
                         }
                         IconButton(
                             onClick = { selectedModels = ProviderModels.toggle(selectedModels, modelId) },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(DenseIconButton),
                         ) {
-                            Icon(Icons.Filled.Close, tr("Remove"), tint = p.inkMuted, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Close, tr("Remove"), tint = p.inkMuted, modifier = Modifier.size(IconSize.inline))
                         }
                     }
                     if (idx < selectedModels.lastIndex) HorizontalDivider(color = p.line)
@@ -873,11 +873,11 @@ private fun ProviderEditForm(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             placeholder = { Text(tr("Search models or type an ID…")) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = p.inkMuted, modifier = Modifier.size(18.dp)) },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row)) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
                     IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Close, tr("Clear"), tint = p.inkMuted, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Close, tr("Clear"), tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
                     }
                 }
             } else null,
@@ -909,9 +909,9 @@ private fun ProviderEditForm(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(IconSize.inline), contentAlignment = Alignment.Center) {
                             if (opt.selected) {
-                                Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(IconSize.inline))
                             }
                         }
                         Column(Modifier.weight(1f)) {
@@ -970,7 +970,7 @@ private fun CardMenu(entries: List<MenuEntry>) {
     val p = LocalPalette.current
     var shown by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { shown = true }, Modifier.size(32.dp)) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted) }
+        IconButton(onClick = { shown = true }) { Icon(Icons.Filled.MoreVert, tr("More"), tint = p.inkMuted) }
         DropdownMenu(shown, { shown = false }) {
             entries.forEach { e ->
                 DropdownMenuItem(
@@ -991,7 +991,7 @@ private fun FoldHeading(title: String, shut: Boolean, onToggle: () -> Unit) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = p.inkMuted, modifier = Modifier.weight(1f))
         Icon(
             if (shut) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
-            if (shut) tr("Show") else tr("Fold"), tint = p.inkFaint, modifier = Modifier.size(18.dp),
+            if (shut) tr("Show") else tr("Fold"), tint = p.inkFaint, modifier = Modifier.size(IconSize.row),
         )
     }
 }
@@ -1052,7 +1052,7 @@ private fun SharingEditor(owner: String, sharedWith: List<String>, people: List<
             Box {
                 TextButton(onClick = { picking = true }) {
                     Text(name(s.owner))
-                    Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.KeyboardArrowDown, null, modifier = Modifier.size(IconSize.row))
                 }
                 DropdownMenu(picking, { picking = false }) {
                     (listOf("company") + people.map { it.id }).forEach { o ->
@@ -1125,7 +1125,7 @@ private fun AiModelsTop(actions: SettingsActions, accounts: List<AccountUsage>, 
                 Row(Modifier.fillMaxWidth().clickable(enabled = !offline) { picking = true }, verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(A.PREFERRED_MODEL), color = p.ink, modifier = Modifier.weight(1f))
                     Text(if (use == null) "…" else current ?: tr("Automatic"), style = MaterialTheme.typography.bodySmall, color = p.inkMuted) // i18n-ignore: loading
-                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.inkFaint, modifier = Modifier.size(18.dp))
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.inkFaint, modifier = Modifier.size(IconSize.row))
                 }
                 androidx.compose.material3.DropdownMenu(picking, { picking = false }) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text(tr("Automatic"), fontWeight = if (auto) FontWeight.SemiBold else null) }, onClick = {

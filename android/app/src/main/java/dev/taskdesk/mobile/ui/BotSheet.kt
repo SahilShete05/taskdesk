@@ -387,10 +387,10 @@ private fun Routine(j: TaskItem.Workflow.Job, enabled: Boolean, working: Boolean
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val small = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
             OutlinedButton(onClick = { onAction("run-job") }, enabled = enabled && !working && j.id != null, contentPadding = small) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(tr("Run now"))
+                Icon(Icons.Filled.PlayArrow, null, Modifier.size(IconSize.inline)); Spacer(Modifier.width(4.dp)); Text(tr("Run now"))
             }
             OutlinedButton(onClick = { onAction(if (paused) "resume-job" else "pause-job") }, enabled = enabled && j.id != null, contentPadding = small) {
-                Icon(if (paused) Icons.Filled.Refresh else Glyphs.Pause, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(if (paused) tr("Resume") else tr("Pause"))
+                Icon(if (paused) Icons.Filled.Refresh else Glyphs.Pause, null, Modifier.size(IconSize.inline)); Spacer(Modifier.width(4.dp)); Text(if (paused) tr("Resume") else tr("Pause"))
             }
             if (busy) ShimmerMark(size = 16.dp)
         }

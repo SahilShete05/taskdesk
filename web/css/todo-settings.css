@@ -2,11 +2,11 @@
  * logos, a list to tick, a CSV file's columns before it goes in. Rows are the Settings rows (mrow/set-row). */
 .tds-src-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .tds-logo { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-muted); }
-.tds-logo img, .tds-logo svg { width: 15px; height: 15px; }
+.tds-logo img, .tds-logo svg { width: 16px; height: 16px; }
 .tds-logos { display: inline-flex; }
 .tds-logos .tds-logo + .tds-logo { margin-left: -9px; }
 .tds-title-logo { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-muted); }
-.tds-title-logo img, .tds-title-logo svg { width: 17px; height: 17px; }
+.tds-title-logo img, .tds-title-logo svg { width: 16px; height: 16px; }
 .tds-back { align-self: flex-start; margin: 0 0 4px -8px; color: var(--ink-muted); }
 .tds-meta { color: var(--ink-faint); font-size: var(--fs-xs); font-weight: 400; }
 .tds-hint { margin: 0 4px; color: var(--ink-muted); font-size: var(--fs-sm); }

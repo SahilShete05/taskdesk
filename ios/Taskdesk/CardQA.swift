@@ -109,20 +109,12 @@ struct AskField: View {
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? Palette.inkFaint : Palette.line, lineWidth: focused ? 1 : 0.5))
-            Button(action: send) {
-                Image(systemName: "paperplane.fill").font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(ready ? Palette.ink : Palette.inkFaint)
-                    .frame(minWidth: 36, minHeight: 36).contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
+            Button(action: send) { Image(systemName: "paperplane.fill") }
+            .buttonStyle(IconButtonStyle(tint: ready ? Palette.ink : Palette.inkFaint))
             .disabled(!ready)
             .accessibilityLabel(tr("Send"))
-            Button(action: onClose) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.inkFaint)
-                    .frame(minWidth: 36, minHeight: 36).contentShape(Rectangle())
-            }
-            .buttonStyle(PressableStyle())
+            Button(action: onClose) { Image(systemName: "xmark") }
+            .buttonStyle(IconButtonStyle(tint: Palette.inkFaint))
             .accessibilityLabel(tr("Close"))
         }
         .padding(.horizontal, 12).padding(.vertical, 6)

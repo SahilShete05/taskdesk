@@ -8,7 +8,7 @@
 :where(.menu, .rowmenu-list) button:hover:not(:disabled), :where(.menu, .rowmenu-list) button:focus-visible, :where(.menu, .rowmenu-list) button[aria-expanded="true"] { background: var(--surface-hover); }
 :where(.menu, .rowmenu-list) button:disabled { opacity: .45; cursor: default; }
 :where(.menu, .rowmenu-list) button.danger, :where(.menu, .rowmenu-list) button.danger svg { color: var(--danger); }
-:where(.menu, .rowmenu-list) button svg { flex: none; width: 15px; height: 15px; color: var(--ink-muted); }
+:where(.menu, .rowmenu-list) button svg { flex: none; width: 16px; height: 16px; color: var(--ink-muted); }
 :where(.menu, .rowmenu-list) kbd { margin-left: auto; color: var(--ink-muted); }
 :where(.menu-sep, .rowmenu-sep) { height: 1px; margin: 4px 6px; background: var(--line); }
 :where(.menu-group, .rowmenu-group) { display: contents; }

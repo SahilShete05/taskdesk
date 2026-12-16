@@ -187,7 +187,7 @@ struct ModelPicker: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 railButton(id: ModelRows.fav, label: tr("Favorites"), dim: false) { on in
-                    Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(on ? Palette.onInk : Palette.ink)
+                    Image(systemName: "heart.fill").iconSize(.large).foregroundStyle(on ? Palette.onInk : Palette.ink)
                 }
                 Rectangle().fill(Palette.line).frame(width: 1, height: 28)
                 ForEach(shown, id: \.id) { p in

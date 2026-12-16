@@ -537,7 +537,7 @@ struct LiveBrowserView: View {
             Button { browser.send(["t": "back"]) } label: { Image(systemName: "chevron.backward").frame(width: 30, height: 34) }
                 .accessibilityLabel(tr("Back"))
             HStack(spacing: 6) {
-                Image(systemName: address.hasPrefix("https://") ? "lock.fill" : "globe").font(.system(size: 11)).foregroundStyle(Palette.inkFaint)
+                Image(systemName: address.hasPrefix("https://") ? "lock.fill" : "globe").font(.caption).foregroundStyle(Palette.inkFaint)
                 // The field is as wide as its text inside a sideways scroll view: a long address can be swiped left and
                 // right to read it whole (a plain text field only moves with the cursor).
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -579,13 +579,13 @@ struct LiveBrowserView: View {
                     let on = t.id == browser.state?.active
                     HStack(spacing: 4) {
                         Button { browser.send(["t": "tab", "id": t.id]) } label: { Text(tabTitle(t)).lineLimit(1).frame(maxWidth: 150) }
-                        Button { browser.send(["t": "closetab", "id": t.id]) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                        Button { browser.send(["t": "closetab", "id": t.id]) } label: { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
                             .accessibilityLabel(tr("Close tab"))
                     }
                     .chipLook(on: on, size: .sm)
                 }
-                Button { browser.send(["t": "newtab"]) } label: { Image(systemName: "plus").font(.caption.weight(.semibold)).frame(width: 28, height: 28) }
-                    .background(Palette.surfaceHover, in: Circle()).foregroundStyle(Palette.ink)
+                Button { browser.send(["t": "newtab"]) } label: { Image(systemName: "plus") }
+                    .buttonStyle(IconButtonStyle(filled: true, tint: Palette.ink))
                     .accessibilityLabel(tr("New tab"))
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
@@ -659,7 +659,7 @@ struct LiveBrowserView: View {
                     Button { withAnimation(.easeOut(duration: 0.2)) { resetZoom() } } label: {
                         HStack(spacing: 5) {
                             Text(String(format: "%.1f×", zoom)).monospacedDigit()
-                            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .semibold))
+                            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.caption2.weight(.semibold))
                         }
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10).frame(height: 28)

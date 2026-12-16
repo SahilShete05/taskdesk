@@ -8,7 +8,7 @@
 .wz-phase-mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: var(--fs-2xs); font-weight: 600; background: var(--surface-strong); color: var(--ink-muted); flex-shrink: 0; line-height: 1; font-variant-numeric: tabular-nums; }
 /* The digit sits in the middle of the circle: trim the line box to the digit (cap height to baseline). */
 .wz-phase-mark > span { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
-.wz-phase-mark svg { width: 11px; height: 11px; }
+.wz-phase-mark svg { width: 12px; height: 12px; }
 .wz-phase.is-done { color: var(--ink-muted); }
 .wz-phase.is-done .wz-phase-mark { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
 .wz-phase.is-now { color: var(--ink); font-weight: 600; }
@@ -55,7 +55,7 @@
 .wz-intro { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .wz-intro li { display: flex; gap: 14px; align-items: flex-start; }
 .wz-intro .tw-intro-icon { flex: none; width: 36px; height: 36px; }
-.wz-intro .tw-intro-icon svg { width: 18px; height: 18px; }
+.wz-intro .tw-intro-icon svg { width: 20px; height: 20px; }
 .wz-intro li > span:last-child { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-muted); }
 .wz-intro b { color: var(--ink); font-size: var(--fs-md); }
 .tm-local-head { margin-top: 8px; }
@@ -68,7 +68,7 @@
 /* S1: the one recommendation, then "I already have a server" folded below it. */
 .wz-rec { border: 1px solid var(--ink); border-radius: var(--radius-lg); padding: 14px 16px; background: var(--bg); }
 .wz-rec-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
-.wz-rec-head svg { width: 18px; height: 18px; }
+.wz-rec-head svg { width: 20px; height: 20px; }
 /* In a choice card (S2's host list) the card's muted span color must not reach the badge, and it keeps a gap from the name. */
 .tour-use b .badge { margin-left: 8px; }
 .wz-rec-steps { margin: 0; padding-left: 20px; color: var(--ink-muted); font-size: var(--fs-md); }
@@ -84,11 +84,11 @@
 .df-node small { color: var(--ink-muted); font-size: var(--fs-xs); }
 .df-node.main { box-shadow: 0 0 0 1.5px var(--live); background: color-mix(in srgb, var(--live) 7%, var(--surface)); }
 .df-icons { position: relative; display: flex; gap: 4px; align-items: center; justify-content: center; height: 22px; color: var(--ink); }
-.df-icons svg { width: 18px; height: 18px; }
+.df-icons svg { width: 20px; height: 20px; }
 .df-live { position: absolute; top: -2px; right: -6px; width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); animation: df-pulse 2s ease-in-out infinite; }
 .df-link { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .df-link small { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-muted); font-size: var(--fs-xs); white-space: nowrap; }
-.df-link small svg { width: 11px; height: 11px; }
+.df-link small svg { width: 12px; height: 12px; }
 .df-track { position: relative; display: block; width: 100%; height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px); overflow: visible; }
 .df-track i { position: absolute; top: -2px; left: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: df-go 2.2s linear infinite; }
 .df-link.both .df-track i.back { animation-name: df-back; animation-delay: 1.1s; background: var(--ink-muted); }

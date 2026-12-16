@@ -258,12 +258,8 @@ struct StackDockCard: View {
             if finishing == nil {
                 Button { close() } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Palette.inkFaint)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IconButtonStyle(tint: Palette.inkFaint))
                 .accessibilityLabel(tr("Close decision stack"))
             }
         }

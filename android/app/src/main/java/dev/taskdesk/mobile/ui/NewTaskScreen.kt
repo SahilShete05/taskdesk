@@ -227,7 +227,7 @@ private fun ModelField(model: String, traits: Map<String, JsonPrimitive>, models
             singleLine = true,
             label = { Text(tr("Model")) },
             leadingIcon = when {
-                model == "auto" -> ({ Icon(Icons.Filled.Refresh, null, tint = p.ink, modifier = Modifier.size(20.dp)) })
+                model == "auto" -> ({ Icon(Icons.Filled.Refresh, null, tint = p.ink, modifier = Modifier.size(IconSize.row)) })
                 provider != null -> ({ ProviderLogo(ModelRows.logoKey(ModelRows.Provider(provider.id, provider.name, provider.kind, provider.ready, provider.agent)), 20) })
                 else -> null
             },

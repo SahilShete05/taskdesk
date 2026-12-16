@@ -599,7 +599,7 @@ struct ProviderWizardView: View {
         VStack(spacing: 8) {
             ForEach(shown) { e in
                 Button { choose(e) } label: {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
                                 Text(tr(e.label)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
@@ -615,7 +615,7 @@ struct ProviderWizardView: View {
                             }
                         }
                         Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.inkFaint).padding(.top, 4)
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(Palette.inkFaint).firstLineCentered(.subheadline)
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).raisedCard()
                 }

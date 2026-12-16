@@ -183,7 +183,7 @@ private fun OptionRow(title: String, sub: String?, selected: Boolean, enabled: B
             Text(title, color = if (enabled) p.ink else p.inkFaint, fontWeight = if (selected) FontWeight.SemiBold else null)
             if (!sub.isNullOrEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         }
-        if (selected) Icon(Icons.Filled.Check, null, tint = p.live, modifier = Modifier.size(20.dp))
+        if (selected) Icon(Icons.Filled.Check, null, tint = p.live, modifier = Modifier.size(IconSize.row))
     }
 }
 
@@ -349,7 +349,7 @@ internal fun LanguagesPage(s: SpeechSettings, offline: Boolean, onBack: () -> Un
                         Text(LanguageAdd.nameOf(code), color = p.ink, modifier = Modifier.weight(1f))
                         // The last language stays: dictation needs one.
                         if (mine.size > 1) IconButton(onClick = { set(mine - code) }, enabled = s.ready && !offline) {
-                            Icon(Icons.Filled.Close, tr("Remove {name}", "name" to LanguageAdd.nameOf(code)), tint = p.inkFaint, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Filled.Close, tr("Remove {name}", "name" to LanguageAdd.nameOf(code)), tint = p.inkFaint, modifier = Modifier.size(IconSize.row))
                         }
                     }
                 }
@@ -380,7 +380,7 @@ private fun LanguageRow(r: LanguageAdd.Row, added: Boolean, enabled: Boolean, ad
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled && !added, onClick = add).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(r.name, color = p.ink, modifier = Modifier.weight(1f))
         if (added) {
-            Icon(Icons.Filled.Check, null, tint = p.inkFaint, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Check, null, tint = p.inkFaint, modifier = Modifier.size(IconSize.inline))
             Text(tr("Added"), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, modifier = Modifier.padding(start = 4.dp))
         } else if (r.native.isNotEmpty() && !r.native.equals(r.name, ignoreCase = true)) {
             Text(r.native, style = MaterialTheme.typography.bodySmall, color = p.inkFaint)

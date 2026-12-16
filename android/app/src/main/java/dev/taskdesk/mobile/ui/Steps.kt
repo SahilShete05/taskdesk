@@ -73,7 +73,7 @@ fun StepStrip(plan: List<PlanRules.Item>, modifier: Modifier = Modifier) {
             Text(tr("Step {n} of {total}", "n" to h.index + 1, "total" to h.of), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = p.inkMuted)
             Text(current.text, style = MaterialTheme.typography.bodySmall, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(tr("{n} done", "n" to h.done), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
-            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, null, tint = p.inkFaint, modifier = Modifier.size(18.dp))
+            Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, null, tint = p.inkFaint, modifier = Modifier.size(IconSize.row))
         }
         AnimatedVisibility(open) {
             Column {

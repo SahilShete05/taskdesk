@@ -745,11 +745,11 @@ struct DictateButton: View {
             ZStack {
                 if dictation.state == .recording {
                     Circle().fill(Color.red.opacity(0.18)).frame(width: 30 + CGFloat(dictation.level) * 14, height: 30 + CGFloat(dictation.level) * 14)
-                    Image(systemName: "stop.circle.fill").font(.system(size: 30)).foregroundStyle(.red)
+                    Image(systemName: "stop.circle.fill").font(.largeTitle).foregroundStyle(Palette.danger)
                 } else if dictation.busy {
                     ShimmerMark(size: 24).frame(width: 30, height: 30)
                 } else {
-                    Image(systemName: "mic.circle").font(.system(size: 30))
+                    Image(systemName: "mic.circle").font(.largeTitle)
                 }
             }
             .frame(width: 36, height: 36)

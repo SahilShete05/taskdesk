@@ -2,7 +2,7 @@
 /* Sidebar toggle and back/forward, top left like Claude's (App.tsx frame-nav; ⌘B, ⌘[ ⌘]). They sit right of the
    Mac app's window buttons, in the sidebar's top strip; with the sidebar hidden the top bars make room for them. */
 .frame-nav { position: fixed; top: 8px; left: calc(var(--mac-buttons) + 8px); z-index: 30; display: flex; gap: 2px; -webkit-app-region: no-drag; }
-.frame-nav .icon-btn { width: 28px; height: 28px; }
+
 .frame-nav .icon-btn:disabled { opacity: 0.35; background: none; cursor: default; }
 .app:not(.phone) .side-top { height: 44px; }
 .app.side-off { --side-w: 0px; }

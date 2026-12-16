@@ -258,7 +258,7 @@ struct BotSheet: View {
             if let a = j.about, !a.isEmpty { Text(a).font(.caption).foregroundStyle(Palette.ink) }
             if let l = j.last {
                 Label(l.text.isEmpty ? (l.end == "quiet" ? tr("Nothing new") : l.end == "failed" ? tr("Failed") : tr("Reported")) : l.text, systemImage: "circle.fill")
-                    .labelStyle(LastRunStyle(color: l.end == "failed" ? Palette.danger : l.end == "quiet" ? Palette.live : Palette.info, when: BotStats.when(l.at)))
+                    .labelStyle(LastRunStyle(color: l.end == "failed" ? Palette.danger : l.end == "quiet" ? Palette.inkFaint : Palette.info, when: BotStats.when(l.at)))
                     .font(.caption).foregroundStyle(l.end == "failed" ? Palette.danger : Palette.inkMuted).lineLimit(2)
             }
             HStack(spacing: 10) {
@@ -367,8 +367,9 @@ private struct LastRunStyle: LabelStyle {
     let color: Color
     let when: String
     func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            configuration.icon.font(.system(size: 6)).foregroundStyle(color)
+        IconLabel(style: .caption, spacing: 6) {
+            Dot(tone: .muted, size: .sm, color: color)
+        } title: {
             configuration.title
             Text("· \(when)").foregroundStyle(Palette.inkMuted)
         }

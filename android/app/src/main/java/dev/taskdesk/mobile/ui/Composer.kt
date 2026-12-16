@@ -139,7 +139,7 @@ fun FileChips(files: List<Uri>, onFiles: (List<Uri>) -> Unit) {
                     Image(thumb!!, null, Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                 }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp))
-                IconButton(onClick = { onFiles(files - u) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("Remove"), Modifier.size(16.dp)) }
+                IconButton(onClick = { onFiles(files - u) }) { Icon(Icons.Filled.Close, tr("Remove"), Modifier.size(IconSize.inline)) }
             }
         }
     }

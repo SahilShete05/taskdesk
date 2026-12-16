@@ -210,7 +210,7 @@ export function QuoteBlock({ quote, source, onClick, onRemove }: { quote: Quote;
             p
           ) : (
             <span key={i} className="quote-img">
-              <I.image size={13} />
+              <I.image size={12} />
               {tr("Image {n}", { n: p.n })}
             </span>
           ),

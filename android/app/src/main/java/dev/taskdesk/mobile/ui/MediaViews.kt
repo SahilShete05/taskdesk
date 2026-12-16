@@ -319,7 +319,7 @@ fun VoicePlay(id: String, seconds: Double?) {
         }
     }.padding(vertical = 2.dp)) {
         if (loading) ShimmerMark(size = 18.dp)
-        else Icon(if (playing) Glyphs.Pause else Icons.Filled.PlayArrow, if (playing) tr("Pause") else tr("Play"), tint = p.ink, modifier = Modifier.size(20.dp))
+        else Icon(if (playing) Glyphs.Pause else Icons.Filled.PlayArrow, if (playing) tr("Pause") else tr("Play"), tint = p.ink, modifier = Modifier.size(IconSize.row))
         Text(
             seconds?.let { tr("Voice message · {time}", "time" to "%d:%02d".format(it.toInt() / 60, it.toInt() % 60)) } ?: tr("Voice message"),
             style = MaterialTheme.typography.labelMedium, color = p.inkMuted, modifier = Modifier.padding(start = 6.dp),

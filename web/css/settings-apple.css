@@ -12,7 +12,7 @@
 
 /* Icon tiles use a white glyph on their group's colour. Ungrouped tiles use the primary action colour. */
 .set-tile { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-xs); color: var(--on-action); background: var(--action); }
-.set-tile svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.set-tile svg { width: 12px; height: 12px; }
 .set-tile[data-group] { color: var(--on-tile); }
 .set-tile[data-group="preferences"] { background: var(--tile-blue); }
 .set-tile[data-group="ai agents"] { background: var(--tile-purple); }
@@ -23,7 +23,7 @@
 /* The profile row: a list row with the person's picture in the tile's place. */
 .settings .settings-me { width: 100%; justify-content: flex-start; margin: 0 0 14px; font-weight: 400; color: var(--ink); text-align: left; }
 .settings-me-pic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--ink-muted); color: var(--bg); font-weight: 600; font-size: var(--fs-xs); }
-.settings-me-pic svg { width: 13px; height: 13px; }
+.settings-me-pic svg { width: 12px; height: 12px; }
 .settings.beside .settings-me-pic { width: 18px; height: 18px; }
 
 /* The page on the right: a large title over grouped boxes on the same white/sidebar polarity as the main app */
@@ -43,7 +43,7 @@
 
 /* Settings beside the chat keeps its one row of sections: smaller tiles there */
 .settings.beside .set-tile { width: 18px; height: 18px; border-radius: var(--radius-2xs); }
-.settings.beside .set-tile svg { width: 11px; height: 11px; }
+.settings.beside .set-tile svg { width: 12px; height: 12px; }
 
 /* A phone: the list is one row that scrolls sideways (styles.css), so no account card and no headings */
 @media (max-width: 700px) {
@@ -76,7 +76,7 @@
 /* Advanced: one row at the end of a page that folds the rarely needed rows (Settings.tsx SetAdvanced) */
 .settings .set-adv-head { display: flex; width: 100%; height: 46px; padding: 0 16px; justify-content: space-between; border-radius: 0; font-weight: 400; color: var(--ink-muted); background: none; }
 .settings .set-adv-head:hover { background: var(--sidebar-hover); }
-.settings .set-adv-head svg { width: 14px; height: 14px; transition: transform 0.15s; }
+.settings .set-adv-head svg { width: 16px; height: 16px; transition: transform 0.15s; }
 .settings .set-adv.open .set-adv-head svg { transform: rotate(180deg); }
 .settings .set-adv.open .set-adv-head { color: var(--ink); }
 .settings .set-adv-body > .mrow:first-child { background: linear-gradient(var(--line), var(--line)) 16px 0 / calc(100% - 16px) 1px no-repeat; }

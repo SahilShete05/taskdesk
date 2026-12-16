@@ -144,7 +144,7 @@ fun ModelSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RailButton(on = tab == ModelRows.FAV && !searching, label = tr("Favorites"), dim = false, onClick = { q = ""; chosen = ModelRows.FAV }) { on ->
-                Icon(Icons.Filled.Favorite, null, tint = if (on) p.onInk else p.ink, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Favorite, null, tint = if (on) p.onInk else p.ink, modifier = Modifier.size(IconSize.row))
             }
             Box(Modifier.width(1.dp).height(28.dp).background(p.line))
             for (pr in shown) {
@@ -244,7 +244,7 @@ private fun OptionsBar(options: List<ModelOptions.Descriptor>, picks: Map<String
                                     if (o.isDefault == true) Badge(tr("Recommended"), size = BadgeSize.sm)
                                 }
                             },
-                            trailingIcon = { if (o.id == v) Icon(Icons.Filled.Check, null, tint = p.info, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = { if (o.id == v) Icon(Icons.Filled.Check, null, tint = p.info, modifier = Modifier.size(IconSize.row)) },
                             onClick = { open = false; onSet(d.id, JsonPrimitive(o.id)) },
                         )
                     }
@@ -306,7 +306,7 @@ private fun ModelLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (isAuto) Icon(Icons.Filled.Refresh, null, tint = p.ink, modifier = Modifier.size(20.dp))
+        if (isAuto) Icon(Icons.Filled.Refresh, null, tint = p.ink, modifier = Modifier.size(IconSize.row))
         else ProviderLogo(logoOf(r.provider), 20)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -316,10 +316,10 @@ private fun ModelLine(
             }
             if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (sel) Icon(Icons.Filled.Check, null, tint = p.info, modifier = Modifier.size(20.dp))
+        if (sel) Icon(Icons.Filled.Check, null, tint = p.info, modifier = Modifier.size(IconSize.row))
         if (!isAuto && r.typed != true) IconButton(onClick = { onToggleFavorite(ModelRows.Pick(r.provider, r.id)) }) {
             Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (fav) tr("Remove from favorites") else tr("Add to favorites"),
-                tint = if (fav) p.danger else p.inkFaint, modifier = Modifier.size(20.dp))
+                tint = if (fav) p.danger else p.inkFaint, modifier = Modifier.size(IconSize.row))
         } else Spacer(Modifier.width(8.dp))
     }
 }

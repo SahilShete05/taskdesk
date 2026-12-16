@@ -2,7 +2,7 @@
 .star-card-row { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 11px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .star-card-row:hover { box-shadow: 0 0 0 1px var(--ink-disabled); }
 .star-card-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm); background: color-mix(in srgb, #f5b301 18%, transparent); color: #d99a00; } /* design-lint: allow GitHub's star yellow */
-.star-card-icon svg { width: 17px; height: 17px; fill: currentColor; }
+.star-card-icon svg { width: 16px; height: 16px; fill: currentColor; }
 .star-card-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .star-card-text b { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
 .star-card-text span { font-size: var(--fs-xs); color: var(--ink-muted); }

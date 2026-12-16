@@ -39,7 +39,7 @@
 .pme-act:hover:not(:disabled) { background: var(--line); color: var(--ink); }
 .pme-act:disabled { opacity: 0.3; }
 .pme-act-remove:hover:not(:disabled) { color: var(--danger); }
-.pme-act svg { width: 13px; height: 13px; }
+.pme-act svg { width: 12px; height: 12px; }
 
 .pme-empty {
   padding: 8px 10px; border-radius: var(--radius-sm);
@@ -52,7 +52,7 @@
   position: absolute; left: 9px; pointer-events: none; color: var(--ink-muted);
   display: inline-flex; align-items: center;
 }
-.pme-search-ic svg { width: 14px; height: 14px; }
+.pme-search-ic svg { width: 16px; height: 16px; }
 .models-edit input.pme-search-in { width: 100%; padding-left: 30px; padding-right: 28px; }
 .pme-search-clear {
   position: absolute; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs);
@@ -60,7 +60,7 @@
   display: inline-flex; align-items: center; justify-content: center;
 }
 .pme-search-clear:hover { background: var(--surface-hover); color: var(--ink); }
-.pme-search-clear svg { width: 13px; height: 13px; }
+.pme-search-clear svg { width: 12px; height: 12px; }
 
 .pme-catalog {
   border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); background: var(--surface);
@@ -80,7 +80,7 @@
   flex: none; width: 16px; height: 16px; color: var(--action);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.pme-opt-check svg { width: 14px; height: 14px; }
+.pme-opt-check svg { width: 16px; height: 16px; }
 .pme-opt-custom .pme-name { color: var(--action); }
 .pme-none { padding: 10px 12px; font-size: var(--fs-xs); color: var(--ink-muted); }
 

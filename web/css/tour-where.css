@@ -7,7 +7,7 @@
 @media (max-width: 640px) { .tw-cards { grid-template-columns: 1fr; } }
 .tw-cards .tour-use { padding: 20px 20px 22px; gap: 8px; }
 .tour-use-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--surface-strong); color: var(--ink); }
-.tour-use-icon svg { width: 18px; height: 18px; }
+.tour-use-icon svg { width: 20px; height: 20px; }
 .tour-use.on .tour-use-icon { background: color-mix(in srgb, var(--action) 14%, transparent); color: var(--action); }
 .tour-use.off { opacity: .62; }
 .tour-use.off:hover { opacity: .8; }
@@ -36,7 +36,7 @@
 .tw-prov-group:first-child { margin-top: 0; }
 /* One quiet line under the providers: the prompt for a coding agent (a server the person has, or any provider). */
 .tw-agent-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tw-agent-line svg { width: 14px; height: 14px; color: var(--ink-faint); }
+.tw-agent-line svg { width: 16px; height: 16px; color: var(--ink-faint); }
 /* Provider logos (web/providerlogos.tsx): white marks on the brand's color, in the list and the chosen one's head. */
 .pv-logo { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); color: #fff; } /* design-lint: allow white on the brand's color */
 .pv-logo svg { width: 16px; height: 16px; }
@@ -75,5 +75,5 @@
 /* The three short cards. */
 .tw-intro { display: flex; flex-direction: column; gap: 12px; animation: tour-step 220ms ease-out; }
 .tw-intro-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); background: var(--surface-strong); color: var(--ink); }
-.tw-intro-icon svg { width: 22px; height: 22px; }
+.tw-intro-icon svg { width: 20px; height: 20px; }
 @media (prefers-reduced-motion: reduce) { .tw-intro { animation: none; } }

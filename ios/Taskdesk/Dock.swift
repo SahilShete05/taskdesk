@@ -424,7 +424,7 @@ struct SuggestBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                Image(systemName: icon).font(.caption2.weight(.semibold))
                     .frame(width: 22, height: 22).background(Palette.surfaceStrong, in: Circle()).foregroundStyle(Palette.inkMuted)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tr(warns ? "Taskdesk warns" : "Taskdesk suggests")).font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint)
@@ -560,7 +560,7 @@ struct FoldedCard: View {
             Button(action: { withAnimation(.snappy) { toggle() } }) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                        Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(Palette.inkFaint)
                         Text(DoneCard.headline(event.summary ?? "")).font(.footnote.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint)
@@ -590,7 +590,7 @@ struct FoldedCard: View {
             Button(action: { withAnimation(.snappy) { toggle() } }) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "questionmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.inkFaint)
+                        Image(systemName: "questionmark").font(.caption2.weight(.bold)).foregroundStyle(Palette.inkFaint)
                         Text(event.question ?? "").font(.footnote.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint)
@@ -778,11 +778,9 @@ struct ExplainButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: asked ? "questionmark.bubble.fill" : "questionmark").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(onDark ? Palette.onInk.opacity(0.75) : Palette.inkFaint)
-                .frame(minWidth: 40, minHeight: 40).contentShape(Rectangle())
+            Image(systemName: asked ? "questionmark.bubble.fill" : "questionmark")
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(IconButtonStyle(tint: onDark ? Palette.onInk.opacity(0.75) : Palette.inkFaint))
         .accessibilityLabel(step ? tr("Ask about this next step") : tr("Ask about this option"))
     }
 }

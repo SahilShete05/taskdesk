@@ -186,8 +186,8 @@ fun StackDockCard(stack: ChatEvent, a: StackActions) {
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { overview = !overview }) { Text(if (overview) tr("Back to the card") else tr("Overview")) }
             if (finishing == null) {
-                IconButton(onClick = { a.close(stack) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Close, tr("Close decision stack"), Modifier.size(16.dp), tint = p.inkFaint)
+                IconButton(onClick = { a.close(stack) }) {
+                    Icon(Icons.Filled.Close, tr("Close decision stack"), Modifier.size(IconSize.inline), tint = p.inkFaint)
                 }
             }
         }
@@ -259,7 +259,7 @@ fun StackDockCard(stack: ChatEvent, a: StackActions) {
                                 }
                                 if (first) Text(tr("Recommended"), style = MaterialTheme.typography.labelSmall, color = p.onInk.copy(alpha = 0.72f))
                                 IconButton(onClick = { asking = if (asking == k) null else k }) {
-                                    Icon(Glyphs.Help, tr("Ask about this option"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                                    Icon(Glyphs.Help, tr("Ask about this option"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(IconSize.row))
                                 }
                             }
                             if (asking == k) AskField(onSend = { ask(it, k) }, onClose = { asking = null }, key = stack.id + ":" + card.id + ":" + k)
@@ -299,11 +299,11 @@ fun StackDockCard(stack: ChatEvent, a: StackActions) {
                         if (canUndo) TextButton(onClick = ::undoLast) { Text(tr("Undo")) }
                     }
                     if (Stacks.shown(cards).size > 1) {
-                        IconButton(onClick = { navigate(-1) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Previous card"), tint = p.inkMuted, modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { navigate(-1) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Previous card"), tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
                         }
-                        IconButton(onClick = { navigate(1) }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Next card"), tint = p.inkMuted, modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { navigate(1) }) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Next card"), tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
                         }
                     }
                 }

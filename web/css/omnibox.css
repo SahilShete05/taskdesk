@@ -6,7 +6,7 @@
 .omnibox-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 8px; border-radius: var(--radius-sm); cursor: default; color: var(--ink); font-size: var(--fs-sm); }
 .omnibox-row.on { background: var(--sidebar-sel); }
 .omnibox-icon { flex: none; display: inline-flex; color: var(--ink-faint); }
-.omnibox-icon svg { width: 14px; height: 14px; }
+.omnibox-icon svg { width: 16px; height: 16px; }
 .omnibox-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .omnibox-title { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .omnibox-url { overflow: hidden; text-overflow: ellipsis; color: var(--action); flex: 1 1 0; min-width: 60px; font-size: var(--fs-xs); }

@@ -22,7 +22,7 @@
 /* The Scheduled page: one row per schedule; its buttons stay in view (no hover needed). */
 .sch-top { display: flex; justify-content: flex-end; padding: 2px 4px 8px; }
 .sch-top .btn { display: inline-flex; align-items: center; gap: 6px; }
-.sch-top .btn svg { width: 14px; height: 14px; }
+.sch-top .btn svg { width: 16px; height: 16px; }
 .sch-row.sel { background: var(--surface-hover); box-shadow: inset 2px 0 0 var(--ink-muted); }
 .sch-row.paused .tp-title { color: var(--ink-muted); }
 .sch-when { color: var(--ink); font-weight: 500; }
@@ -30,5 +30,5 @@
 .sch-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .sch-runs .bad { color: var(--danger); }
 .sch-acts { flex: none; display: flex; align-items: center; gap: 2px; }
-.sch-acts .icon-btn svg { width: 15px; height: 15px; }
+.sch-acts .icon-btn svg { width: 16px; height: 16px; }
 .phone .sch-row { flex-wrap: wrap; }

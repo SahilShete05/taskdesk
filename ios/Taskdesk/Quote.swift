@@ -162,11 +162,8 @@ struct QuoteBlock: View {
                 main
             }
             if let onRemove {
-                Button(action: onRemove) {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkMuted)
-                        .frame(width: 32, height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                Button(action: onRemove) { Image(systemName: "xmark") }
+                .buttonStyle(IconButtonStyle())
                 .accessibilityLabel(tr("Remove the quote"))
             }
         }

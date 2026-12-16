@@ -105,7 +105,7 @@ fun FoldedOpenCard(text: String, onOpen: () -> Unit) {
     ) {
         Dot(DotTone.accent)
         Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Icon(Icons.Filled.KeyboardArrowUp, null, tint = p.inkMuted, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.KeyboardArrowUp, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
     }
 }
 
@@ -120,7 +120,7 @@ fun RaisedCard(title: String, strong: Boolean, modifier: Modifier = Modifier, ic
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) Box(Modifier.size(22.dp).background(p.bubble, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = p.inkMuted, modifier = Modifier.size(14.dp))
+                Icon(icon, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.inline))
             }
             Text(title, modifier = if (trailing != null) Modifier.weight(1f) else Modifier, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = if (strong) p.ink else p.inkMuted)
             trailing?.invoke()
@@ -193,7 +193,7 @@ fun OpenAskCard(card: ChatEvent, a: CardActions) {
                             }
                             o.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (first) p.onInk.copy(alpha = 0.72f) else p.inkMuted) }
                         }
-                        if (!proposal) IconButton(onClick = { asking = if (asking == i) null else i }) { Icon(Glyphs.Help, tr("Ask about this option"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(18.dp)) }
+                        if (!proposal) IconButton(onClick = { asking = if (asking == i) null else i }) { Icon(Glyphs.Help, tr("Ask about this option"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(IconSize.row)) }
                     }
                     if (!proposal && asking == i) AskField(onSend = { a.explain(card.id, i, it) }, onClose = { asking = null }, key = card.id + ":" + i)
                     if (!proposal) QuestionThread(card.qa, i)
@@ -410,7 +410,7 @@ fun OpenDoneCard(card: ChatEvent, a: CardActions) {
                             st.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (first) p.onInk.copy(alpha = 0.72f) else p.inkMuted) }
                             if (st.kind == "new") Text(tr("New chat"), style = MaterialTheme.typography.labelSmall, color = if (first) p.onInk.copy(alpha = 0.72f) else p.inkFaint)
                         }
-                        IconButton(onClick = { asking = if (asking == i) null else i }) { Icon(Glyphs.Help, tr("Ask about this next step"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(18.dp)) }
+                        IconButton(onClick = { asking = if (asking == i) null else i }) { Icon(Glyphs.Help, tr("Ask about this next step"), tint = if (first) p.onInk.copy(alpha = 0.75f) else p.inkFaint.copy(alpha = 0.7f), modifier = Modifier.size(IconSize.row)) }
                     }
                     if (asking == i) AskField(onSend = { a.explain(card.id, i, it) }, onClose = { asking = null }, placeholder = tr("Your question on this next step. Empty asks for an explanation"), key = card.id + ":" + i)
                     QuestionThread(card.qa, i)
@@ -432,7 +432,7 @@ fun OpenDoneCard(card: ChatEvent, a: CardActions) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (ticked.isNotEmpty()) Button(onClick = { a.next(card, ticked); ticked = emptyList() }) { Text(if (ticked.size == 1) tr("Go on") else tr("Go on with {n}", "n" to ticked.size)) }
             if (remindMain) Button(onClick = { a.remindStep(s.remind[0]) }) {
-                Icon(Icons.Filled.Notifications, null, Modifier.size(16.dp))
+                Icon(Icons.Filled.Notifications, null, Modifier.size(IconSize.inline))
                 // The time the server read when the card went up ("Remind me tomorrow 9:00"), else the agent's label.
                 val first = steps[s.remind[0]]
                 Text(" " + (RemindTimes.preview(first.at, first.atMs)?.let { tr("Remind me {when}", "when" to it) } ?: first.label), textAlign = TextAlign.Center)

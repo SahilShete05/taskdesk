@@ -27,13 +27,13 @@
 .ib-rcpt-row > label { width: 26px; flex: none; font-size: var(--fs-sm); font-weight: 400; color: var(--ink-faint); }
 .ib-rcpt-row input { flex: 1; min-width: 0; height: 28px; border: 0; background: none; font: inherit; color: var(--ink); outline: none; }
 .ib-fwd-of { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); margin-top: 6px; }
-.ib-fwd-of svg { width: 13px; height: 13px; }
+.ib-fwd-of svg { width: 12px; height: 12px; }
 /* Forward: the original attachments go along; × leaves one out. */
 .ib-fwd-files { margin-top: 8px; }
 .ib-fwd-files .ib-file.out { opacity: 0.5; text-decoration: line-through; }
 .ib-file-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); cursor: pointer; }
 .ib-file-x:hover { background: var(--surface-hover); color: var(--ink); }
-.ib-file-x svg { width: 11px; height: 11px; }
+.ib-file-x svg { width: 12px; height: 12px; }
 /* Star, labels (L) and their chips under the subject. */
 .ib-star.on svg { fill: var(--warn); color: var(--warn); }
 /* The labels popover (MailLabels.tsx): a field and the list under it. */

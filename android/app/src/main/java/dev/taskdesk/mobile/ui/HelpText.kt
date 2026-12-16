@@ -42,8 +42,8 @@ fun HelpText(text: String, modifier: Modifier = Modifier, color: Color = LocalPa
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(lead, Modifier.weight(1f, fill = false), style = style, color = color)
         Box {
-            IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Outlined.Info, contentDescription = tr("More info"), tint = p.inkMuted, modifier = Modifier.size(16.dp))
+            IconButton(onClick = { open = true }) {
+                Icon(Icons.Outlined.Info, contentDescription = tr("More info"), tint = p.inkMuted, modifier = Modifier.size(IconSize.inline))
             }
             if (open) {
                 Popup(alignment = Alignment.TopEnd, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {

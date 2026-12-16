@@ -16,7 +16,7 @@ import { LEVELS, LEVEL_DESCRIPTIONS, TEMPLATES, money, type BotTemplate } from "
 import type { HireChosen } from "./botdir.ts";
 import { useT } from "./i18n.ts";
 import { I } from "./icons.tsx";
-import { Button, IconButton, Select } from "./ui.tsx";
+import { Button, IconButton, IconRow, Select } from "./ui.tsx";
 import { Dialog, DialogContent, DialogOverlay, DialogPortal, DialogTitle } from "./components/ui/dialog.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -799,10 +799,7 @@ export function HireBot({
                             );
                           })}
                         </div>
-                        <div className="bento-lv-hint">
-                          <I.info />
-                          <span>{tr(LEVEL_DESCRIPTIONS[level])}</span>
-                        </div>
+                        <IconRow as="div" wrap className="bento-lv-hint" icon={<I.info />}>{tr(LEVEL_DESCRIPTIONS[level])}</IconRow>
                       </div>
                     )}
 

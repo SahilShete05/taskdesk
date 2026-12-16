@@ -9,7 +9,7 @@
 .empty-title { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--ink); }
 .empty-text { margin: 0; max-width: 420px; line-height: 21px; }
 .empty-ico { width: 52px; height: 52px; border-radius: var(--radius-bubble); display: grid; place-items: center; background: var(--surface); box-shadow: var(--shadow-card); color: var(--ink-muted); margin-bottom: 6px; }
-.empty-ico svg { width: 24px; height: 24px; }
+.empty-ico svg { width: 20px; height: 20px; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 
 /* The preview pane when its page did not load (Artifact.tsx): the empty state takes the webview's place; the webview

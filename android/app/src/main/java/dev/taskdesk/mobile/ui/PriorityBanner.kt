@@ -49,10 +49,12 @@ fun PriorityBanner(t: TaskItem, modifier: Modifier = Modifier, onOpen: () -> Uni
         // The amber edge.
         Box(Modifier.width(4.dp).fillMaxHeight().background(p.amber))
         Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, end = 4.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Glyphs.Bolt, tr("Priority"), tint = p.amber, modifier = Modifier.padding(top = 1.dp).size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconLabel(
+                icon = { Icon(Glyphs.Bolt, tr("Priority"), tint = p.amber, modifier = Modifier.size(IconSize.row)) },
+                modifier = Modifier.fillMaxWidth(),
+                fill = true,
+            ) {
+                Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(t.title.ifBlank { tr("New chat") }, fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line = t.preview ?: t.pendingLabel?.let { tr(it) }
                     if (line != null) Text(line, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)

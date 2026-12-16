@@ -42,7 +42,7 @@ import { toggleAllJobs, toggleJob } from "./jobs.tsx";
 import { ago } from "./md.tsx";
 import { cronText, nextRunText, schedTitle } from "./Panel.tsx";
 import { amAdmin, getMe, initial, isMine, isMultiplayer, myId, personColor, personName } from "./team.ts";
-import { Button, Chip, Dialog, IconButton, Select, Switch } from "./ui.tsx";
+import { Button, Chip, Dialog, IconButton, IconRow, Select, Switch } from "./ui.tsx";
 import { record, undoable } from "./undo.ts";
 import { safeHref } from "./links.ts";
 import { STATUS_LABEL, type WorkStatus } from "./worklist.ts";
@@ -259,10 +259,7 @@ function LevelPicker({
           );
         })}
       </div>
-      <div className="bento-lv-hint">
-        <I.info />
-        <span>{tr(LEVEL_DESCRIPTIONS[level])}</span>
-      </div>
+      <IconRow as="div" wrap className="bento-lv-hint" icon={<I.info />}>{tr(LEVEL_DESCRIPTIONS[level])}</IconRow>
     </>
   );
 }

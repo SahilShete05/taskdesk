@@ -35,9 +35,9 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
 
 // A copy button on every code block. Added after sanitizing (our own fixed markup), clicks are handled on the wrapper.
 const COPY_SVG =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>';
 const RUN_SVG =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>';
 const codeRun = () => { const l = tr('Run in a terminal'); return `<button type="button" class="code-run" data-tip="${l}" aria-label="${l}">${RUN_SVG}</button>`; };
 const codeCopy = (label = tr('Copy code')) => `<button type="button" class="code-copy" data-tip="${label}" aria-label="${label}">${COPY_SVG}</button>`;
 
@@ -135,7 +135,7 @@ function toCopyLine(el: Element) {
 }
 
 const OPEN_SVG =
-  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16L16 8M9.5 8H16v6.5"/></svg>'; // design-lint: allow plain HTML string for markdown link row
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16L16 8M9.5 8H16v6.5"/></svg>'; // design-lint: allow plain HTML string for markdown link row
 
 /** Card parts (cardparts.ts): a paragraph or list item that is only one link becomes a link row with Open. The row is
  *  the link itself, so the app's own link handling (server browser or this device, the preview) applies. */

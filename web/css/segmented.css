@@ -8,5 +8,5 @@
 :where(.seg) button:hover:not(:disabled) { color: var(--ink); }
 :where(.seg) button.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.05); }
 :where(.seg) button:disabled { opacity: 0.45; cursor: default; }
-:where(.seg) button > svg { width: 14px; height: 14px; flex: none; }
+:where(.seg) button > svg { width: 16px; height: 16px; flex: none; }
 }

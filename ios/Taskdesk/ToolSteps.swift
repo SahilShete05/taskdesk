@@ -263,7 +263,7 @@ struct ToolStepRow: View {
             Button { if opens { withAnimation(.snappy) { open.toggle() } } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: event.kind == "command" ? "terminal" : event.kind == "orchestrator" ? "arrow.triangle.branch" : ToolSteps.symbol(event.icon))
-                        .font(.system(size: 11, weight: .medium)).frame(width: 15)
+                        .font(.caption.weight(.medium)).frame(width: 15)
                         .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
                     Text(ToolSteps.label(event)).font(.body).lineLimit(1)
                         .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
@@ -375,7 +375,7 @@ struct ToolGroup: View {
             VStack(alignment: .leading, spacing: 4) {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                        Image(systemName: "chevron.right").font(.caption2.weight(.bold)).rotationEffect(.degrees(open ? 90 : 0))
                         Text(title).font(.callout).lineLimit(1).modifier(LiveShimmer(on: working))
                         DiffStat(added: tools.reduce(0) { $0 + ($1.added ?? 0) }, removed: tools.reduce(0) { $0 + ($1.removed ?? 0) })
                         if tools.contains(where: ToolSteps.failed) { Dot(tone: .bad, size: .sm) }

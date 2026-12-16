@@ -11,7 +11,7 @@
 @keyframes ib-cal-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
 
 .ib-cal-head { flex: none; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 8px 10px 8px 16px; }
-.ib-cal-head .icon-btn svg { width: 14px; height: 14px; }
+.ib-cal-head .icon-btn svg { width: 16px; height: 16px; }
 .ib-cal-day { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .ib-cal-day strong { font-size: var(--fs-lg); font-weight: 600; }
 .ib-cal-day .muted { font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -52,7 +52,7 @@
 
 /* No Google account yet: how to add one. */
 .ib-cal-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 40px 16px; text-align: center; color: var(--ink-muted); font-size: var(--fs-sm); }
-.ib-cal-empty svg { width: 22px; height: 22px; color: var(--ink-faint); }
+.ib-cal-empty svg { width: 20px; height: 20px; color: var(--ink-faint); }
 .ib-cal-empty p { margin: 0; line-height: 20px; }
 
 @media (prefers-reduced-motion: reduce) { .ib-cal { animation: none; } }

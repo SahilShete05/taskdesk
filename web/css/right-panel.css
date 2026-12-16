@@ -55,7 +55,7 @@ body.pane-dragging .app { transition: none; }
 .rp-tab-name { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 180px; padding: 0 4px 0 9px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); font-weight: 400; }
 .rp-tab-name:hover { background: none; }
 .rp-tab-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-tab-name svg { flex: none; width: 14px; height: 14px; }
+.rp-tab-name svg { flex: none; width: 16px; height: 16px; }
 /* Match the sidebar session actions, keeping the close target distinct from the hovered tab. */
 .rp-tab-x { width: 22px; height: 22px; margin-right: 2px; border-radius: var(--radius-xs); opacity: 0; }
 .rp-tab:hover .rp-tab-x { background: var(--surface); }
@@ -92,7 +92,7 @@ body.pane-dragging .app { transition: none; }
 /* Each tool its own outline button (shadcn's outline: border, light shadow), stacked with a gap: plainly buttons. */
 .rp-launch-group { display: flex; flex-direction: column; gap: 8px; }
 .rp-launch { justify-content: flex-start; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border-radius: var(--radius-md); font-weight: 400; }
-.rp-launch svg { flex: none; width: 15px; height: 15px; color: var(--ink-muted); }
+.rp-launch svg { flex: none; width: 16px; height: 16px; color: var(--ink-muted); }
 .rp-launch-label { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The phone: the panel takes the chat's place (as the preview did). */

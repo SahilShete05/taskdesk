@@ -208,7 +208,7 @@ struct MediaViewer: View {
     }
 
     private func chrome(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+        Image(systemName: icon).iconSize(.regular, weight: .semibold).foregroundStyle(.white)
             .frame(width: 40, height: 40).background(.black.opacity(0.45), in: Circle())
     }
 

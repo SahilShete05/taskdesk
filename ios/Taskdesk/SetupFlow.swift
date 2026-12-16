@@ -368,7 +368,7 @@ struct SetupPhaseBar: View {
                         .fill(p.state == .todo ? Palette.line : Palette.ink)
                         .frame(height: 3)
                     HStack(spacing: 3) {
-                        if p.state == .done { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
+                        if p.state == .done { Image(systemName: "checkmark").font(.caption2.weight(.bold)) }
                         Text(tr(p.label)).font(.caption2.weight(p.state == .now ? .semibold : .regular)).lineLimit(1)
                     }
                     .foregroundStyle(p.state == .todo ? Palette.inkFaint : Palette.ink)

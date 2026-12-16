@@ -606,8 +606,8 @@ private struct CardQuote: View {
             let rest = (call.rest.isEmpty ? [] : [Markdown.Block.paragraph(call.rest)]) + blocks.dropFirst()
             let color: Color = call.kind == .warning || call.kind == .important ? Palette.warn : call.kind == .caution ? Palette.danger : call.kind == .tip ? Palette.live : Palette.info
             let icon = call.kind == .tip ? "checkmark.circle" : call.kind == .note ? "info.circle" : "exclamationmark.circle"
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: icon).font(.subheadline).foregroundStyle(color).padding(.top, 1)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: icon).font(.subheadline).foregroundStyle(color).firstLineCentered(.callout)
                 BlocksView(blocks: rest).foregroundStyle(Palette.ink)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)

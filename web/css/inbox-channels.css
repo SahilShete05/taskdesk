@@ -1,7 +1,7 @@
 /* Inbox › Channels and style (InboxPage.tsx): the parts that open and close (Disclosure, a Collapsible) and the
    model pickers of "Drafts on their own". */
 .disclosure-btn { align-self: flex-start; height: 26px; margin-left: -8px; padding: 0 8px; color: var(--ink-muted); font-size: var(--fs-sm); font-weight: 400; }
-.disclosure-btn svg { width: 14px; height: 14px; transition: transform 0.15s; }
+.disclosure-btn svg { width: 16px; height: 16px; transition: transform 0.15s; }
 .disclosure[data-state="open"] > .disclosure-btn svg { transform: rotate(90deg); }
 .ib-add-hand > .disclosure-btn { font-size: var(--fs-xs); }
 .ib-add-hand > .disclosure-body { display: flex; flex-direction: column; gap: 8px; }

@@ -4,7 +4,7 @@
 .ready-scene { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
 .ready-orb { position: relative; width: 72px; height: 72px; display: grid; place-items: center; }
 .ready-core { position: relative; z-index: 1; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: var(--on-action); background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--info) 70%, var(--action)), var(--action) 70%); box-shadow: 0 6px 20px color-mix(in srgb, var(--info) 35%, transparent); animation: ready-pop 520ms cubic-bezier(.2, 1.4, .4, 1) both; }
-.ready-core svg { width: 26px; height: 26px; }
+.ready-core svg { width: 20px; height: 20px; }
 .ready-ring { position: absolute; inset: 6px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--info) 45%, transparent); animation: ready-ring 2.4s ease-out infinite 600ms; opacity: 0; }
 .ready-ring.r2 { animation-delay: 1.8s; }
 .ready-say { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 8px 14px; border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) var(--radius-2xs); background: var(--surface); box-shadow: var(--shadow-card); font-size: var(--fs-md); color: var(--ink); animation: tour-step 300ms ease-out 350ms both; }

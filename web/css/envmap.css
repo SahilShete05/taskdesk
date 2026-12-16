@@ -3,7 +3,7 @@
 .env-page > .mgroup { margin-bottom: var(--space-4); }
 .env-head { gap: var(--space-2); margin-bottom: var(--space-4); }
 .env-add .env-chev { display: flex; }
-.env-chev svg { width: 14px; height: 14px; }
+.env-chev svg { width: 16px; height: 16px; }
 .env-add-menu {
   min-width: min(220px, var(--radix-dropdown-menu-content-available-width));
   max-width: var(--radix-dropdown-menu-content-available-width);
@@ -27,7 +27,7 @@
 .env-line.working { stroke: var(--live); stroke-width: 2; }
 .env-line.offline { stroke: color-mix(in srgb, var(--ink-disabled) 65%, var(--line)); stroke-dasharray: 5 5; }
 .env-area-label { position: absolute; display: flex; align-items: center; gap: var(--space-1); color: var(--info); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
-.env-area-label svg { width: 14px; height: 14px; }
+.env-area-label svg { width: 16px; height: 16px; }
 .env-pill {
   position: absolute;
   border-radius: var(--radius-full);
@@ -90,7 +90,7 @@
 .env-tile { flex: none; width: 32px; height: 32px; display: grid; place-items: center; color: var(--ink-muted); background: var(--surface-hover); border-radius: var(--radius-sm); }
 .env-tile.me { background: var(--action); color: var(--on-action); }
 .env-tile.off { color: var(--ink-disabled); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
-.env-tile svg { width: 17px; height: 17px; }
+.env-tile svg { width: 16px; height: 16px; }
 .env-dt { flex: 1; min-width: 0; }
 .env-dname, .env-badges, .env-acts, .env-link-acts { display: flex; align-items: center; gap: var(--space-1); }
 .env-dname { font-weight: 500; }

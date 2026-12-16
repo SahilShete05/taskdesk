@@ -172,7 +172,7 @@ private fun FolderPick(title: String, sub: String?, on: Boolean, onClick: () -> 
             Text(title, color = p.ink, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (on) Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(18.dp))
+        if (on) Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(IconSize.row))
     }
 }
 
@@ -468,6 +468,6 @@ private fun RemovableRow(title: String, sub: String?, enabled: Boolean, onRemove
             Text(title, color = p.ink)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         }
-        IconButton(onClick = onRemove, enabled = enabled) { Icon(Icons.Filled.Close, tr("Remove {name}", "name" to title), tint = p.inkFaint, modifier = Modifier.size(20.dp)) }
+        IconButton(onClick = onRemove, enabled = enabled) { Icon(Icons.Filled.Close, tr("Remove {name}", "name" to title), tint = p.inkFaint, modifier = Modifier.size(IconSize.row)) }
     }
 }

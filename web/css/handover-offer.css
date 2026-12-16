@@ -6,4 +6,4 @@
 .srow-offer-mark svg { width: 12px; height: 12px; }
 .srow-st.srow-st-offer { display: block; color: var(--info); font-weight: 600; font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-offer { display: flex; align-items: center; gap: 6px; color: var(--info); }
-.side-offer svg { width: 13px; height: 13px; }
+.side-offer svg { width: 12px; height: 12px; }

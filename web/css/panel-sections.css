@@ -18,7 +18,7 @@
 .model-btn, .model-label { max-width: 100%; min-width: 0; }
 .model-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel .fact-ic { display: inline-grid; place-items: center; width: 14px; height: 14px; color: var(--ink-faint); }
-.panel .fact-ic svg { width: 14px; height: 14px; }
+.panel .fact-ic svg { width: 16px; height: 16px; }
 .panel .env-git { display: block; color: var(--ink-muted); font-size: var(--fs-2xs); }
 .ctx-line { margin-top: 6px; font-size: var(--fs-xs); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ctx-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: var(--fs-xs); color: var(--ink-muted); }

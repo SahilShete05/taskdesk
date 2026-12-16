@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type SessionSource } from './api.ts';
 import { I } from './icons.tsx';
-import { Button } from './ui/parts.tsx';
+import { Button, IconRow } from './ui/parts.tsx';
 import { Shimmer } from './ui.tsx';
 import { Checkbox } from './components/ui/checkbox.tsx';
 import { TourChoice } from './TourChoice.tsx';
@@ -172,14 +172,13 @@ export function ImportSessions({ tour = false, onDone, onSkip, onBack, bindKeys,
   if (result)
     return (
       <div className="imp" ref={box}>
-        <p className="imp-done">
-          <I.check />{' '}
+        <IconRow as="p" wrap className="imp-done" icon={<I.check />}>
           {result.imported === 0
             ? tr('Nothing was brought in.')
             : result.imported === 1
               ? tr('Brought in 1 chat. It waits in your chat list: write to it and it goes on where it stopped.')
               : tr('Brought in {n} chats. They wait in your chat list: write to one and it goes on where it stopped.', { n: result.imported })}
-        </p>
+        </IconRow>
         {!!result.failed.length && <p className="imp-err">{tr('{n} could not be read: {why}', { n: result.failed.length, why: [...new Set(result.failed.map((f) => f.error))].join('; ') })}</p>}
         {onFoot ? null : tour ? (
           <div className="tour-foot">

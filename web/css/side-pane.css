@@ -6,7 +6,7 @@
 .sp-tab.on { background: var(--bg); border-color: var(--line); box-shadow: var(--shadow-xs); color: var(--ink); }
 .sp-tab-name { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 9px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); max-width: 180px; }
 .sp-tab-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sp-tab-name svg { width: 14px; height: 14px; flex: none; }
+.sp-tab-name svg { width: 16px; height: 16px; flex: none; }
 .sp-tab-x { margin-right: 3px; opacity: 0; }
 .sp-tab:hover .sp-tab-x, .sp-tab.on .sp-tab-x, .sp-tab-x:focus-visible { opacity: 1; }
 .sp-add { position: relative; flex: none; -webkit-app-region: no-drag; }
@@ -44,7 +44,7 @@
 .sp-list { list-style: none; margin: 0; padding: 4px; }
 .sp-list button { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; }
 .sp-list button:hover { background: var(--surface-hover); }
-.sp-list svg { width: 14px; height: 14px; color: var(--ink-muted); flex: none; }
+.sp-list svg { width: 16px; height: 16px; color: var(--ink-muted); flex: none; }
 .sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-size { font-size: var(--fs-xs); color: var(--ink-faint); }
 .sp-modes { margin: 0; }

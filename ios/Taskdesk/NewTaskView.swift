@@ -303,7 +303,7 @@ struct NewTaskView: View {
     /// A voice task that did not start: Send tries it again (same task id, so it never starts twice), Delete drops it.
     private func unsentRow(_ it: VoiceOutbox.Item) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "waveform").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.info)
+            Image(systemName: "waveform").font(.caption.weight(.bold)).foregroundStyle(Palette.info)
                 .frame(width: 26, height: 26).background(Palette.info.opacity(0.14), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(it.typed.isEmpty ? tr("Voice message · {time}", ["time": VoiceBubble.clock(it.seconds)]) : it.typed).lineLimit(1)

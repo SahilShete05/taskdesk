@@ -3,6 +3,6 @@
 .cc-cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 1px 4px; margin-top: -4px; }
 .cc-cats::-webkit-scrollbar { display: none; }
 .cc-cats .cc-cat { flex: none; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-full); background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink-muted); font-weight: 500; }
-.cc-cats .cc-cat svg { width: 14px; height: 14px; }
+.cc-cats .cc-cat svg { width: 16px; height: 16px; }
 .cc-cats .cc-cat:hover { color: var(--ink); background: var(--surface-hover); }
 .cc-cats .cc-cat.on, .cc-cats .cc-cat.on:hover { background: var(--action); color: var(--on-action); box-shadow: none; }

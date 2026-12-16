@@ -81,7 +81,7 @@ struct CardHead: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold))
+            Image(systemName: icon).font(.caption2.weight(.bold))
                 .frame(width: 22, height: 22)
                 .background(strong ? Palette.ink : Palette.surfaceStrong, in: Circle())
                 .foregroundStyle(strong ? Palette.onInk : Palette.inkMuted)
@@ -107,14 +107,8 @@ struct DockFoldButton: View {
 
     var body: some View {
         if let fold {
-            Button(action: fold) {
-                Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.inkMuted)
-                    .frame(width: 30, height: 26)
-                    .background(Palette.surfaceStrong, in: Capsule())
-                    .contentShape(Rectangle().inset(by: -8))
-            }
-            .buttonStyle(.plain)
+            Button(action: fold) { Image(systemName: "chevron.down") }
+            .buttonStyle(IconButtonStyle(filled: true))
             .accessibilityLabel(tr("Fold the card away"))
         }
     }

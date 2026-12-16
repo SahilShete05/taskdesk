@@ -4,6 +4,6 @@
 .fold-picked { display: flex; flex-direction: column; gap: 4px; }
 .fold-opt { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--surface-hover); color: var(--ink); font-size: var(--fs-sm); }
 .fold-opt .opt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fold-opt > svg { flex: none; width: 14px; height: 14px; color: var(--ink-muted); }
+.fold-opt > svg { flex: none; width: 16px; height: 16px; color: var(--ink-muted); }
 .fold-letter { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-xs); background: var(--surface-strong); color: var(--ink-muted); font-size: var(--fs-xs); font-weight: 600; }
 .fold-picked .fold-note { padding: 2px 12px 0; font-size: var(--fs-sm); }
