@@ -9,7 +9,7 @@ import { api, type AddFlow, type TeamAccount } from './api.ts';
 import { I } from './icons.tsx';
 import { getMe, initial, myId, personAvatar, personColor, personName } from './team.ts';
 import { isTyping, inOverlay } from './typing.ts';
-import { Notice, Chip, Button, Kbd, Select, Shimmer } from "./ui.tsx";
+import { Count, Notice, Chip, Button, Kbd, Select, Shimmer } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -285,7 +285,7 @@ export function AddAccount({ again, upgrade, openBrowser = false, dialog = false
       {flow && state === 'url' && flow.url && (
         <>
           <div className="team-add-step">
-            <span className="team-step-n">1</span>
+            <Count>1</Count>
             <span className="team-step-text">{tr("Open Claude’s sign-in page and allow access with the account you want to add.")}</span>
             {/* data-here: always this device's browser, never the server browser (claude.ai shows a captcha there, and the person signs in themselves). */}
             <UiButton asChild variant="default" size="sm" className={buttonClass("primary", "sm")}>
@@ -296,7 +296,7 @@ export function AddAccount({ again, upgrade, openBrowser = false, dialog = false
             <CopySignInLink key={flow.url} url={flow.url} />
           </div>
           <div className="team-add-step">
-            <span className="team-step-n">2</span>
+            <Count>2</Count>
             <span className="team-step-text">{tr("Paste the code it shows:")}</span>
           </div>
           <div className="team-keyform">

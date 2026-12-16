@@ -153,10 +153,7 @@ fun BotTiles(b: BotStats, onOpen: () -> Unit) {
 fun QueuedBar(sendingNow: Boolean, enabled: Boolean, onSendNow: () -> Unit, onCancel: () -> Unit) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            tr("Queued"), style = MaterialTheme.typography.labelSmall, color = p.inkMuted,
-            modifier = Modifier.background(p.surfaceStrong, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+        Badge(tr("Queued"), size = BadgeSize.sm)
         if (sendingNow) ShimmerText(tr("Sending now…"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall)
         else {
             TextButton(onClick = onSendNow, enabled = enabled) { Text(tr("Send now"), style = MaterialTheme.typography.labelMedium) }

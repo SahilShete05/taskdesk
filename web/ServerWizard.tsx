@@ -5,7 +5,7 @@
 // and web/where.tsx (the desktop app's own page while it has no server) own the flow and the shell; this part draws
 // the server screens, does their desktop calls and handles their keys. Every desktop call is feature-detected.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Select, Shimmer, Skeleton, StatusMark, Switch } from './ui.tsx';
+import { Badge, Button, Dialog, Select, Shimmer, Skeleton, StatusMark, Switch } from './ui.tsx';
 import { I } from './icons.tsx';
 import { Input } from './components/ui/input.tsx';
 import { Label } from './components/ui/label.tsx';
@@ -339,7 +339,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
             <p className="wz-rec-head">
               <I.server />
               <b>{tr('Set up a server for me')}</b>
-              <span className="wz-rec-badge">{tr('Recommended')}</span>
+              <Badge size="sm" tone="now">{tr('Recommended')}</Badge>
             </p>
             <ol className="wz-rec-steps">
               <li>{tr('You pick a hosting company.')}</li>
@@ -426,7 +426,7 @@ export function ServerWizard({ flow, ctx, go, jump, back, leave, warn, setWarn, 
         <div className="tour-uses stack wz-hosts" role="radiogroup" aria-label={tr('Hosting company')}>
           {canRent &&
             HOSTS_SHOWN.map((h, i) => (
-              <TourChoice key={h.id} on={pick === h.id} k={String(i + 1)} title={h.name} icon={<ProviderLogo id={h.id} />} badge={h.id === REC_HOST ? <span className="wz-rec-badge">{tr('Recommended')}</span> : undefined} className="tw-prov-item" onPick={() => setHost(h.id)}>
+              <TourChoice key={h.id} on={pick === h.id} k={String(i + 1)} title={h.name} icon={<ProviderLogo id={h.id} />} badge={h.id === REC_HOST ? <Badge size="sm" tone="now">{tr('Recommended')}</Badge> : undefined} className="tw-prov-item" onPick={() => setHost(h.id)}>
                 {h.id === 'hetzner' && !inEurope(TZ) ? tr('Lowest price in Europe, but much more expensive outside Europe.') : tr(h.note)}
               </TourChoice>
             ))}

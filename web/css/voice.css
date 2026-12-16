@@ -94,7 +94,6 @@
 .composer.voicing .composer-bar .voice-bar { flex: 0 1 auto; width: min(300px, 46vw); max-width: 300px; min-width: 112px; } /* a definite width: a percentage inside a content-sized parent made the pill grow with the waveform */
 .voice-mic.voice-setup { opacity: 0.45; }
 .voice-mic.voice-setup:hover { opacity: 1; }
-.voice-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); flex: none; }
 .voice-clock { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--ink-muted); min-width: 32px; }
 .voice-wave { flex: 1 1 0; width: 0; min-width: 0; height: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 2px; overflow: hidden; }
 .voice-wave i { flex: none; width: 2px; border-radius: 2px; background: var(--ink-muted); transition: height 80ms linear; } /* design-lint: allow round ends of a 2px bar */

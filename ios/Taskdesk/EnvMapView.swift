@@ -170,7 +170,7 @@ struct EnvDeviceLabel: View {
                 if let detail = device.me ? (device.netName ?? device.name) : state {
                     HStack(spacing: 4) {
                         if inMap && !device.me && device.state == .working {
-                            Circle().fill(Palette.live).frame(width: 5, height: 5).accessibilityHidden(true)
+                            Dot(tone: .ok, size: .sm)
                         }
                         Text(detail).font(.system(size: inMap ? 11 : 12)).lineLimit(1)
                             .foregroundStyle(!device.me && device.state == .working ? Palette.live : Palette.inkFaint)

@@ -200,7 +200,7 @@ private fun LoadChart(h: LoadHistory) {
 @Composable
 private fun Legend(color: Color, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
+        Dot(color)
         Text(text, style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.inkFaint, modifier = Modifier.padding(start = 4.dp))
     }
 }

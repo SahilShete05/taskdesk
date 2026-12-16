@@ -582,10 +582,7 @@ struct LiveBrowserView: View {
                         Button { browser.send(["t": "closetab", "id": t.id]) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
                             .accessibilityLabel(tr("Close tab"))
                     }
-                    .font(.caption)
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .background(on ? Palette.surfaceStrong : Palette.surfaceHover, in: Capsule())
-                    .foregroundStyle(on ? Palette.ink : Palette.inkMuted)
+                    .chipLook(on: on, size: .sm)
                 }
                 Button { browser.send(["t": "newtab"]) } label: { Image(systemName: "plus").font(.caption.weight(.semibold)).frame(width: 28, height: 28) }
                     .background(Palette.surfaceHover, in: Circle()).foregroundStyle(Palette.ink)

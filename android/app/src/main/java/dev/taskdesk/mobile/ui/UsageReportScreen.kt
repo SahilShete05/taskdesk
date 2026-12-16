@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -130,16 +129,16 @@ fun UsageReportScreen(
         LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             item {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = days == 7, onClick = { days = 7 }, label = { Text(tr("{n} days", "n" to 7)) })
-                    FilterChip(selected = days == 30, onClick = { days = 30 }, label = { Text(tr("{n} days", "n" to 30)) })
-                    FilterChip(selected = days == 0, onClick = { days = 0 }, label = { Text(tr("Month")) })
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = days == 7, onClick = { days = 7 }, label = tr("{n} days", "n" to 7))
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = days == 30, onClick = { days = 30 }, label = tr("{n} days", "n" to 30))
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = days == 0, onClick = { days = 0 }, label = tr("Month"))
                 }
             }
             if (days == 0) item { MonthStepper(month) { month = it } }
             if (view?.actual != null) item {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = actual, onClick = { actual = true }, label = { Text(tr("Actual cost")) })
-                    FilterChip(selected = !actual, onClick = { actual = false }, label = { Text(tr("List price")) })
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = actual, onClick = { actual = true }, label = tr("Actual cost"))
+                    Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = !actual, onClick = { actual = false }, label = tr("List price"))
                 }
             }
             error?.let { e -> item {
@@ -282,8 +281,7 @@ private fun ProviderLine(pv: UsageSummary.Provider, unknown: Boolean) {
         Column(Modifier.padding(start = 10.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(pv.label, color = p.ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Text(UsageRules.paidAs(pv), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = p.inkMuted, maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp).background(p.surfaceStrong, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp))
+                Badge(UsageRules.paidAs(pv), modifier = Modifier.padding(start = 6.dp), size = BadgeSize.sm)
                 Spacer(Modifier.weight(1f))
                 if (unknown) Text(tr("Plan unknown"), style = MaterialTheme.typography.labelSmall, color = p.warn, modifier = Modifier.padding(end = 8.dp))
                 Text(UsageRules.cost(pv), color = p.ink, fontWeight = FontWeight.SemiBold)

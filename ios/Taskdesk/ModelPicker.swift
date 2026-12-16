@@ -153,11 +153,8 @@ struct ModelPicker: View {
     }
 
     private func chip<C: View>(on: Bool, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: 5) { content() }
-            .font(.subheadline)
-            .foregroundStyle(on ? Palette.onInk : Palette.ink)
-            .padding(.horizontal, 12).frame(height: 34)
-            .background(on ? Palette.ink : Color(uiColor: .tertiarySystemFill), in: Capsule())
+        HStack(spacing: 6) { content() }
+            .chipLook(on: on)
     }
 
     private func setOption(_ id: String, _ v: ModelOptions.Value) {

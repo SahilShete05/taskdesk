@@ -4,9 +4,9 @@
 @layer components {
 :where(.badge) { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--radius-xs); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; background: var(--surface-strong); color: var(--ink-muted); }
 .badge.now { background: var(--action); color: var(--on-action); }
-.badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--surface)); }
 .badge.outline { background: transparent; color: var(--ink-muted); } /* its border: the shadcn part's border-line-soft */
-.badge.ok { background: color-mix(in srgb, var(--live) 8%, transparent); color: var(--add); }
+.badge.ok { background: color-mix(in srgb, var(--live) 6%, var(--surface)); color: var(--add); }
 .badge.bad { background: var(--danger-soft); color: var(--danger); }
 :where(.badge.sm) { height: 18px; padding: 0 6px; font-size: var(--fs-2xs); }
 }

@@ -97,7 +97,7 @@ function RoutineRow({ task, j }: { task: Task; j: WorkflowJob }) {
           <I.chevron />
           <Dot tone={endTone(j.last?.end)} size="sm" className="work-last-dot" label={tr('Last run: {text}', { text: lastText(j) })} tip={tr('Last run: {text}', { text: lastText(j) })} />
           <span className="work-rtitle">{title}</span>
-          {j.paused ? <Badge size="sm" tip={pausedTip(j)}><I.pause /><span className="sr-only">{tr('paused')}</span></Badge> : j.failures ? <Badge size="sm" tip={tr('Runs in a row that ended with Failed:; at 3 the schedule pauses')}>{tr('{n} failed', { n: j.failures })}</Badge> : null}
+          {j.paused ? <Badge size="sm" tip={pausedTip(j)}><I.pause /><span className="sr-only">{tr('paused')}</span></Badge> : j.failures ? <Badge size="sm" tone="bad" tip={tr('Runs in a row that ended with Failed:; at 3 the schedule pauses')}>{tr('{n} failed', { n: j.failures })}</Badge> : null}
         </Button>
         <span className="work-ricons">
           <IconButton size="sm" label={tr('Run now')} disabled={!mine || !!task.busy} tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧F')} onClick={() => runJobNow(task, j)}>

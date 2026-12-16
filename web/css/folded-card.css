@@ -2,7 +2,6 @@
 /* The open card folded to one line (the person sent something while it stays open): their message and the answer show above it. */
 .dock-folded { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .dock-folded:hover, .dock-folded:focus-visible { background: var(--surface-hover); }
-.dock-folded-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .dock-folded-text { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dock-folded-open { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--ink-muted); }
 .dock-folded-open svg { width: 12px; height: 12px; }

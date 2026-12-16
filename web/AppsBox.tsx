@@ -7,7 +7,7 @@
 import type { SetupChecklist } from './api.ts';
 import { useT } from './i18n.ts';
 import { I } from './icons.tsx';
-import { Button, CloseX, Kbd } from "./ui.tsx";
+import { Dot, Button, CloseX, Kbd } from "./ui.tsx";
 
 export type AppRow = 'desktop' | 'iphone';
 
@@ -33,7 +33,7 @@ export function AppsBox({ head, onOpen, rows, onClose, onPair, onInstall }: Prop
       <div className="apps-head">
         {head ? (
           <Button variant="ghost" className="apps-open" onClick={onOpen} data-tip={tr("Open the setup chat · ⇧S")} kbd="⇧S">
-            <span className="team-state" />
+            <Dot tone="ok" />
             <strong>{head}</strong>
           </Button>
         ) : (

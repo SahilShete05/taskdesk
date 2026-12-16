@@ -43,9 +43,7 @@
 .ib-thread-head .icon-btn[data-state="open"] { background: var(--surface-hover); color: var(--ink); }
 .ib-labels-note { padding: 6px 8px; font-size: var(--fs-xs); }
 .ib-label-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ib-label-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-muted); }
 .ib-label-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.ib-label-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-card); font-size: var(--fs-xs); color: var(--ink-muted); }
 /* The thread's top bar holds more actions now (star, labels, trash): keys and words give way earlier. */
 @container (max-width: 640px) { .ib-thread-head .btn kbd { display: none; } .ib-thread-head { gap: 4px; } }
 @container (max-width: 520px) { .ib-thread-head .btn .ib-btn-label { display: none; } }

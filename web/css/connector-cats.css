@@ -6,5 +6,3 @@
 .cc-cats .cc-cat svg { width: 14px; height: 14px; }
 .cc-cats .cc-cat:hover { color: var(--ink); background: var(--surface-hover); }
 .cc-cats .cc-cat.on, .cc-cats .cc-cat.on:hover { background: var(--action); color: var(--on-action); box-shadow: none; }
-.cc-cat-n { font-size: var(--fs-2xs); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
-.cc-cat.on .cc-cat-n { color: color-mix(in srgb, var(--on-action) 70%, transparent); }

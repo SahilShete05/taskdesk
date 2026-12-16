@@ -604,10 +604,10 @@ struct ProviderWizardView: View {
                             HStack(spacing: 6) {
                                 Text(tr(e.label)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                                 if ProviderWizard.reuses(e, in: existing) {
-                                    badge(tr("Added"), ok: true)
+                                    Badge(tr("Added"), size: .sm)
                                 }
                                 if e.installed == false {
-                                    badge(tr("Not installed"), ok: false)
+                                    Badge(tr("Not installed"), tone: .bad, size: .sm)
                                 }
                             }
                             if !e.hint.isEmpty {
@@ -628,11 +628,7 @@ struct ProviderWizardView: View {
         }
         if query.isEmpty, let catalog, ProviderWizard.moreCount(catalog.entries) > 0 {
             Button { withAnimation(.snappy) { more.toggle() } } label: {
-                Text(more ? tr("Show fewer") : tr("Show more ({n})", ["n": ProviderWizard.moreCount(catalog.entries)]))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 12).frame(height: 34)
-                    .background(Palette.surface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Palette.line))
+                CapsuleLabel(more ? tr("Show fewer") : tr("Show more ({n})", ["n": ProviderWizard.moreCount(catalog.entries)]))
             }
             .buttonStyle(PressableStyle())
         }
@@ -656,7 +652,7 @@ struct ProviderWizardView: View {
                  : "")
                 .font(.caption).foregroundStyle(Palette.inkFaint)
             Button { goForward() } label: {
-                wizardPill(busy ? tr("Adding…") : tr("Next##step"), primary: true)
+                CapsuleLabel(busy ? tr("Adding…") : tr("Next##step"), primary: true)
             }
             .buttonStyle(PressableStyle()).disabled(busy)
         }
@@ -693,7 +689,7 @@ struct ProviderWizardView: View {
                 }
             }
             Button { goForward() } label: {
-                wizardPill(busy ? tr("Adding…") : tr("Next##step"), primary: true)
+                CapsuleLabel(busy ? tr("Adding…") : tr("Next##step"), primary: true)
             }
             .buttonStyle(PressableStyle()).disabled(busy)
         }
@@ -730,7 +726,7 @@ struct ProviderWizardView: View {
                             .padding(10).background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
                         Button { saveKey(p) } label: {
-                            wizardPill(busy ? tr("Saving…") : tr("Save key"), primary: true)
+                            CapsuleLabel(busy ? tr("Saving…") : tr("Save key"), primary: true)
                         }
                         .buttonStyle(PressableStyle()).disabled(busy || keyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -740,7 +736,7 @@ struct ProviderWizardView: View {
                         HStack {
                             Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                             Spacer()
-                            badge(p.ready ? tr("Ready") : tr("Not ready"), ok: p.ready)
+                            Badge(p.ready ? tr("Ready") : tr("Not ready"), tone: p.ready ? .neutral : .bad, size: .sm)
                         }
                         if !p.status.isEmpty {
                             Text(p.status).font(.footnote).foregroundStyle(p.ready ? Palette.inkMuted : Palette.danger)
@@ -755,7 +751,7 @@ struct ProviderWizardView: View {
                                 UIPasteboard.general.string = cmd
                                 copiedInstall = true
                             } label: {
-                                wizardPill(copiedInstall ? tr("Copied") : tr("Copy command"), primary: false)
+                                CapsuleLabel(copiedInstall ? tr("Copied") : tr("Copy command"), primary: false)
                             }
                             .buttonStyle(PressableStyle())
                         }
@@ -768,20 +764,6 @@ struct ProviderWizardView: View {
         }
     }
 
-    private func badge(_ text: String, ok: Bool) -> some View {
-        Text(text).font(.caption2.weight(.semibold))
-            .padding(.horizontal, 7).frame(minHeight: 18)
-            .background(ok ? Palette.surfaceStrong : Palette.dangerSoft, in: Capsule())
-            .foregroundStyle(ok ? Palette.inkMuted : Palette.danger)
-    }
-
-    private func wizardPill(_ text: String, primary: Bool) -> some View {
-        Text(text).font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 16).frame(height: 38)
-            .background(primary ? Palette.ink : Palette.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(primary ? Color.clear : Palette.line))
-            .foregroundStyle(primary ? Palette.onInk : Palette.ink)
-    }
 
     private func loadCatalog() async {
         guard store.addsAccounts, let api = store.api else { return }
@@ -926,7 +908,7 @@ struct ProviderSignInCard: View {
             Text(provider.signIn.map { tr("{name}: sign in with {with}", ["name": provider.name, "with": $0]) } ?? tr("{name}: sign in", ["name": provider.name]))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
             if terminalId == nil && !busy {
-                Button(action: start) { signInPill(tr("Start sign-in"), primary: true) }.buttonStyle(PressableStyle())
+                Button(action: start) { CapsuleLabel(tr("Start sign-in"), primary: true) }.buttonStyle(PressableStyle())
             } else if busy || state == nil || (state?.url == nil && state?.done != true) {
                 ShimmerText(tr("Getting the sign-in link…"), font: .footnote)
             } else if let s = state {
@@ -935,11 +917,11 @@ struct ProviderSignInCard: View {
                         ShimmerText(tr("Checking…"), font: .footnote)
                     } else {
                         Text(s.error?.isEmpty == false ? s.error! : tr("The sign-in did not finish.")).font(.footnote).foregroundStyle(Palette.danger)
-                        Button(action: start) { signInPill(tr("Try again"), primary: false) }.buttonStyle(PressableStyle())
+                        Button(action: start) { CapsuleLabel(tr("Try again"), primary: false) }.buttonStyle(PressableStyle())
                     }
                 } else {
                     if let url = s.url, let u = URL(string: url) {
-                        Button { openURL(u) } label: { signInPill(tr("Open sign-in page"), primary: true) }
+                        Button { openURL(u) } label: { CapsuleLabel(tr("Open sign-in page"), primary: true) }
                             .buttonStyle(PressableStyle())
                     }
                     if let code = s.code, !code.isEmpty {
@@ -951,7 +933,7 @@ struct ProviderSignInCard: View {
                                     UIPasteboard.general.string = code
                                     copiedCode = true
                                 } label: {
-                                    signInPill(copiedCode ? tr("Copied") : tr("Copy"), primary: false)
+                                    CapsuleLabel(copiedCode ? tr("Copied") : tr("Copy"), primary: false)
                                 }
                                 .buttonStyle(PressableStyle())
                             }
@@ -964,7 +946,7 @@ struct ProviderSignInCard: View {
                             .padding(10).background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
                         Button(action: sendCode) {
-                            signInPill(sendingCode ? tr("Checking…") : tr("Finish"), primary: true)
+                            CapsuleLabel(sendingCode ? tr("Checking…") : tr("Finish"), primary: true)
                         }
                         .buttonStyle(PressableStyle()).disabled(sendingCode || codeInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).shimmer(sendingCode)
                     } else {
@@ -979,13 +961,6 @@ struct ProviderSignInCard: View {
         .onDisappear { poll?.cancel() }
     }
 
-    private func signInPill(_ text: String, primary: Bool) -> some View {
-        Text(text).font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14).frame(height: 36)
-            .background(primary ? Palette.ink : Palette.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(primary ? Color.clear : Palette.line))
-            .foregroundStyle(primary ? Palette.onInk : Palette.ink)
-    }
 
     private func start() {
         guard let api = store.api, !busy else { return }

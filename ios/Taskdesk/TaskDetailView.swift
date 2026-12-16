@@ -979,19 +979,13 @@ struct TaskChat: View {
             Spacer(minLength: 6)
             if task?.placeWait != nil, task?.busy != true {
                 Button { Task { await store.run(taskId, "start-now") } } label: {
-                    Label(tr("Start now"), systemImage: "play.fill").font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-                        .foregroundStyle(Palette.ink)
+                    CapsuleLabel(tr("Start now"), small: true, icon: "play.fill")
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityHint(tr("Starts the chat on the server now"))
             } else if task?.busy == true {
                 Button { Task { await store.run(taskId, "stop") } } label: {
-                    Label(tr("Stop"), systemImage: "stop.fill").font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10).frame(height: 26)
-                        .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-                        .foregroundStyle(Palette.ink)
+                    CapsuleLabel(tr("Stop"), small: true, icon: "stop.fill")
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityHint(tr("Stops the agent"))
@@ -1006,10 +1000,7 @@ struct TaskChat: View {
             Text(error ? tr("The agent stopped after an error") : tr("The agent stopped")).font(.footnote).foregroundStyle(Palette.inkMuted)
             Spacer(minLength: 6)
             Button { Task { await store.run(taskId, "resume") } } label: {
-                Label(tr("Resume"), systemImage: "play.fill").font(.caption.weight(.semibold))
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-                    .foregroundStyle(Palette.ink)
+                CapsuleLabel(tr("Resume"), small: true, icon: "play.fill")
             }
             .buttonStyle(PressableStyle())
             .accessibilityHint(tr("Lets the agent go on where it stopped"))
@@ -1027,10 +1018,7 @@ struct TaskChat: View {
                   systemImage: login ? "person.crop.circle.badge.exclamationmark" : failed != nil && removed == nil ? "exclamationmark.circle" : "gauge.with.dots.needle.100percent")
                 .font(.footnote).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             Button { showAccounts = true } label: {
-                Text(noModel ? tr("Connect a model") : login ? tr("Sign in again") : tr("Switch account")).font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).frame(height: 34)
-                    .background(Palette.ink, in: Capsule())
-                    .foregroundStyle(Palette.onInk)
+                CapsuleLabel(noModel ? tr("Connect a model") : login ? tr("Sign in again") : tr("Switch account"), primary: true)
             }
             .buttonStyle(PressableStyle())
         } }
@@ -1039,10 +1027,7 @@ struct TaskChat: View {
     /// The small Archive under a plain reply: quiet, not a card.
     private var replyArchiveRow: some View {
         Button { archive() } label: {
-            Label(ArchiveWord.shown(task?.archiveLabel ?? "Archive"), systemImage: "archivebox").font(.footnote.weight(.medium)) // i18n-ignore: the English key; ArchiveWord.shown translates it
-                .padding(.horizontal, 12).frame(height: 30)
-                .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
-                .foregroundStyle(Palette.inkMuted)
+            CapsuleLabel(ArchiveWord.shown(task?.archiveLabel ?? "Archive"), small: true, icon: "archivebox") // i18n-ignore: the English key; ArchiveWord.shown translates it
         }
         .buttonStyle(PressableStyle())
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2976,14 +2961,10 @@ struct QueuedBar: View {
 
     private var buttons: some View {
         HStack(spacing: 6) {
-            Text(tr("Queued")).font(.caption2.weight(.medium)).foregroundStyle(Palette.inkFaint)
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 1))
+            Badge(tr("Queued"), tone: .outline, size: .sm)
             if let sendNow {
-                Button(tr("Send now"), action: sendNow)
-                    .font(.caption.weight(.semibold)).foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Palette.surfaceStrong, in: Capsule())
+                Button(action: sendNow) { CapsuleLabel(tr("Send now"), small: true) }
+                    .buttonStyle(PressableStyle())
                     .accessibilityHint(tr("Stops the agent's current step and sends this now"))
             }
             if let cancel {

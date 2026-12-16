@@ -635,7 +635,7 @@ struct IssuesView: View {
                         Image(systemName: l == .done ? "checkmark.circle.fill" : l == .backlog ? "circle.dashed" : "person")
                             .foregroundStyle(l == .done ? IssueRules.statusColor("done") : Palette.inkMuted)
                         Text(IssueRules.laneName(l, who: who, team: team)).foregroundStyle(Palette.ink)
-                        Text("\(l == .done ? recent.count : items.count)").foregroundStyle(Palette.inkFaint)
+                        Count(l == .done ? recent.count : items.count)
                         if l == .done { Image(systemName: showDone ? "chevron.down" : "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint) }
                     }
                     .font(.footnote.weight(.semibold))
@@ -689,9 +689,9 @@ struct IssuesView: View {
         switch groupBy {
         case .status: StatusGlyph(status: key, size: 13)
         case .priority: PriorityGlyph(priority: Int(key) ?? 0, size: 13)
-        case .group: Circle().fill(Color(personHex: store.issueList?.groups.first { $0.id == key }?.color ?? "") ?? Palette.inkFaint).frame(width: 7, height: 7)
+        case .group: Dot(hex: store.issueList?.groups.first { $0.id == key }?.color)
         case .label where key != IssueRules.noLabel:
-            Circle().fill(Color(personHex: store.issueList?.labels.first { $0.name.lowercased() == key }?.color ?? "") ?? Palette.inkFaint).frame(width: 7, height: 7)
+            Dot(hex: store.issueList?.labels.first { $0.name.lowercased() == key }?.color)
         default: EmptyView()
         }
     }
@@ -700,7 +700,7 @@ struct IssuesView: View {
         HStack(spacing: 6) {
             groupMark(key)
             Text(IssueRules.groupName(groupBy, key, store.issueList)).foregroundStyle(Palette.ink)
-            Text("\(n)").foregroundStyle(Palette.inkFaint)
+            Count(n)
         }
         .font(.footnote.weight(.semibold))
         .textCase(nil)
@@ -709,20 +709,11 @@ struct IssuesView: View {
     private var groupChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Button { groupFilter = "all" } label: { Text(tr("All")).padding(.horizontal, 12).frame(height: 28) }
-                    .buttonStyle(ChipStyle(on: groupFilter == "all"))
+                Chip(tr("All"), on: groupFilter == "all") { groupFilter = "all" }
                 ForEach(chipGroups) { g in
-                    Button { groupFilter = groupFilter == g.id ? "all" : g.id } label: {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(personHex: g.color) ?? Palette.inkFaint).frame(width: 7, height: 7)
-                            Text(g.name)
-                        }
-                        .padding(.horizontal, 10).frame(height: 28)
-                    }
-                    .buttonStyle(ChipStyle(on: groupFilter == g.id))
+                    Chip(g.name, on: groupFilter == g.id, lead: .dot(Color(personHex: g.color))) { groupFilter = groupFilter == g.id ? "all" : g.id }
                 }
             }
-            .font(.footnote)
             .padding(.horizontal, 16)
         }
     }
@@ -804,7 +795,7 @@ struct IssuesView: View {
             } header: {
                 HStack(spacing: 6) {
                     Text(tr(sec.bucket)).foregroundStyle(sec.bucket == "Overdue" ? Palette.danger : Palette.ink)
-                    Text("\(sec.items.count)").foregroundStyle(Palette.inkFaint)
+                    Count(sec.items.count)
                 }
                 .font(.footnote.weight(.semibold))
                 .textCase(nil)
@@ -817,7 +808,7 @@ struct IssuesView: View {
                 Button { withAnimation(.snappy) { showDone.toggle() } } label: {
                     HStack(spacing: 6) {
                         Text(tr("Done")).foregroundStyle(Palette.ink)
-                        Text("\(done.count)").foregroundStyle(Palette.inkFaint)
+                        Count(done.count)
                         Image(systemName: showDone ? "chevron.down" : "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint)
                     }
                     .font(.footnote.weight(.semibold))
@@ -858,11 +849,8 @@ struct IssuesView: View {
                         HStack(spacing: 8) {
                             if let due { Text(due.text).fontWeight(.medium).foregroundStyle(TodoRules.color(due.tone)) }
                             if let group {
-                                HStack(spacing: 4) {
-                                    Circle().fill(Color(personHex: group.color) ?? Palette.inkFaint).frame(width: 7, height: 7)
-                                    Text(group.name)
-                                }
-                                .foregroundStyle(Palette.inkFaint)
+                                DotLabel(text: group.name, color: Color(personHex: group.color), size: .sm, style: .caption)
+                                    .foregroundStyle(Palette.inkFaint)
                             }
                             if others { Label(store.assigneeName(i.assignee), systemImage: "person").labelStyle(.titleAndIcon).foregroundStyle(Palette.inkMuted) }
                         }
@@ -963,11 +951,8 @@ struct IssueRow: View, Equatable {
                         Text(d.text).fontWeight(.medium).foregroundStyle(TodoRules.color(d.tone))
                     }
                     ForEach(labels, id: \.name) { l in
-                        HStack(spacing: 3) {
-                            Circle().fill(l.color).frame(width: 6, height: 6)
-                            Text(l.name)
-                        }
-                        .foregroundStyle(Palette.inkFaint)
+                        DotLabel(text: l.name, color: l.color, size: .sm, style: .caption)
+                            .foregroundStyle(Palette.inkFaint)
                     }
                     if let g = groupName {
                         Text(g).foregroundStyle(Palette.inkFaint).lineLimit(1)
@@ -1153,16 +1138,12 @@ struct IssueEditor: View {
     /// One property chip (Linear's): an icon or a colour dot, the value; faint while it is not set.
     private func chip(_ icon: String?, _ text: String, tint: Color = Palette.inkMuted, faint: Bool = false, dot: Color? = nil, glyph: AnyView? = nil) -> some View {
         HStack(spacing: 6) {
-            if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
+            if let dot { Dot(tone: .muted, size: .sm, color: dot) }
             if let glyph { glyph }
-            if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(faint ? Palette.inkFaint : tint) }
-            Text(text).font(.subheadline.weight(.medium)).foregroundStyle(faint ? Palette.inkFaint : Palette.ink).lineLimit(1)
+            if let icon { Image(systemName: icon).iconSize(.small, weight: .semibold).foregroundStyle(faint ? Palette.inkFaint : tint) }
+            Text(text).foregroundStyle(faint ? Palette.inkFaint : Palette.ink)
         }
-        .padding(.horizontal, 11)
-        .frame(height: 32)
-        .background(Palette.surfaceStrong.opacity(0.55), in: Capsule())
-        .overlay(Capsule().strokeBorder(Palette.line.opacity(0.8), lineWidth: 0.5))
-        .contentShape(Capsule())
+        .chipLook()
     }
 
     private func setDue(_ d: Date) {

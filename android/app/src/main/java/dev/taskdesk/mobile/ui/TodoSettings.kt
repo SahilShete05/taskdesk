@@ -255,7 +255,7 @@ private fun GroupsBlock(call: SettingsCall, data: IssueList?, multi: Boolean, of
         val meta = if (multi) "${g.key} · ${if (g.shared) tr("shared") else tr("only you")}" else g.key
         TwoLineRow(
             g.name, meta, enabled = !offline, onClick = { open = g.id },
-            lead = { Box(Modifier.size(12.dp).background(colorOf(g.color), CircleShape)) },
+            lead = { Dot(colorOf(g.color)) },
         ) { Text(tr("{n} open", "n" to openOf(g)), style = MaterialTheme.typography.bodySmall, color = p.inkFaint) }
     }
     fun add() {

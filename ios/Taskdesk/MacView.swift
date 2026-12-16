@@ -255,7 +255,7 @@ struct MacView: View {
     /// A paired computer: its name, platform word, state and Default; its menu has Make default and Forget this computer.
     private func computerRow(_ c: MacPage.Paired, several: Bool) -> some View {
         HStack(spacing: 10) {
-            Circle().fill(c.online == true ? Color.green : Color.secondary.opacity(0.5)).frame(width: 8, height: 8)
+            Dot(tone: c.online == true ? .ok : .muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.label)
                 Text([ComputerCheck.word(c.platform ?? "mac"), c.online == true ? tr("Connected") : tr("Offline"), several && c.primary == true ? tr("Default") : nil].compactMap { $0 }.joined(separator: " · ")) // i18n-ignore: its parts go through tr()

@@ -190,17 +190,6 @@ extension Store {
     }
 }
 
-/// A small coloured dot and the group's name.
-struct GroupTag: View {
-    let group: TodoGroup
-    var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(Color(personHex: group.color) ?? Palette.inkFaint).frame(width: 7, height: 7)
-            Text(group.name)
-        }
-    }
-}
-
 /// The chips above the list: All, each group, and + for a new one. The filter is remembered on this device.
 struct TodoGroupChips: View {
     @EnvironmentObject var store: Store
@@ -213,18 +202,16 @@ struct TodoGroupChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                chip(tr("All"), on: filter == "all") { filter = "all" }
+                Chip(tr("All"), on: filter == "all") { filter = "all" }
                 ForEach(store.todoGroups) { g in
-                    Button { filter = filter == g.id ? "all" : g.id } label: { GroupTag(group: g).padding(.horizontal, 10).frame(height: 28) }
-                        .buttonStyle(ChipStyle(on: filter == g.id))
+                    Chip(g.name, on: filter == g.id, lead: .dot(Color(personHex: g.color))) { filter = filter == g.id ? "all" : g.id }
                         .contextMenu {
                             Button(role: .destructive) { Task { try? await store.api?.deleteTodoGroup(g.id); if filter == g.id { filter = "all" }; await store.refresh() } } label: { Label(tr("Remove group (its to-dos stay)"), systemImage: "trash") }
                         }
                 }
-                Button { adding = true } label: { Image(systemName: "plus").padding(.horizontal, 10).frame(height: 28) }
-                    .buttonStyle(ChipStyle(on: false)).accessibilityLabel(tr("New group"))
+                Chip(action: { adding = true }) { Image(systemName: "plus").iconSize(.small, weight: .semibold) }
+                    .accessibilityLabel(tr("New group"))
             }
-            .font(.footnote)
             .padding(.horizontal, 16)
         }
         .alert(tr("New group"), isPresented: $adding) {
@@ -237,22 +224,6 @@ struct TodoGroupChips: View {
             }
             Button(tr("Cancel"), role: .cancel) { name = "" }
         }
-    }
-
-    private func chip(_ text: String, on: Bool, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) { Text(text).padding(.horizontal, 12).frame(height: 28) }.buttonStyle(ChipStyle(on: on))
-    }
-}
-
-struct ChipStyle: ButtonStyle {
-    var on: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(on ? Palette.onInk : Palette.inkMuted)
-            .background(on ? Palette.ink : Palette.surfaceStrong, in: Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(.hoverEffect, Capsule())
-            .hoverEffect(.highlight)
     }
 }
 
@@ -293,7 +264,7 @@ struct TodoEditor: View {
                 Section(tr("Group")) {
                     Picker(tr("Group"), selection: $group) {
                         Text(tr("None")).tag(String?.none)
-                        ForEach(store.todoGroups) { g in GroupTag(group: g).tag(Optional(g.id)) }
+                        ForEach(store.todoGroups) { g in DotLabel(text: g.name, color: Color(personHex: g.color), style: .body).tag(Optional(g.id)) }
                     }
                     Button(tr("New group…")) { newGroup = true }
                 }
@@ -456,7 +427,7 @@ struct TodoRowView: View {
                             .foregroundStyle(entry.priority == 1 ? Palette.danger : Palette.inkMuted)
                             .accessibilityLabel(tr(IssueRules.priorities[entry.priority]))
                         }
-                        if let group { GroupTag(group: group).foregroundStyle(Palette.inkFaint) }
+                        if let group { DotLabel(text: group.name, color: Color(personHex: group.color), size: .sm, style: .caption).foregroundStyle(Palette.inkFaint) }
                         if let t = entry.task, entry.own == nil { Text(IssueKey.split(t.title).title).foregroundStyle(Palette.inkFaint).lineLimit(1) }
                     }
                     .font(.caption)

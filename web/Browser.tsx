@@ -13,7 +13,7 @@ import { tabForUrl } from './tabpick.ts';
 import { altGrText } from './keys.ts';
 import { isTyping } from './typing.ts';
 import { recordCant } from './undo.ts';
-import { Button, CloseX, Dot, IconButton, Notice, Skeleton } from "./ui.tsx";
+import { Count, Button, CloseX, Dot, IconButton, Notice, Skeleton } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
@@ -921,7 +921,7 @@ export function ServerBrowser({
             tip={tr('Files the pages downloaded: save them here or send them to the agent · ⌘⇧J')}
           >
             <span aria-hidden="true">↓</span> {myDownloads[0].state === 'progress' ? `${pct(myDownloads[0])}` : tr('Files')}
-            {dlNew > 0 && <span className="bp-count">{dlNew}</span>}
+            {dlNew > 0 && <Count>{dlNew}</Count>}
           </Button>
         )}
         {mySteps.length > 0 && (
@@ -930,7 +930,7 @@ export function ServerBrowser({
             onClick={toggleSteps}
             tip={tr("The agent's last steps, with a picture of the page after each · ⌘⇧Y")}
           >
-            {tr('Steps')} <span className="bp-count">{mySteps.length}</span>
+            {tr('Steps')} <Count>{mySteps.length}</Count>
           </Button>
         )}
         <IconButton

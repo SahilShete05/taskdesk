@@ -210,7 +210,7 @@ internal fun EnvDeviceLabel(device: EnvMap.EnvDevice, inMap: Boolean = false, co
         val sub = if (device.me) device.netName ?: device.name else state
         if (sub != null) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             val working = !device.me && device.state == "working"
-            if (inMap && working) Box(Modifier.size(5.dp).background(p.live, CircleShape))
+            if (inMap && working) Dot(DotTone.ok, PartSize.sm)
             Text(sub, color = if (working) p.live else p.inkFaint,
                 style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

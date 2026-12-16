@@ -10,7 +10,7 @@ import { langLocale, useLang, useT } from "./i18n.ts";
 import { SetAdvanced, SetGroup, SetRow, SetSwitch, SetTitle } from "./Settings.tsx";
 import { VoiceShortcuts } from "./VoiceShortcuts.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
-import { Badge, Button, Dialog, IconButton, InfoTip, Notice, Select, SkeletonRows, Switch, type SelectOption } from "./ui.tsx";
+import { Dot, Badge, Button, Dialog, IconButton, InfoTip, Notice, Select, SkeletonRows, Switch, type SelectOption } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover.tsx";
 import { Embedded } from "./surface.tsx";
@@ -795,7 +795,7 @@ function TestRow({ onMac, cleanup }: { onMac: boolean; cleanup: boolean }) {
       >
         {state === "recording" ? (
           <span className="speech-test-rec" role="status" aria-label={tr("Recording")}>
-            <span className="voice-dot" />
+            <Dot tone="bad" />
             <span className="speech-test-clock">{Math.floor((now - started) / 1000)} s</span>
             <Bars levels={levels} />
             <Button size="sm" onClick={() => void stop()}>

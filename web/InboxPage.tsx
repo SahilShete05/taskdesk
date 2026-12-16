@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { api, type InboxAuto, type InboxRemoteHit, type InboxSearchResult, type ProviderStatus } from "./api.ts";
 import { I } from "./icons.tsx";
 import { ROW_MARK_TEXT, type RowMark as RowMarkKind } from "./rowstatus.ts";
-import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, Count, type BadgeTone } from "./ui.tsx";
+import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, Count, Dot, type BadgeTone } from "./ui.tsx";
 import { InboxListSkeleton } from "./skeletons.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -694,7 +694,7 @@ export function InboxList(props: {
       <div key={t.id} className={`ib-row-wrap ${o.leaving ? "leaving" : ""}`}>
         {o.head && <div className="ib-group">{o.head}</div>}
         <div role="option" data-key={t.id} aria-selected={o.sel} className={`ib-row ${o.sel ? "sel" : ""} ${t.unread ? "unread" : ""}`} onClick={() => (o.rowView === "search" && (keptScur = t.id), props.onOpen(t.id))} onMouseMove={() => !o.sel && o.hover()} onMouseEnter={() => isSlackT(t) && prefetchSlack([t], 1)}>
-          <span className="ib-udot" aria-hidden />
+          <Dot size="sm" tone="info" className="ib-udot" />
           <SrcBadge s={s} small />
           <span className="ib-who">
             <Hi text={who(t)} marks={m} />
@@ -747,7 +747,7 @@ export function InboxList(props: {
           onMouseMove={() => !sel && setScur(key)}
           data-tip={outside ? tr("Open in Slack · ↵") : tr("Bring it into the Inbox and open it · ↵")}
         >
-          <span className="ib-udot" aria-hidden />
+          <Dot size="sm" tone="info" className="ib-udot" />
           <SrcBadge s={s} small />
           <span className="ib-who">
             <Hi text={h.from || tr("Unknown")} marks={marks} />
@@ -2023,10 +2023,10 @@ export function InboxThreadPane(props: {
               {labelNames
                 .filter((l) => labels.has(l.id))
                 .map((l) => (
-                  <span key={l.id} className="ib-label-chip">
-                    <span className="ib-label-dot" style={l.color ? { background: l.color } : undefined} />
+                  <UiBadge key={l.id}>
+                    <Dot size="sm" color={l.color || undefined} />
                     {l.name}
-                  </span>
+                  </UiBadge>
                 ))}
             </span>
           )}

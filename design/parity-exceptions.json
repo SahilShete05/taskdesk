@@ -136,7 +136,7 @@
       "longClick"
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / browser.long-press",
-    "review": "The optional Android chip long-press handler acts on groups. Browser stage gestures and desktop context clicks have not changed."
+    "review": "Moving group removal into the Android filter chip preserves the existing long press. The browser still handles page context actions separately."
   },
   "settings.passwords.bind-key": {
     "on": [

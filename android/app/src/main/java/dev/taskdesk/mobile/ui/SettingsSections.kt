@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -435,7 +434,7 @@ private fun NoteEditor(call: SettingsCall, note: MemoryNote?, offline: Boolean, 
     var err by remember { mutableStateOf<String?>(null) }
     var similar by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        MEMORY_TYPES.forEach { t -> FilterChip(selected = type == t, onClick = { type = t }, label = { Text(tr(t)) }) }
+        MEMORY_TYPES.forEach { t -> Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = type == t, onClick = { type = t }, label = tr(t)) }
     }
     Field(description, { description = it.take(200) }, tr("Description"), tr("One line: what it is and when it matters"))
     Field(body, { body = it }, tr("Text"), if (type == "feedback" || type == "project") tr("The fact. Then a line **Why:** with the reason.") else tr("The fact, in plain words."), singleLine = false)
@@ -1048,7 +1047,7 @@ private fun NewSecret(call: SettingsCall, devices: Boolean, offline: Boolean, on
 private fun LevelChips(level: String?, enabled: (String) -> Boolean, onPick: (String) -> Unit) {
     Text(tr("Level"), color = LocalPalette.current.inkFaint, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LEVELS.forEach { (id, label, _) -> FilterChip(selected = level == id, onClick = { if (level != id) onPick(id) }, enabled = enabled(id), label = { Text(tr(label)) }) }
+        LEVELS.forEach { (id, label, _) -> Chip(role = androidx.compose.ui.semantics.Role.RadioButton, on = level == id, onClick = { if (level != id) onPick(id) }, enabled = enabled(id), label = tr(label)) }
     }
     LEVELS.firstOrNull { it.first == level }?.let { SetFoot(tr(it.third)) }
 }

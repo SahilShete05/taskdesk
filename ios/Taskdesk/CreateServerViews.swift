@@ -211,9 +211,7 @@ struct SetupWizardView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "server.rack").foregroundStyle(Palette.ink)
                     Text(tr("Set up a server for me")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Text(tr("Recommended")).font(.caption2.weight(.semibold)).foregroundStyle(Palette.live)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(Capsule().strokeBorder(Palette.live.opacity(0.5)))
+                    Badge(tr("Recommended"), tone: .outline, size: .sm)
                 }
                 numbered([tr("You pick a hosting company."), tr("You copy a key from your account there and paste it here."), tr("Taskdesk creates the server and sets it up. You only watch.")])
             }

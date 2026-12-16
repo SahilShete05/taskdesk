@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -130,14 +129,13 @@ private fun Chips(servers: List<FolderServer>, on: List<String>, onToggle: (Stri
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         servers.forEach { s ->
             val sel = s.name in on
-            FilterChip(
-                selected = sel, onClick = { onToggle(s.name) },
-                label = { Text(if (s.local) s.name + " · " + tr("local") else s.name) },
-                leadingIcon = if (sel) ({ Icon(Icons.Filled.Check, null, Modifier.size(16.dp)) }) else null,
+            Chip(
+                on = sel, onClick = { onToggle(s.name) },
+                label = if (s.local) s.name + " · " + tr("local") else s.name,
             )
         }
         FolderRules.gone(on, servers).forEach { n ->
-            FilterChip(selected = true, onClick = { onToggle(n) }, label = { Text(n + " · " + tr("gone")) })
+            Chip(on = true, onClick = { onToggle(n) }, label = n + " · " + tr("gone"))
         }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -239,9 +240,9 @@ fun Badge(text: String, tone: BadgeTone = BadgeTone.neutral, modifier: Modifier 
     val (fill, ink) = when (tone) {
         BadgeTone.neutral -> p.surfaceStrong to p.inkMuted
         BadgeTone.outline -> Color.Transparent to p.inkMuted
-        BadgeTone.ok -> p.live.copy(alpha = 0.08f) to p.live
+        BadgeTone.ok -> p.live.copy(alpha = 0.06f).compositeOver(p.surface) to p.live
         BadgeTone.bad -> p.dangerSoft to p.danger
-        BadgeTone.warn -> p.warn.copy(alpha = 0.14f) to p.warn
+        BadgeTone.warn -> p.warn.copy(alpha = 0.06f).compositeOver(p.surface) to p.warn
         BadgeTone.now -> p.ink to p.onInk
     }
     val shape = RoundedCornerShape(RADIUS_XS)

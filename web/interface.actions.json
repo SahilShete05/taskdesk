@@ -304,7 +304,7 @@
     {"id": "browser.handback-note", "what": "Hand back with a note", "find": {"web": "Hand back"}, "on": ["web"], "why": "later", "area": "browser"},
     {"id": "browser.pick", "what": "Pick an element, pins, notes to the agent", "find": {"*": "'pin'|\\\"pin\\\", ?\\\"id\\\""}, "on": ["web"], "why": "later", "area": "browser"},
     {"id": "browser.shot", "what": "Screenshot of an area", "find": {"*": "'shot'"}, "on": ["web"], "why": "later", "area": "browser"},
-    {"id": "browser.steps", "what": "The agent's steps beside the page", "find": {"web": "bp-count\">\\{mySteps"}, "on": ["web"], "why": "later", "area": "browser"},
+    {"id": "browser.steps", "what": "The agent's steps beside the page", "find": {"web": "<Count>\\{mySteps"}, "on": ["web"], "why": "later", "area": "browser"},
     {"id": "browser.zoom", "what": "Zoom in, out, whole page", "find": {"ios": "Whole page", "android": "Whole page", "web": "Whole page"}, "on": ["web", "ios", "android"], "area": "browser"},
     {"id": "browser.long-press", "what": "Long press: open in new tab, copy link or image address", "find": {"ios": "Copy image address", "android": "Copy image address"}, "on": ["ios", "android"], "why": "a long press stands in for the right click; on the computer the right click goes to the page, which shows its own menu", "approved": true, "area": "browser"},
     {"id": "projects.open", "what": "Open a project page", "find": "project=", "on": ["web", "ios", "android"], "area": "projects"},

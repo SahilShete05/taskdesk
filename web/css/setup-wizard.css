@@ -69,9 +69,8 @@
 .wz-rec { border: 1px solid var(--ink); border-radius: var(--radius-lg); padding: 14px 16px; background: var(--bg); }
 .wz-rec-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
 .wz-rec-head svg { width: 18px; height: 18px; }
-.wz-rec-badge { font-size: var(--fs-xs); font-weight: 550; line-height: 18px; padding: 0 8px; white-space: nowrap; border-radius: 999px; background: var(--ink); color: var(--bg); }
 /* In a choice card (S2's host list) the card's muted span color must not reach the badge, and it keeps a gap from the name. */
-.tour-use b .wz-rec-badge { margin-left: 8px; color: var(--bg); }
+.tour-use b .badge { margin-left: 8px; }
 .wz-rec-steps { margin: 0; padding-left: 20px; color: var(--ink-muted); font-size: var(--fs-md); }
 .wz-rec-steps li { margin: 3px 0; }
 .wz-own { margin-top: 14px; }

@@ -7,7 +7,7 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { CATALOG, CATALOG_GROUPS, HOW_TEXT, connectedAs, entryOf, logoOf, type CatalogEntry, type CatalogGroup } from "./connectorCatalog.ts";
 import { fold, hasFolded } from "./find.ts";
 import { I } from "./icons.tsx";
-import { Badge, Button, Kbd } from "./ui.tsx";
+import { Count, Badge, Button, Kbd } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { useT } from "./i18n.ts";
 
@@ -188,7 +188,7 @@ export function ConnectorCatalog({
             <Button key={c.value} variant="ghost" size="sm" className={`cc-cat ${group === c.value ? "on" : ""}`} aria-pressed={group === c.value} onClick={() => setGroup(c.value as typeof group)}>
               <Ico />
               <span>{c.label}</span>
-              <span className="cc-cat-n">{c.n}</span>
+              <Count>{c.n}</Count>
             </Button>
           );
         })}
@@ -198,7 +198,7 @@ export function ConnectorCatalog({
         .map(([title, l]) => (
           <div className="mgroup" key={title}>
             <div className="cc-group">
-              {title} <span className="cc-n">{l.length}</span>
+              {title} <Count>{l.length}</Count>
             </div>
             {l.map(row)}
           </div>

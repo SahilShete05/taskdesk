@@ -165,10 +165,7 @@ fun PreviewsButton(
                     val doing = busy[s.name]
                     DropdownMenuItem(
                         leadingIcon = {
-                            Box(
-                                Modifier.size(8.dp).background(if (s.running) p.live else p.inkFaint, androidx.compose.foundation.shape.CircleShape)
-                                    .semantics { contentDescription = if (s.running) tr("Running") else tr("Stopped") },
-                            )
+                            Dot(if (s.running) DotTone.ok else DotTone.muted, label = if (s.running) tr("Running") else tr("Stopped"))
                         },
                         text = {
                             Column {

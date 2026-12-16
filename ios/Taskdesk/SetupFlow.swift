@@ -425,9 +425,7 @@ struct SetupChoiceRow: View {
                     HStack(spacing: 6) {
                         Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                         if !badge.isEmpty {
-                            Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(Palette.live)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .overlay(Capsule().strokeBorder(Palette.live.opacity(0.5)))
+                            Badge(badge, tone: .outline, size: .sm)
                         }
                     }
                     if !subtitle.isEmpty {

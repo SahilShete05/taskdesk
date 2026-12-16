@@ -8,7 +8,7 @@ import { inlineFor, suggestions, type HistEntry, type Suggestion } from "./omnib
 import { t as tr } from "./i18n.ts";
 import { I } from "./icons.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { IconButton } from "./ui.tsx";
+import { Badge, IconButton } from "./ui.tsx";
 
 type Props = {
   /** The page's address (shown while the bar has no focus). */
@@ -192,7 +192,7 @@ export function Omnibox({ value, history, tabs = [], onGo, onForget, onDone, pla
                   </>
                 )}
               </span>
-              {r.kind === "tab" && <span className="omnibox-badge">{tr("Switch to tab")}</span>}
+              {r.kind === "tab" && <Badge size="sm" tone="outline">{tr("Switch to tab")}</Badge>}
               {r.kind === "history" && onForget && (
                 <IconButton
                   size="sm"

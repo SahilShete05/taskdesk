@@ -5,7 +5,7 @@ import { api, type ChatEvent, type Command, type RemindFrom, type Task } from ".
 import { ArtifactCards, artifactsIn } from "./Artifact.tsx";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { AskField, QuestionThread, questionsFor } from "./CardQA.tsx";
-import { Badge, Button, Chip, IconButton, Kbd } from "./ui.tsx";
+import { Dot, Badge, Button, Chip, IconButton, Kbd } from "./ui.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -122,7 +122,7 @@ export function FoldedOpenCard({ card, onOpen }: { card: AskEv | DoneEv; onOpen:
     <section className="dock" aria-label={card.kind === "done" ? tr("Done") : tr("Needs you")}>
       {/* design-lint: allow a whole card line that opens, like the folded past cards, not a Button */}
       <button type="button" className="dock-folded" onClick={onOpen} data-tip={tr("Show the whole card · 1")} aria-expanded={false}>
-        <span className="dock-folded-dot" aria-hidden="true" />
+        <Dot tone="accent" />
         <span className="dock-folded-text">{foldLineText(card, tr)}</span>
         <span className="dock-folded-open">
           {tr("Show card")} <I.chevron />

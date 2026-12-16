@@ -10,7 +10,6 @@
 .omnibox-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .omnibox-title { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .omnibox-url { overflow: hidden; text-overflow: ellipsis; color: var(--action); flex: 1 1 0; min-width: 60px; font-size: var(--fs-xs); }
-.omnibox-badge { flex: none; font-size: var(--fs-xs); color: var(--ink-muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
 .omnibox-x { flex: none; display: none; }
 .omnibox-x svg { width: 12px; height: 12px; }
 .omnibox-row.on .omnibox-x { display: inline-flex; }

@@ -335,8 +335,7 @@ struct PreviewsList: View {
         let doing = busy[s.name]
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Circle().fill(s.running ? Palette.live : Palette.inkFaint).frame(width: 8, height: 8).frame(width: 24)
-                    .accessibilityLabel(s.running ? tr("Running") : tr("Stopped"))
+                Dot(tone: s.running ? .ok : .muted, label: s.running ? tr("Running") : tr("Stopped")).frame(width: 24)
                 Button {
                     if s.running, let u = s.url { open(TaskPreview(url: u, label: s.name, at: Date().timeIntervalSince1970 * 1000)) }
                 } label: {
@@ -457,10 +456,8 @@ struct PreviewPending: View {
                     .foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 6)
-            Button(tr("Open local browser"), action: open)
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Palette.onInk)
-                .padding(.horizontal, 14).frame(height: 32)
-                .background(Palette.ink, in: Capsule())
+            Button(action: open) { CapsuleLabel(tr("Open local browser"), primary: true, small: true) }
+                .buttonStyle(PressableStyle())
         }
         .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 8)
         .background(Palette.infoSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -491,7 +488,7 @@ struct PreviewButton: View {
             .background(unseen ? Palette.infoSoft : Palette.surfaceHover, in: Capsule())
             .overlay(alignment: .topTrailing) {
                 if unseen {
-                    Circle().fill(Palette.info).frame(width: 8, height: 8)
+                    Dot(tone: .info)
                         .overlay(Circle().strokeBorder(Palette.bg, lineWidth: 1.5))
                         .offset(x: 2, y: -2)
                         .accessibilityHidden(true)
@@ -1240,9 +1237,7 @@ struct PickedList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             if p.n > 0 {
-                                Text(tr("image #{n}", ["n": p.n])).font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkMuted)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                Badge(tr("image #{n}", ["n": p.n]), size: .sm)
                             }
                             Text(p.what).font(.caption).foregroundStyle(Palette.ink).lineLimit(2).truncationMode(.tail)
                         }

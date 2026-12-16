@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { api, type VoiceMeta } from "./api.ts";
 import { watchDictationEdits } from "./dictlearn.ts";
 import { I } from "./icons.tsx";
-import { Button, IconButton } from "./ui/parts.tsx";
+import { Button, IconButton, Dot } from "./ui/parts.tsx";
 import { askSpeechAgain, clock, micErrorHere, Recorder, voiceBubble, type Recording } from "./voice.ts";
 import { clearError, dictate, dropWorking, errorOf, insertAt, previewOf, retryFailed, showBox, watch as watchDictation, working } from "./voicetext.ts";
 import * as recorder from "./recorder.ts";
@@ -252,7 +252,7 @@ export function VoiceBar({ voice }: { voice: Voice }) {
       <IconButton size="sm" className="voice-bin" onMouseDown={(e) => e.preventDefault()} onClick={voice.cancel} tip={tr("Delete the recording · esc")} label={tr("Delete the recording")}>
         <I.close />
       </IconButton>
-      <span className="voice-dot" />
+      <Dot tone="bad" />
       <span className="voice-clock">{clock(s)}</span>
       <Bars levels={voice.levels} />
       <button type="button" className="send voice-done" onMouseDown={(e) => e.preventDefault()} onClick={voice.toggle} data-tip={tr("Done: the text comes into the box to edit · ↵")} aria-label={tr("Stop and put the text in the box")}>{/* design-lint: allow the composer's round send knob, as in Chat.tsx */}
@@ -286,7 +286,7 @@ export function RecordingPill({ onOpen }: { onOpen: (box: string) => void }) {
       <IconButton size="sm" className="voice-bin" onMouseDown={(e) => e.preventDefault()} onClick={() => recorder.cancel(rec.box)} tip={tr("Delete the recording")} label={tr("Delete the recording")}>
         <I.close />
       </IconButton>
-      <span className="voice-dot" />
+      <Dot tone="bad" />
       <span className="voice-clock">{clock(s)}</span>
       <Bars levels={rec.levels.slice(-24)} />
       <button type="button" className="recording-where" onClick={() => onOpen(rec.box)} data-tip={tr("Open where it records")}>{/* design-lint: allow a text link inside the pill */}
@@ -565,7 +565,7 @@ export function HoldBar({ started, levels }: { started: number; levels: number[]
       <IconButton size="sm" className="voice-bin" onMouseDown={(e) => e.preventDefault()} onClick={() => app?.dictateCancel?.()} tip={tr("Delete the recording · esc")} label={tr("Delete the recording")}>
         <I.close />
       </IconButton>
-      <span className="voice-dot" />
+      <Dot tone="bad" />
       <span className="voice-clock">{clock(s)}</span>
       <Bars levels={levels} />
       <button type="button" className="send voice-done" onMouseDown={(e) => e.preventDefault()} onClick={() => app?.dictateStop?.()} data-tip={tr("Done: the text comes into the box to edit · ↵")} aria-label={tr("Stop and put the text in the box")}>{/* design-lint: allow the composer's round send knob, as in Chat.tsx */}

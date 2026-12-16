@@ -320,7 +320,7 @@ struct LoginsView: View {
                     }
                     Spacer()
                     if e.connected != nil {
-                        Text(tr("Connected")).font(.caption).foregroundStyle(.green)
+                        Badge(tr("Connected"), tone: .ok, size: .sm)
                     } else if busy == "connect:\(e.id)" {
                         ShimmerMark()
                     } else {
@@ -361,7 +361,7 @@ struct LoginsView: View {
                         }
                         Spacer()
                         if page.connectors.contains(where: { $0.name == h.id }) {
-                            Text(tr("Added")).font(.caption).foregroundStyle(.green)
+                            Badge(tr("Added"), size: .sm)
                         } else if busy == "add:\(h.id)" {
                             ShimmerMark()
                         } else {

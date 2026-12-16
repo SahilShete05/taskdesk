@@ -297,7 +297,7 @@ function ChromeBridgeRow({ online }: { online: boolean }) {
   return (
     <div className="mrow" data-tip={tip}>
       <div className="mrow-main">
-        <span className={`team-state ${connected ? "ok" : "wait"}`} />
+        <Dot tone={connected ? "ok" : "wait"} />
         <span className="set-label">{tr("Your Chrome")}</span>
         <Badge tone={connected ? "ok" : "neutral"}>{badgeText}</Badge>
         {!connected && storeUrl && (
@@ -396,7 +396,7 @@ export function MacLogins() {
   return (
     <div className="mrow" data-tip={tip}>
       <div className="mrow-main">
-        <span className={`team-state ${p.mac ? "ok" : p.macToAdd ? "wait" : "bad"}`} />
+        <Dot tone={p.mac ? "ok" : p.macToAdd ? "wait" : "bad"} />
         <span className="set-label">{tr("Website logins")}</span>
         <Badge tone={p.mac ? (missing.length ? "bad" : "ok") : "neutral"}>{tr(p.mac ? (missing.length ? "Not all vaults" : "On this computer") : p.macToAdd ? "Waits for your phone" : "Phone only")}</Badge>
         <RowMenu
@@ -653,7 +653,7 @@ function MacGuard({ guard, online }: { guard: MacGuardState | null; online: bool
     <>
       <div className="mrow" data-tip={tip}>
         <div className="mrow-main">
-          <span className={`team-state ${guard?.on ? "ok" : guard ? "bad" : "wait"}`} />
+          <Dot tone={guard?.on ? "ok" : guard ? "bad" : "wait"} />
           <span className="set-label">{tr("Approve commands first")}</span>
           <Badge tone={guard?.on ? "ok" : "neutral"}>{!guard ? tr("Computer offline") : `${tr(guard.on ? "On" : "Off")}${guard.live === false ? ` · ${tr("offline")}` : ""}`}</Badge>
           {can && (
@@ -798,7 +798,7 @@ export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: (
                 {refused.map((p) => (
                   <div className="mrow" key={p.id}>
                     <div className="mrow-main">
-                      <span className="team-state bad" />
+                      <Dot tone="bad" />
                       <span className="set-label">{computerLabel(p)}</span>
                       <Badge>{tr("Refused")}</Badge>
                       <span className="mrow-actions">
@@ -818,7 +818,7 @@ export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: (
               {rows.length === 0 && (
                 <div className="mrow">
                   <div className="mrow-main">
-                    <span className="team-state bad" />
+                    <Dot tone="bad" />
                     <span className="set-label">{tr("No computer connected")}</span>
                   </div>
                   <div className="mrow-note muted">{pairHint}</div>
@@ -827,7 +827,7 @@ export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: (
               {rows.map((m) => (
                 <div className="mrow" key={m.id} data-tip={`${tr("Agents run a command on your computer only when it concerns that machine; the computer connects by itself while Taskdesk runs on it")}${rows.length > 1 ? ` · ${tr(m.primary ? "Default: agents use it when they name no computer" : "Agents use it when they name it")}` : ""}`}>
                   <div className="mrow-main">
-                    <span className={`team-state ${m.online ? "ok" : "wait"}`} />
+                    <Dot tone={m.online ? "ok" : "wait"} />
                     <span className="set-label">{computerLabel(m)}</span>
                     <Badge>{tr(computerName(m.platform ?? "mac"))}</Badge>
                     <Badge tone={m.online ? "ok" : "neutral"}>{tr(m.online ? "Connected" : "Offline")}</Badge>
@@ -890,7 +890,7 @@ export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: (
                   {(!logOpen ? [] : allLog ? s.log : s.log.slice(0, 15)).map((e, i) => (
                     <div className="mrow" key={e.at + ":" + i} data-tip={`${e.mac ? `${e.mac} · ` : ""}${e.taskTitle ? `${e.taskTitle} · ` : ""}${tr("approved by {who}", { who: e.approvedBy })} · ${Math.round(e.ms / 100) / 10} s${e.secret ? ` · ${tr("output not kept")}` : ""}`}>
                       <div className="mrow-main">
-                        <span className={`team-state ${e.exitCode === 0 ? "ok" : "bad"}`} />
+                        <Dot tone={e.exitCode === 0 ? "ok" : "bad"} />
                         <code className="mrow-name mono">{e.command}</code>
                         <span className="mrow-fill" />
                         <span className="mrow-usage">

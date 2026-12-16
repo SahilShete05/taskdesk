@@ -65,8 +65,8 @@ private fun stateColor(state: String): Color {
     return when (state) {
         "back" -> p.warn
         "decided" -> p.inkMuted
-        "running" -> p.info
-        "done" -> p.live
+        "running" -> p.live
+        "done" -> p.inkFaint
         "failed" -> p.danger
         else -> p.surfaceStrong
     }
@@ -74,13 +74,13 @@ private fun stateColor(state: String): Color {
 
 @Composable
 fun StackStateTag(state: String) {
-    val p = LocalPalette.current
-    val quiet = state == "open" || state == "withdrawn"
-    Text(
-        tr(Stacks.word(state)), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
-        color = if (quiet) p.inkMuted else p.onInk,
-        modifier = Modifier.background(if (quiet) p.bubble else stateColor(state), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+    val tone = when (state) {
+        "failed" -> BadgeTone.bad
+        "back" -> BadgeTone.warn
+        "running" -> BadgeTone.ok
+        else -> BadgeTone.neutral
+    }
+    Badge(tr(Stacks.word(state)), tone, size = BadgeSize.sm)
 }
 
 /** The decision stack's waiting card at the end of the chat: one card at a time (docs/cards.md "Decision stack"). A tap
@@ -201,7 +201,7 @@ fun StackDockCard(stack: ChatEvent, a: StackActions) {
                     contentAlignment = Alignment.Center,
                 ) {
                     // A card with an open question: a small dot in its square.
-                    if (Stacks.asking(c)) Box(Modifier.size(5.dp).background(p.ink, RoundedCornerShape(50)))
+                    if (Stacks.asking(c)) Dot(DotTone.accent, PartSize.sm)
                 }
             }
         }

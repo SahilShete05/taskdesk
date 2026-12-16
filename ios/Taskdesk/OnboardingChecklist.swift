@@ -136,11 +136,7 @@ struct SetupChecklistSheet: View {
 
     private func action(_ title: String, _ item: SetupItemRow, _ act: String, primary: Bool = false) -> some View {
         Button { Task { await run(item.id, act) } } label: {
-            Text(title).font(.footnote.weight(.semibold))
-                .padding(.horizontal, 12).frame(height: 32)
-                .background(primary ? Palette.ink : Color.clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(primary ? Color.clear : Palette.line, lineWidth: 1))
-                .foregroundStyle(primary ? Palette.onInk : Palette.ink)
+            CapsuleLabel(title, primary: primary, small: true)
         }
         .buttonStyle(PressableStyle())
         .disabled(busy != nil)

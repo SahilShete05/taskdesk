@@ -9,8 +9,8 @@
 .ib-row:hover { background: var(--surface-hover); }
 .ib-row.sel { background: color-mix(in srgb, var(--info) 10%, transparent); }
 .ib-row.sel::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: var(--radius-2xs) 0 0 var(--radius-2xs); background: var(--info); }
-.ib-udot { width: 6px; height: 6px; border-radius: 50%; }
-.ib-row.unread .ib-udot { background: var(--info); }
+.ib-udot { visibility: hidden; }
+.ib-row.unread .ib-udot { visibility: visible; }
 .ib-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .ib-row.unread .ib-who { font-weight: 650; }
 .ib-line { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; }

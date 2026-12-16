@@ -235,17 +235,13 @@ private fun OptionsBar(options: List<ModelOptions.Descriptor>, picks: Map<String
                 val label = tr(d.options.firstOrNull { it.id == v }?.label ?: v)
                 var open by remember { mutableStateOf(false) }
                 Box {
-                    OptionChip(on = false, desc = "${tr(d.label)}: $label", onClick = { open = true }) {
-                        Text(tr(d.label), color = p.inkFaint, style = MaterialTheme.typography.labelLarge)
-                        Text(label, color = p.ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
-                        Icon(Icons.Filled.ArrowDropDown, null, tint = p.inkFaint, modifier = Modifier.size(18.dp))
-                    }
+                    ActionChip("${tr(d.label)}: $label", onClick = { open = true }, icon = Icons.Filled.ArrowDropDown)
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = p.surface) {
                         for (o in d.options.filter { it.id !in d.promptInjectedValues.orEmpty() }) DropdownMenuItem(
                             text = {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(tr(o.label), color = p.ink)
-                                    if (o.isDefault == true) Text(tr("Recommended"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
+                                    if (o.isDefault == true) Badge(tr("Recommended"), size = BadgeSize.sm)
                                 }
                             },
                             trailingIcon = { if (o.id == v) Icon(Icons.Filled.Check, null, tint = p.info, modifier = Modifier.size(18.dp)) },
@@ -256,23 +252,10 @@ private fun OptionsBar(options: List<ModelOptions.Descriptor>, picks: Map<String
             } else {
                 val on = ModelOptions.current(d, picks).content == "true"
                 val name = if (d.id == "fastMode") tr("Fast") else tr(d.label)
-                OptionChip(on = on, desc = d.description?.let { "$name, ${tr(it)}" } ?: name, onClick = { onSet(d.id, JsonPrimitive(!on)) }) {
-                    Text(name, color = if (on) p.onInk else p.ink, style = MaterialTheme.typography.labelLarge)
-                }
+                Chip(name, on, onClick = { onSet(d.id, JsonPrimitive(!on)) }, modifier = Modifier.semantics { contentDescription = d.description?.let { "$name, ${tr(it)}" } ?: name })
             }
         }
     }
-}
-
-@Composable
-private fun OptionChip(on: Boolean, desc: String, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        Modifier.height(36.dp).background(if (on) p.ink else p.surfaceStrong.copy(alpha = 0.5f), RoundedCornerShape(50)).clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = desc; selected = on }.padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) { content() }
 }
 
 @Composable

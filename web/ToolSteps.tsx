@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Tool } from "./chatitems.ts";
 import { I } from "./icons.tsx";
 import { getLang, serverText, useT } from "./i18n.ts";
-import { Button, IconButton } from "./ui.tsx";
+import { Button, Dot, IconButton } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { argLineText, groupText, stepLabel, type GroupStep } from "./toolgroup.ts";
 import { isThinking, toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
@@ -103,7 +103,7 @@ export function ToolRow({ t, live = false, onOpenDiff }: { t: Tool; live?: boole
         <span className={`trow-sum${running ? " td-shimmer-text" : ""}`}>{text}</span>
         {t.kind === "tool" && <Diffstat added={t.added ?? 0} removed={t.removed ?? 0} />}
         {t.kind === "tool" && t.sub && <SubMeta sub={t.sub} />}
-        {failed && <span className="fail-dot" title={tr("A step failed")} />}
+        {failed && <Dot tone="bad" size="sm" label={tr("A step failed")} tip={tr("A step failed")} />}
       </CollapsibleTrigger>
       <CollapsibleContent className="trow-detail">{open && <StepDetail t={t} onOpenDiff={onOpenDiff} />}</CollapsibleContent>
     </Collapsible>
@@ -191,7 +191,7 @@ export function ToolGroup({ tools, live, onOpenDiff }: { tools: Tool[]; live: bo
       <CollapsibleTrigger className="tgroup-line">
         <span className={working ? "td-shimmer-text" : undefined}>{text}</span>
         <Diffstat added={added} removed={removed} />
-        {failed && <span className="fail-dot" title={tr("A step failed")} />}
+        {failed && <Dot tone="bad" size="sm" label={tr("A step failed")} tip={tr("A step failed")} />}
         <span className="chev">
           <I.chevron />
         </span>

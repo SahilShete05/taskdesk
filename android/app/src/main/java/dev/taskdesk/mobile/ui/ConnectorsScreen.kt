@@ -451,7 +451,7 @@ fun ConnectorsScreen(
                                         Text(tr(e.about), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
                                     }
                                     when {
-                                        e.connected != null -> Text(tr("Connected"), color = p.live, style = MaterialTheme.typography.bodySmall)
+                                        e.connected != null -> Badge(tr("Connected"), BadgeTone.ok)
                                         busy == "connect:" + e.id -> BusyMark()
                                         else -> TextButton(onClick = { connect(e) }, enabled = !offline && busy == null) { Text(tr("Connect"), fontWeight = FontWeight.SemiBold) }
                                     }
@@ -677,7 +677,7 @@ private fun SecretRow(s: LoginSecret, page: LoginsPage, busy: Boolean, offline: 
 @Composable
 private fun StatusDot(tone: DotTone) {
     Dot(tone)
-    Spacer(Modifier.width(10.dp))
+    Spacer(Modifier.width(DOT_GAP))
 }
 
 @Composable

@@ -297,7 +297,7 @@ internal fun LazyListScope.asksYouSection(vm: VaultModel, pg: VaultPage, busy: S
             val p = LocalPalette.current
             Row(Modifier.fillMaxWidth().clickable(onClick = onEarlier).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(dev.taskdesk.mobile.SettingsTree.Connectors.EARLIER_ACCESSES), color = p.ink, modifier = Modifier.weight(1f))
-                Text("${past.size}", color = p.inkFaint, modifier = Modifier.padding(end = 4.dp))
+                Count(past.size, modifier = Modifier.padding(end = 4.dp))
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.inkFaint)
             }
         }

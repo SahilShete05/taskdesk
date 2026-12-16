@@ -217,7 +217,7 @@ struct TodoSettingsView: View {
                 ForEach(list.groups) { g in
                     NavigationLink { TodoGroupView(group: g) } label: {
                         HStack(spacing: 10) {
-                            GroupDot(hex: g.color)
+                            Dot(hex: g.color)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(g.name)
                                 Text(store.multiplayer ? "\(g.key) · \(g.shared == true ? tr("shared") : tr("only you"))" : g.key)

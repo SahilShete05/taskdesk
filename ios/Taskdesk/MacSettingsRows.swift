@@ -260,7 +260,7 @@ struct ImportComputerView: View {
                     .font(.caption).foregroundStyle(r?.state == "failed" ? Color.red : Color.secondary)
             }
             Spacer()
-            if p.here == true { Text(tr("Ready here")).font(.caption).foregroundStyle(.green) } else if !p.importable && p.none != true { Text(tr("Not available")).font(.caption).foregroundStyle(.secondary) }
+            if p.here == true { Badge(tr("Ready here"), tone: .ok, size: .sm) } else if !p.importable && p.none != true { Text(tr("Not available")).font(.caption).foregroundStyle(.secondary) }
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -322,8 +322,9 @@ struct MacLogView: View {
             if log.isEmpty { Text(tr("Nothing yet.")).foregroundStyle(.secondary) }
             ForEach(all ? log : Array(log.prefix(15))) { e in
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .top, spacing: 8) {
-                        Circle().fill(e.exitCode == 0 ? Color.green : Color.red).frame(width: 8, height: 8).padding(.top, 5)
+                    IconLabel(style: .footnote, spacing: 6) {
+                        Dot(tone: e.exitCode == 0 ? .ok : .bad)
+                    } title: {
                         Text(e.command).font(.footnote.monospaced()).lineLimit(4)
                     }
                     Text(line(e)).font(.caption).foregroundStyle(.secondary)

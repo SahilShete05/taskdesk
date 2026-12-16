@@ -80,7 +80,7 @@ struct QuestionThread: View {
 private struct PulseDot: View {
     @State private var on = false
     var body: some View {
-        Circle().fill(Palette.info).frame(width: 6, height: 6)
+        Dot(tone: .info, size: .sm)
             .opacity(on ? 1 : 0.3)
             .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { on = true } }
     }

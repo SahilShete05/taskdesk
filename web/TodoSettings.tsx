@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type CsvPreview, type IssueGroup, type IssueImportResult, type IssueList } from "./api.ts";
 import { I } from "./icons.tsx";
-import { Button, Empty, Segmented, Select } from "./ui.tsx";
+import { Dot, Badge, Button, Empty, Segmented, Select } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -167,7 +167,7 @@ function GroupsBlock({ data, onReload, flash }: { data: IssueList | null; onRelo
         <div key={g.id} className="tds-group">
           {/* design-lint: allow a settings row that opens in place, like the section rows */}
           <button type="button" className="mrow set-row tds-group-head" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)}>
-            <span className="tds-dot" style={{ background: g.color }} aria-hidden="true" />
+            <Dot color={g.color} />
             <span className="set-label">
               <span className="set-label-text">{g.name}</span>
               <span className="tds-meta">
@@ -175,7 +175,7 @@ function GroupsBlock({ data, onReload, flash }: { data: IssueList | null; onRelo
                 {multi && ` · ${g.shared ? tr("shared") : tr("only you")}`}
               </span>
             </span>
-            <span className="tds-count">{tr("{n} open", { n: openOf(g) })}</span>
+            <Badge size="sm">{tr("{n} open", { n: openOf(g) })}</Badge>
             <I.chevronDown />
           </button>
           {open === g.id && (

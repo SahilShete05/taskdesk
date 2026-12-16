@@ -89,7 +89,7 @@ private fun FoldHead(text: String, n: Int, shut: Boolean, big: Boolean, onClick:
     ) {
         Icon(if (shut) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, if (shut) tr("Unfold") else tr("Fold"), tint = tint, modifier = Modifier.size(18.dp))
         Text(text, style = if (big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium, fontWeight = if (big) FontWeight.SemiBold else null, color = tint, modifier = Modifier.padding(start = 4.dp))
-        if (shut) Text("$n", style = MaterialTheme.typography.labelMedium, color = p.inkFaint, modifier = Modifier.padding(start = 6.dp))
+        if (shut) Count(n, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

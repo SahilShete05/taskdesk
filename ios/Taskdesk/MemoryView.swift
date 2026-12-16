@@ -171,8 +171,7 @@ struct MemoryView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(tr(n.type ?? "note")).font(.caption2.weight(.semibold)).padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Palette.live.opacity(0.15), in: Capsule()).accessibilityHint(MemoryWords.typeTip(n.type))
+                                    Badge(tr(n.type ?? "note"), size: .sm).accessibilityHint(MemoryWords.typeTip(n.type))
                                     Text(n.name).font(.subheadline.weight(.medium)).lineLimit(1)
                                 }
                                 Text(n.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)

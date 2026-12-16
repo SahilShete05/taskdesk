@@ -115,7 +115,7 @@ fun BotsScreen(
                                 Icon(Glyphs.Archive, null, tint = p.inkMuted, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Text(tr("Ended Bots"), color = p.ink, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                Text("${ended.size}", color = p.inkFaint, style = MaterialTheme.typography.labelMedium)
+                                Count(ended.size)
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = p.inkFaint, modifier = Modifier.padding(start = 4.dp).size(18.dp))
                             }
                         }
@@ -143,7 +143,7 @@ private fun FolderRow(f: Bots.Folder, folded: Boolean, onClick: () -> Unit) {
             fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp),
         )
-        Text("${f.count}", style = MaterialTheme.typography.labelMedium, color = p.inkFaint, modifier = Modifier.padding(start = 6.dp))
+        Count(f.count, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

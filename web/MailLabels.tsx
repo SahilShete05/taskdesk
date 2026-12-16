@@ -2,7 +2,7 @@
 // it (a combobox: the focus stays in the field); each pick adds or removes the label in Gmail at once (routes/inbox.ts
 // POST …/gmail { op: "labels" }). ↑ ↓ move, ↵ toggles, Esc closes (Radix gives the focus back to the button).
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { SkeletonRows } from './ui.tsx';
+import { Dot, SkeletonRows } from './ui.tsx';
 import { api } from "./api.ts";
 import { useT } from "./i18n.ts";
 import { I } from "./icons.tsx";
@@ -81,7 +81,7 @@ function LabelList({ threadId, on, onChange }: { threadId: string; on: Set<strin
           {shown.map((l, i) => (
             // An option of the field's list: the focus stays in the field (↑ ↓ ↵), a click picks it too.
             <div key={l.id} id={optId(i)} role="option" aria-selected={on.has(l.id)} className={menuItem} data-highlighted={i === at ? "" : undefined} onMouseEnter={() => setAt(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(l)}>
-              <span className="ib-label-dot" style={l.color ? { background: l.color } : undefined} />
+              <Dot size="sm" color={l.color || undefined} />
               <span className="ib-label-name">{l.name}</span>
               {on.has(l.id) && <I.check />}
             </div>

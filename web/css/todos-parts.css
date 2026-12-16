@@ -4,4 +4,3 @@
 .todo-row.done .todo-check { border-color: var(--ink-muted); background: var(--ink-muted); color: var(--surface); }
 .todo-check svg { width: 11px; height: 11px; }
 /* A group's colour in the group dropdown of a new to-do. */
-.todo-group-dot { display: block; width: 10px; height: 10px; border-radius: var(--radius-full); }

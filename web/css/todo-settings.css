@@ -19,8 +19,6 @@
 .tds-group-head svg { color: var(--ink-faint); transition: transform 0.15s; }
 .tds-group-head[aria-expanded="true"] svg { transform: rotate(180deg); }
 .tds-group-head .set-label { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.tds-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.tds-count { color: var(--ink-muted); font-size: var(--fs-sm); white-space: nowrap; }
 .tds-group-edit { background: var(--surface-hover); }
 .tds-group-edit .set-row { padding-left: 34px; }
 .tds-name { max-width: 240px; }
