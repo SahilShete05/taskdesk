@@ -97,6 +97,10 @@ The gallery at `#/design` shows the set. Keep the shared cases in `web/ui/parts.
 
 ## Design lint
 
+The small element checks catch text glyphs used as icons (`icon-text`), off-scale symbols and compressed Android
+icon buttons (`icon-size`), hand-positioned icons (`icon-offset`) and custom phone dots or filter chips (`part-raw`).
+Use `Count` and `StatusMark` on web instead of writing their CSS classes directly. Use `Kbd` for keyboard labels.
+
 `pnpm design:check` (CI, job "Typecheck, test, build") reads web, iOS and Android and fails on new raw colors,
 font sizes, radii, z-index values, fixed inline styles, inline `<svg>` outside `web/icons.tsx`, own dialogs,
 `var(--…)` names that no file defines, and one-off parts: a `<button>` with a class of its own (`button-raw`), a

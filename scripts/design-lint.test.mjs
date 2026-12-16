@@ -273,3 +273,44 @@ test('spinner and loading-static on the phones and the desktop app pages: one sh
   assert.deepEqual(rules('electron/x.cjs', "const css = `.spin { animation: spin .8s } @keyframes spin { to { transform:rotate(360deg) } }`"), ['spinner'])
   assert.deepEqual(rules('electron/x.cjs', "const css = `.shim { animation: shim 1.6s linear infinite }`; button.className = 'btn'"), [])
 })
+
+test('Small elements use the shared parts and platform icons', () => {
+  assert.deepEqual(rules('web/Row.tsx', [
+    '<span>✓</span>', '<span className="count">1</span>', '<span className="smark" />',
+    '<I.key size={15} />', '<I.key size={16} />', '<Count>1</Count>', '<Kbd>→</Kbd>',
+  ].join('\n')), ['icon-text', 'part-class', 'part-class', 'icon-size'])
+  assert.deepEqual(rules('ios/Taskdesk/Row.swift', [
+    'Text("◐")', 'Circle().fill(Palette.live).frame(width: 8, height: 8)',
+    'Image(systemName: "key").font(.system(size: 13)).padding(.top, 1)',
+    'Image(systemName: "key").font(.body).firstLineCentered()', 'Dot(tone: .ok)',
+  ].join('\n')), ['icon-text', 'part-raw', 'icon-size', 'icon-offset'])
+  assert.deepEqual(rules('android/Row.kt', [
+    'Text("⚡️")', 'Icon(icon, null, Modifier.size(18.dp).padding(top = 2.dp))',
+    'IconButton(onClick, Modifier.size(32.dp))', 'FilterChip(selected, onClick)',
+    'Icon(icon, null, Modifier.size(IconSize.row))', 'IconButton(onClick, Modifier.size(40.dp))',
+    'Badge { Text("27") }',
+  ].join('\n')), ['icon-text', 'icon-size', 'icon-offset', 'icon-size', 'part-raw'])
+  assert.deepEqual(rules('android/ui/Parts.kt', 'Box(Modifier.size(8.dp).background(color, CircleShape))'), [])
+})
+
+test('CSS keeps icons on the size scale and centres them without hand offsets', () => {
+  assert.deepEqual(rules('web/row.css', [
+    '.row svg { width: 15px; margin-top: 2px; }',
+    '.row svg { width: 16px; height: 16px; }',
+    '.label svg { transform: translateY(-1px); }',
+    '.art svg { width: 64px; height: 64px; }',
+    '.pin svg { position: absolute; top: 2px; }',
+  ].join('\n')), ['icon-size', 'icon-offset', 'icon-offset'])
+})
+
+test('Icon lint follows wrapped CSS and does not spill into neighbours or a button’s child', () => {
+  const css = `@media (max-width: 600px) {
+  .row > svg {
+    height: 17px;
+    vertical-align: -2px;
+  }
+  .row svg { width: 16px } .row { height: 24px; }
+}`
+  assert.deepEqual(lintText('web/row.css', css).map(f => [f.rule, f.line]), [['icon-size', 3], ['icon-offset', 4]])
+  assert.deepEqual(rules('android/Row.kt', 'IconButton(onClick) { Icon(icon, null, Modifier.size(20.dp)) }'), [])
+})
