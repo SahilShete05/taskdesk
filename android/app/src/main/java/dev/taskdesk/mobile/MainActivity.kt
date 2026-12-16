@@ -450,8 +450,8 @@ class MainActivity : ComponentActivity() {
                             onFinish = { task -> tour = false; tourReplay = false; if (task != null) { store.setTab(Store.Tab.TASKS); store.refresh(); store.open(task) } },
                         )
                         preview != null && pairing != null && (split == null || open == null) ->
-                            dev.taskdesk.mobile.ui.PreviewScreen(preview!!, pairing!!.takeUnless { it.isDemo }?.let { Api(it) }, pairing!!.isDemo) { preview = null }
-                        liveUrl != null -> dev.taskdesk.mobile.ui.LiveBrowserScreen(Api(pairing!!), pairing!!.isDemo, liveUrl!!.ifEmpty { null }) { liveUrl = null }
+                            dev.taskdesk.mobile.ui.PreviewScreen(preview!!, pairing!!.takeUnless { it.isDemo }?.let { Api(it) }, pairing!!.isDemo, taskId = open) { preview = null }
+                        liveUrl != null -> dev.taskdesk.mobile.ui.LiveBrowserScreen(Api(pairing!!), pairing!!.isDemo, liveUrl!!.ifEmpty { null }, taskId = open) { liveUrl = null }
                         bugSheet != null -> {
                             BackHandler { store.closeBugReport() }
                             dev.taskdesk.mobile.ui.BugReportScreen(
@@ -633,7 +633,7 @@ class MainActivity : ComponentActivity() {
                                 dev.taskdesk.mobile.ui.BesideLayout(split, chat) {
                                     // key: another page starts its own WebView.
                                     androidx.compose.runtime.key(pv.url, pv.at) {
-                                        dev.taskdesk.mobile.ui.PreviewScreen(pv, pairing!!.takeUnless { it.isDemo }?.let { Api(it) }, pairing!!.isDemo, beside = true) { preview = null }
+                                        dev.taskdesk.mobile.ui.PreviewScreen(pv, pairing!!.takeUnless { it.isDemo }?.let { Api(it) }, pairing!!.isDemo, beside = true, taskId = id) { preview = null }
                                     }
                                 }
                             } else chat()

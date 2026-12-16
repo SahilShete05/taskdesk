@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.taskdesk.mobile.Box as LBox
 import dev.taskdesk.mobile.Live
+import dev.taskdesk.mobile.PickRect
 import dev.taskdesk.mobile.LiveBrowser
 import dev.taskdesk.mobile.LiveContext
 import dev.taskdesk.mobile.LiveState
@@ -122,7 +123,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit) {
+fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, taskId: String? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val density = LocalDensity.current
@@ -160,6 +161,26 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
     var address by remember { mutableStateOf("") }
     var addressFocused by remember { mutableStateOf(false) }
     LaunchedEffect(state?.url) { if (!addressFocused) address = Live.addressOf(state?.url) }
+    var panel by remember { mutableStateOf<ToolSheet?>(null) }
+    var marking by remember { mutableStateOf<Mark?>(null) }
+    val suggestions by browser.suggestions.collectAsState()
+    LaunchedEffect(address, addressFocused) {
+        browser.suggest(null)
+        if (addressFocused && !demo && address.isNotBlank()) { delay(120); browser.suggest(address) }
+    }
+    fun togglePause() {
+        if (state?.manualPause == true && !demo) panel = ToolSheet.Return
+        else {
+            val on = state?.manualPause != true
+            val body = buildMap<String, Any> {
+                put("t", "pause")
+                put("on", on)
+                if (on && taskId != null) put("task", taskId)
+            }
+            browser.send(body)
+        }
+    }
+    LiveTools(browser, api, taskId, panel) { panel = null }
     var keyboard by remember { mutableStateOf(false) }
     var autoKeyboard by remember { mutableStateOf(false) }
     var keys by remember { mutableStateOf<KeyInputView?>(null) }
@@ -264,6 +285,15 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
                         item(tr("Back")) { browser.send(mapOf("t" to "back")) }()
                         item(tr("Forward")) { browser.send(mapOf("t" to "forward")) }()
                         item(tr("Reload")) { browser.send(mapOf("t" to "reload")) }()
+                        if (!demo) {
+                            item(tr("Downloads")) { panel = ToolSheet.Downloads }()
+                            item(tr("Steps")) { panel = ToolSheet.Steps }()
+                            if (taskId != null) {
+                                item(tr("Pick an element")) { keyboard = false; marking = Mark.Pick }()
+                                item(tr("Screenshot of an area")) { keyboard = false; marking = Mark.Area }()
+                                item(tr("Pins")) { panel = ToolSheet.Pins }()
+                            }
+                        }
                         item(tr("New tab")) { browser.send(mapOf("t" to "newtab")) }()
                         if (tabs.size > 1) {
                             HorizontalDivider()
@@ -290,19 +320,32 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
                             if (fitOn) browser.sendFit(stage.width / density.density, stage.height / density.density, reload = true)
                             else browser.sendFit(null, null, reload = true)
                         }()
-                        state?.let { s -> item(if (s.manualPause) tr("Let agents go on") else tr("Pause agents")) { browser.send(mapOf("t" to "pause", "on" to !s.manualPause)) }() }
+                        state?.let { s -> item(if (s.manualPause) tr("Hand back") else tr("Pause agents")) { togglePause() }() }
                     }
                 }
             }
             HorizontalDivider(color = p.line)
+            if (addressFocused) suggestions.take(4).forEach { entry ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable {
+                        val tab = tabs.firstOrNull { it.url == entry.url }
+                        if (tab == null) browser.send(Live.nav(entry.url)) else browser.send(mapOf("t" to "tab", "id" to tab.id))
+                        focusManager.clearFocus()
+                    }) {
+                        Text(entry.title.ifBlank { entry.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (entry.title.isNotBlank()) Text(entry.url, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { browser.forget(entry.url) }) { Icon(Icons.Filled.Close, tr("Forget")) }
+                }
+            }
             if (tabs.size > 1) TabStrip(tabs, state?.active, browser)
-            state?.takeIf { it.agent || it.paused }?.let { AgentBanner(it, browser) }
+            state?.takeIf { it.agent || it.paused }?.let { AgentBanner(it, ::togglePause) }
 
             // The picture.
             Box(
                 Modifier.weight(1f).fillMaxWidth().background(p.surfaceStrong).clipToBounds()
                     .onSizeChanged { if (!keyboard) stage = it }
-                    .pointerInput(browser) { stageGestures(browser, { stage }, { browser.page.value }, { zoom }, { origin },
+                    .pointerInput(browser, marking) { if (marking == null) stageGestures(browser, { stage }, { browser.page.value }, { zoom }, { origin },
                         setZoom = { z, o -> zoom = z; origin = o },
                         zoomDone = { if (zoom < 1.05f) { zoom = 1f; origin = Pt(0f, 0f) }; browser.sendZoom(zoom) },
                         longPress = { dev.taskdesk.mobile.Haptics.longPress(haptics) }) },
@@ -333,6 +376,20 @@ fun LiveBrowserScreen(api: Api, demo: Boolean, url: String?, onClose: () -> Unit
                         modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).background(p.ink.copy(alpha = 0.78f), CircleShape)
                             .clickable { resetZoom() }.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
+                }
+                marking?.let { mode ->
+                    MarkOverlay(mode, { marking = null }) { start, end ->
+                        marking = null
+                        fun point(p: Pt) = Live.toPage(Pt(p.x.coerceIn(r.x, r.right), p.y.coerceIn(r.y, r.bottom)), r, page.first, page.second)
+                        val at = point(end)
+                        if (mode == Mark.Pick) {
+                            browser.send(mapOf("t" to "pick", "what" to "at", "x" to at.x, "y" to at.y))
+                        } else {
+                            val box = PickRect.between(point(start), at)
+                            if (box.w < 3f || box.h < 3f) browser.send(mapOf("t" to "shot"))
+                            else browser.send(box.map() + ("t" to "shot"))
+                        }
+                    }
                 }
             }
 
@@ -512,12 +569,12 @@ private fun TabStrip(tabs: List<dev.taskdesk.mobile.LiveTab>, active: String?, b
 }
 
 @Composable
-private fun AgentBanner(s: LiveState, browser: LiveBrowser) {
+private fun AgentBanner(s: LiveState, togglePause: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().background(p.info.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (s.paused) tr("Agents are paused.") else tr("An agent is using this tab."), style = MaterialTheme.typography.bodySmall, color = p.ink, modifier = Modifier.weight(1f))
-        TextButton(onClick = { browser.send(mapOf("t" to "pause", "on" to !s.manualPause)) }) {
-            Text(if (s.manualPause) tr("Let them go on") else tr("Pause agents"), fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = togglePause) {
+            Text(if (s.manualPause) tr("Hand back") else tr("Pause agents"), fontWeight = FontWeight.SemiBold)
         }
     }
 }

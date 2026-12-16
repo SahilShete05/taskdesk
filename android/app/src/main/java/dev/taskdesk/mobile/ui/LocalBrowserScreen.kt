@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.taskdesk.mobile.Demo
+import dev.taskdesk.mobile.BrowserDraft
+import dev.taskdesk.mobile.previewAddress
 import dev.taskdesk.mobile.Previews
 import dev.taskdesk.mobile.api.Api
 import dev.taskdesk.mobile.api.TaskItem
@@ -248,7 +250,7 @@ fun PreviewPending(preview: TaskItem.PreviewRef, modifier: Modifier = Modifier, 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside: Boolean = false, onClose: () -> Unit) {
+fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside: Boolean = false, taskId: String? = null, onClose: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val net = api?.netCtx ?: dev.taskdesk.mobile.NetLinks.NO_CTX
@@ -276,6 +278,10 @@ fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside
     var failed by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
 
+    var address by remember(preview.url) { mutableStateOf<String?>(null) }
+    var marking by remember(preview.url) { mutableStateOf<Mark?>(null) }
+    var draft by remember(preview.url) { mutableStateOf<BrowserDraft?>(null) }
+    val scope = rememberCoroutineScope()
     val web = remember(preview.url, start) {
         if (start == null) null else WebView(ctx).apply {
             settings.javaScriptEnabled = true
@@ -336,13 +342,28 @@ fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside
     val appOnly = shownShare != null || kind == Previews.Kind.SHARE || kind == Previews.Kind.PORT || kind == Previews.Kind.SERVER
     val heading = title.takeIf { it.isNotBlank() && it != current && !it.startsWith("http") } ?: Previews.nameOf(preview.url, preview.label)
 
+    if (taskId != null && api != null) draft?.let { BrowserComment(it, api, taskId, { draft = null }) }
+    address?.let { input ->
+        val destination = previewAddress(input)?.let { Previews.resolve(it, net) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { address = null },
+            title = { Text(tr("Address")) },
+            text = { androidx.compose.material3.OutlinedTextField(input, { address = it }, singleLine = true, placeholder = { Text(tr("Search Google or type an address")) }) },
+            confirmButton = { TextButton(enabled = destination != null, onClick = {
+                if (destination != null) web?.loadUrl(destination)
+                address = null
+            }) { Text(tr("Go")) } },
+            dismissButton = { TextButton(onClick = { address = null }) { Text(tr("Cancel")) } },
+        )
+    }
+
     Scaffold(
         containerColor = p.bg,
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.Close, if (beside) tr("Close the local browser") else tr("Close")) } },
                 title = {
-                    Column {
+                    Column(Modifier.clickable(enabled = web != null && !demo) { address = current?.takeIf { !appOnly && kind == Previews.Kind.WEB }.orEmpty() }) {
                         Text(heading, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                         // The agent's page names its file (a task's file) or host; a page the person went on to, its host.
                         Text(Previews.whereOf(if (start != null && current != null && Previews.away(current, start)) current!! else preview.url), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
@@ -352,6 +373,20 @@ fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More")) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (web != null && !demo) DropdownMenuItem(text = { Text(tr("Search Google or type an address")) }, onClick = {
+                                menu = false
+                                address = current?.takeIf { !appOnly && kind == Previews.Kind.WEB }.orEmpty()
+                            })
+                            if (taskId != null && api != null && !demo) {
+                                if (web != null && failed == null) {
+                                    DropdownMenuItem(text = { Text(tr("Pick an element")) }, onClick = { menu = false; marking = Mark.Pick })
+                                    DropdownMenuItem(text = { Text(tr("Screenshot of an area")) }, onClick = { menu = false; marking = Mark.Area })
+                                }
+                                DropdownMenuItem(text = { Text(tr("Ask the agent to start it")) }, onClick = {
+                                    menu = false
+                                    draft = BrowserDraft(preview.url, prompt = tr("Please start or fix this preview and open it again.") + " " + preview.url)
+                                })
+                            }
                             if (demoHtml == null && kind == Previews.Kind.WEB && !appOnly) {
                                 DropdownMenuItem(text = { Text(tr("Open in browser")) }, onClick = {
                                     menu = false
@@ -408,6 +443,15 @@ fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside
                 )
             } else {
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+                marking?.let { mode ->
+                    MarkOverlay(mode, { marking = null }) { a, b ->
+                        marking = null
+                        capturePreview(web, mode, a, b, scope) { result ->
+                            if (result != null) draft = result
+                            else android.widget.Toast.makeText(ctx, tr("Nothing to pick there."), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
                 // WebView gives no real progress here: a thin shimmering bar while the page loads.
                 if (loading) Skeleton(Modifier.align(Alignment.TopCenter), height = 3.dp, radius = 0.dp)
                 failed?.let { why ->
@@ -417,6 +461,11 @@ fun PreviewScreen(preview: TaskItem.PreviewRef, api: Api?, demo: Boolean, beside
                             color = p.ink, textAlign = TextAlign.Center,
                         )
                         TextButton(onClick = { failed = null; web.reload() }) { Text(tr("Reload")) }
+                        if (taskId != null && api != null && !demo) {
+                            TextButton(onClick = {
+                                draft = BrowserDraft(preview.url, prompt = tr("Please start or fix this preview and open it again.") + " " + preview.url)
+                            }) { Text(tr("Ask the agent to start it")) }
+                        }
                     }
                 }
             }

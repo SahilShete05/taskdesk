@@ -100,6 +100,7 @@ struct BellChips: View {
 /// a card with several questions (`more`) shows them as pages with Other and its text field (DockPages).
 struct DockAskCard: View {
     let event: ChatEvent
+    var taskId: String? = nil
     /// Shared server: the owner of a teammate's task ("Needs Alice").
     var owner: String? = nil
     /// The reply box has text: options read "X + note".
@@ -145,7 +146,7 @@ struct DockAskCard: View {
             }
             if let fields = event.fields, !fields.isEmpty, let answer { CardForm(cardId: event.id, fields: fields, send: answer) }
             MediaList(paths: event.mediaPaths)
-            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page) }
+            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page, taskId: taskId) }
             if let a = event.approval { ApprovalButton(approval: a, open: event.answered != true && event.closed == nil) }
             if paged, let answer {
                 DockPages(event: event, send: answer)

@@ -569,7 +569,8 @@ struct TaskListView: View {
                 .id(b.id)
                 .transition(.move(edge: .trailing))
         } else if let b = beside, !b.preview, let api = store.api {
-            LiveBrowserView(api: api, url: b.url, onClose: { beside = nil }, inline: true)
+            LiveBrowserView(api: api, url: b.url, taskId: b.fromTask ? selected : nil, onClose: { beside = nil }, inline: true)
+                .id(b.fromTask ? selected : nil)
                 .id(b.id)
                 .transition(.move(edge: .trailing))
         } else {
