@@ -339,7 +339,7 @@ struct TaskChat: View {
         switch a.key {
         case .retry:
             if let text = a.arg, !text.isEmpty {
-                Task { try? await store.api.reply(taskId, text: text, mode: "continue"); _ = await store.refresh() }
+                Task { try? await store.api?.reply(taskId, text: text, mode: "continue"); _ = await store.refresh() }
             }
         case .switchAccount, .signIn:
             showAccounts = true
