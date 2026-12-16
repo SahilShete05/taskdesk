@@ -1580,7 +1580,7 @@ struct TaskChat: View {
                 if store.hasBrowser, let browserBeside {
                     Button(tr("Server browser"), systemImage: "globe") { browserBeside(nil) }
                 }
-                if store.me?.caps?.bots == true, own, let b = store.bot(taskId), !b.isAssistant {
+                if store.me?.caps?.bots == true, own, let b = store.bot(taskId), !b.isFixed {
                     Button(tr("Bot settings and routines"), systemImage: "person.crop.circle.badge.clock") { showBot = true }
                 }
             }
@@ -3031,11 +3031,18 @@ struct BotTiles: View {
     var more = false
     var body: some View {
         HStack(spacing: 8) {
-            tile(tr("Outcome"), b.bot.metric?.text ?? b.stateText)
-            tile(tr("Shipped"), b.shipped == 1 ? tr("{n} PR", ["n": b.shipped]) : tr("{n} PRs", ["n": b.shipped]))
-            tile(tr("Spend"), b.budget > 0 ? "\(BotStats.money(b.spent)) / \(BotStats.money(b.budget))" : BotStats.money(b.spent), warn: b.budgetState != "ok" && b.budget > 0)
-            tile(tr("Next"), b.working ? tr("now") : b.nextWake.map(BotStats.when) ?? tr("none"))
-            if more { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint) }
+            if b.isInboxManager, let ib = b.ib {
+                tile(tr("Inbox manager"), !ib.on ? tr("Off") : b.working ? tr("Working now") : tr("On"), warn: b.stuck != nil)
+                tile(tr("Looked at"), "\(ib.looked)")
+                tile(tr("Drafts ready"), "\(ib.drafts)")
+                tile(tr("AI use"), BotStats.money(b.aiCost ?? 0))
+            } else {
+                tile(tr("Outcome"), b.bot.metric?.text ?? b.stateText)
+                tile(tr("Shipped"), b.shipped == 1 ? tr("{n} PR", ["n": b.shipped]) : tr("{n} PRs", ["n": b.shipped]))
+                tile(tr("Spend"), b.budget > 0 ? "\(BotStats.money(b.spent)) / \(BotStats.money(b.budget))" : BotStats.money(b.spent), warn: b.budgetState != "ok" && b.budget > 0)
+                tile(tr("Next"), b.working ? tr("now") : b.nextWake.map(BotStats.when) ?? tr("none"))
+            }
+            if more && !b.isFixed { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint) }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background {

@@ -107,15 +107,24 @@ test('the phone reports its time zone through the dedicated write route', () => 
   assert.equal(ok('POST', '/api/settings/time-zone/other'), false);
 });
 
-test('the phone reads the Bots list, nothing more of the Bots API', () => {
+test('the phone reads the Bots list and templates, and prepares a hiring brief', () => {
   assert.equal(ok('GET', '/api/bots'), true);
   assert.equal(ok('POST', '/api/bots'), false);
   assert.equal(ok('GET', '/api/bots/x'), false);
+  assert.equal(ok('GET', '/api/bots/templates'), true);
+  assert.equal(ok('POST', '/api/bots/templates'), false);
+  assert.equal(ok('POST', '/api/bots/brief'), true);
+  assert.equal(ok('GET', '/api/bots/brief'), false);
+  assert.equal(ok('POST', '/api/bots/brief/x'), false);
 });
 
 test('the phone manages a Bot: settings, End Bot, rename, its routines', () => {
-  for (const a of ['bot', 'rename', 'pause-job', 'resume-job', 'run-job']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), true, a);
-  for (const a of ['unschedule', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
+  for (const a of ['bot', 'rename', 'pause-job', 'resume-job', 'run-job', 'schedule-title', 'unschedule', 'work']) {
+    assert.equal(ok('POST', `/api/tasks/t1/${a}`), true, a);
+    assert.equal(ok('GET', `/api/tasks/t1/${a}`), false, a);
+    assert.equal(ok('POST', `/api/tasks/t1/${a}/x`), false, a);
+  }
+  for (const a of ['name-job', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
 });
 
 test('the phone starts a task that waits for room and says the computer closes', () => {

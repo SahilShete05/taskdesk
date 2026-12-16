@@ -557,7 +557,7 @@ fun ChatScreen(
                                 }
                                 if (ChatMenu.stops(task)) DropdownMenuItem(text = { Text(tr("Stop")) }, onClick = { menu = false; actions.stop() })
                                 else if (task.pending in setOf("stopped", "error", "limit")) DropdownMenuItem(text = { Text(tr("Resume")) }, onClick = { menu = false; actions.resume() })
-                                if (task.isBot && botSheet != null) DropdownMenuItem(text = { Text(tr("Bot settings")) }, onClick = { menu = false; working = true })
+                                if (task.isBot && bot?.channel == null && botSheet != null) DropdownMenuItem(text = { Text(tr("Bot settings")) }, onClick = { menu = false; working = true })
                                 if (canAdd) DropdownMenuItem(text = { Text(tr("New side chat")) }, onClick = { menu = false; branch(null) })
                                 if (editable) {
                                     if (task.incognito != true && (task.provider ?: "claude") == "claude") {
@@ -754,7 +754,7 @@ fun ChatScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (bot != null) item(key = "bot-tiles") { BotTiles(bot) { working = true } }
+            if (bot != null) item(key = "bot-tiles") { BotTiles(bot) { if (bot.channel == null) working = true } }
             when (loadState) {
                 dev.taskdesk.mobile.ChatLoad.State.LOADING -> item(key = "chat-skeleton") { ChatSkeleton() }
                 dev.taskdesk.mobile.ChatLoad.State.FAILED -> item(key = "chat-load-failed") {

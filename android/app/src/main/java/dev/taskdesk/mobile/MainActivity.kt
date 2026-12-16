@@ -524,6 +524,7 @@ class MainActivity : ComponentActivity() {
                                 developer = personal.developer,
                                 onBack = close,
                                 onDictate = store::dictate,
+                                hireApi = if (me?.caps?.bots == true && pairing != null && !pairing!!.isDemo) dev.taskdesk.mobile.api.Api(pairing!!) else null, bots = bots,
                                 onStart = { n -> store.newTask(n.prompt, n.cwd, n.place, n.provider, n.modelId, n.files, n.voice, n.incognito, n.traits, n.projectId) { newTask = false } },
                                 onOpenTask = { tid -> close(); store.refresh(); store.open(tid) },
                                 project = (newTaskProject ?: shared?.projectId)?.let { pid -> projectsInfo?.projects?.firstOrNull { it.id == pid } },
@@ -702,7 +703,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     Store.Tab.BOTS -> dev.taskdesk.mobile.ui.BotsScreen(
-                                        bots,
+                                        bots, pairing = pairing!!, person = me?.person,
                                         // Ended Bots: the archived Bots (the task list always carries Bots), newest first.
                                         ended = tasks.filter { it.bot != null && it.status == "archived" }.sortedByDescending { it.archivedTime },
                                         loaded = loaded, offline = offline, refreshing = refreshing,

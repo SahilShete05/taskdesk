@@ -395,6 +395,16 @@ class Api(private val pairing: Pairing) {
     /** Settings › AI cost › By provider › Pick plan: a Claude account's plan (null: unknown again). Admins, or the
      *  single person outside a shared server (the route checks). */
     suspend fun setUsagePlan(account: String, plan: String?) { send("/api/usage/plan", "POST", mapOf("account" to account, "plan" to plan)) }
+    suspend fun botTemplates(): List<BotTemplate> =
+        json.decodeFromString(ListSerializer(BotTemplate.serializer()), send("/api/bots/templates"))
+
+    suspend fun hireBot(id: String, want: String, template: String, bots: List<BotStats>, company: String, unit: String): TaskItem {
+        val body = mapOf("id" to id, "want" to want, "template" to template, "company" to company, "unit" to unit,
+            "companies" to bots.mapNotNull { it.bot.company }.distinct(), "units" to bots.mapNotNull { it.bot.unit }.distinct())
+        val brief = json.parseToJsonElement(send("/api/bots/brief", "POST", body)).jsonObject
+        return newTask(brief.getValue("prompt").jsonPrimitive.content, "~", null, "auto", "auto", id = id)
+    }
+
     suspend fun bots(): List<BotStats> = json.decodeFromString(ListSerializer(BotStats.serializer()), send("/api/bots"))
 
     suspend fun todos(): TodosPage = json.decodeFromString(TodosPage.serializer(), send("/api/todos"))

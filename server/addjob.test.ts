@@ -138,3 +138,17 @@ test('day of week: forms that already worked read the same', async (t) => {
     assert.equal(nextCron('0 9 * * 0-8', MONDAY), null);
   });
 });
+
+test('schedule-title changes only the named routine, never its time or shell gate', async () => {
+  const t = store.createTask({ prompt: 'Check', cwd: dir, model: 'sonnet' });
+  addJob(t.id, { cron: '15 * * * *', title: 'Check', prompt: 'Check', tz: 'UTC' });
+  const job = () => store.getTask(t.id)!.workflow!.jobs[0];
+  const before = { ...job() };
+  const edit = (patch: Record<string, unknown>) => callApi(LOCAL_CTX, 'POST', `/api/tasks/${t.id}/schedule-title`, { jobId: before.id, title: 'New', ...patch });
+  for (const patch of [{ gate: 'echo bad' }, { cron: '0 * * * *' }, { jobId: '' }, { title: null }]) {
+    assert.equal((await edit(patch)).status, 400);
+    assert.deepEqual(job(), before);
+  }
+  assert.equal((await edit({})).status, 200);
+  assert.deepEqual(job(), { ...before, title: 'New' });
+});

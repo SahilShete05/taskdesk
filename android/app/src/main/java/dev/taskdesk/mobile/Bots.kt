@@ -7,15 +7,16 @@ object Bots {
     private fun company(b: BotStats) = b.bot.company.orEmpty().trim()
     private fun personal(b: BotStats) = company(b).lowercase() == "personal"
     private fun assistant(b: BotStats) = b.channel == "whatsapp"
+    private fun fixed(b: BotStats) = b.channel != null
 
-    /** Personal (the assistant and Bots of the company "Personal"), the companies A-Z, then Other; one unnamed group while
+    /** Personal (the assistant, Inbox manager and Bots of the company "Personal"), the companies A-Z, then Other; one unnamed group while
      *  no Bot has a company. */
     fun groups(bots: List<BotStats>): List<Pair<String, List<BotStats>>> {
         if (bots.isEmpty()) return emptyList()
-        val plain = bots.filterNot(::assistant)
+        val plain = bots.filterNot(::fixed)
         val names = plain.filterNot(::personal).map(::company).filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() }
         if (names.isEmpty() && plain.none(::personal)) return listOf("" to bots)
-        val out = mutableListOf("Personal" to (bots.filter(::assistant) + plain.filter(::personal)))
+        val out = mutableListOf("Personal" to (bots.filter(::fixed) + plain.filter(::personal)))
         names.forEach { n -> out += n to plain.filter { company(it) == n } }
         out += "Other" to plain.filter { company(it).isEmpty() }
         return out.filter { it.second.isNotEmpty() }
@@ -23,6 +24,9 @@ object Bots {
 
     /** The Bot's state in one line, in the app's language. */
     fun state(b: BotStats, now: Double = System.currentTimeMillis().toDouble()): String = when {
+        b.channel == "inbox" && b.stuck != null -> tr("Stuck: {why}", "why" to b.stuck.why)
+        b.channel == "inbox" && b.working -> tr("Working")
+        b.channel == "inbox" -> tr("In your Inbox · {n} waiting", "n" to (b.ib?.waiting ?: 0))
         b.needsYou -> tr("Needs you")
         b.stuck != null -> tr("Stuck: {why}", "why" to b.stuck.why)
         b.working -> tr("Working")
@@ -60,20 +64,21 @@ object Bots {
      * "/" (up to 3 levels) as subfolders A-Z. A folder's own Bots come before its subfolders. While no Bot has a
      * project, there is no project level: the teams and the Bots sit at the top. Pure, tested.
      */
-    fun tree(bots: List<BotStats>): List<Folder> {
+    fun tree(bots: List<BotStats>, empty: List<String> = emptyList()): List<Folder> {
         val projects = mutableListOf<Node>()
         val none = Node(NO_PROJECT_KEY, "", 0)
-        for (b in bots) {
-            val c = company(b)
-            val top = if (c.isEmpty()) none else projects.firstOrNull { it.name.equals(c, ignoreCase = true) }
+        fun insert(path: String): Node {
+            val c = path.substringBefore(BotBoard.sep)
+            var node = if (c.isEmpty()) none else projects.firstOrNull { it.name.equals(c, ignoreCase = true) }
                 ?: Node("p:" + c.lowercase(), c, 0).also { projects += it }
-            var node = top
-            for (part in BotRules.unitParts(b.bot.unit).take(3)) node = node.kid(part)
-            node.bots += b
+            for (part in path.split(BotBoard.sep).drop(1).take(3)) node = node.kid(part)
+            return node
         }
+        bots.forEach { insert(BotBoard.path(it)).bots += it }
+        empty.forEach { insert(it) }
         val out = projects.sortedBy { it.name.lowercase() }.map { it.build() }
         val loose = none.build()
-        return if (loose.count > 0) out + loose else out
+        return if (loose.count > 0 || loose.kids.isNotEmpty()) out + loose else out
     }
 
     /** True while no Bot has a project: the screen shows the "No project" folder's content at the top, without its head. */

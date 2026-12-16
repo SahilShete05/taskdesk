@@ -75,7 +75,7 @@ import dev.taskdesk.mobile.api.TaskItem
 
 /**
  * A Bot's page on the phone (ios/Taskdesk/BotSheet.swift, docs/bots.md; the web's Bot settings): its state, its work
- * list (read only: the Bot keeps it), its routines (Run now, Pause, Resume), its face, name, job, budget and level, and
+ * list (Backlog, In progress, Done), its routines (Run now, Pause, Resume), its face, name, job, budget and level, and
  * End Bot. Every change is a task action (`bot`, `rename`, `pause-job`, `resume-job`, `run-job`), the same calls as the
  * web. `run` makes one and says whether it worked. Anything can open it: the chat's ⋯ menu and a Bot's tiles.
  * `stats`: the Bot's line of GET /api/bots (null while it loads, or when the task is no longer a Bot).
@@ -160,27 +160,42 @@ fun BotSheet(
                     val open = all.filter { it.status != "done" }
                     val done = all.filter { it.status == "done" }
                     var showDone by remember { mutableStateOf(false) }
+                    var title by remember { mutableStateOf("") }
+                    val canEdit = !offline && busy == null
+                    @Composable fun item(w: TaskItem.WorkItem) {
+                        androidx.compose.runtime.key(w.id) {
+                            WorkRow(w, canEdit) { change -> act("work", mapOf("id" to w.id) + change, w.id) }
+                        }
+                    }
                     SheetGroup {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(title, { title = it }, singleLine = true, label = { Text(tr("Add work")) },
+                                enabled = canEdit, modifier = Modifier.weight(1f))
+                            TextButton(enabled = canEdit && title.isNotBlank(), onClick = {
+                                act("work", mapOf("title" to title.trim(), "status" to "backlog"), "add-work") { title = "" }
+                            }) { Text(tr("Add")) }
+                        }
                         if (open.isEmpty()) Text(tr("Nothing in progress or waiting."), color = p.inkMuted)
-                        open.forEach { WorkRow(it) }
+                        open.forEach { item(it) }
                         if (done.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Disclosure(showDone)
                                 Text(tr("Done ({n})", "n" to done.size), color = p.inkMuted)
                             }
-                            if (showDone) done.forEach { WorkRow(it) }
+                            if (showDone) done.forEach { item(it) }
                         }
                     }
-                    SheetFoot(tr("The Bot keeps this list itself. Ask it in the chat to add or change work."))
                     SheetHead(tr("Routines"))
                     val jobs = task.workflow?.jobs.orEmpty()
                     SheetGroup {
                         if (jobs.isEmpty()) Text(tr("No routine: it wakes up only when you write to it."), color = p.inkMuted)
                         jobs.forEachIndexed { i, j ->
                             if (i > 0) Spacer(Modifier.size(6.dp))
-                            Routine(j, enabled = !offline && busy == null, working = stats.working, busy = busy == j.id) { action ->
-                                j.id?.let { id -> act(action, mapOf("jobId" to id), id) }
+                            androidx.compose.runtime.key(j.id ?: i) {
+                                Routine(j, enabled = canEdit && (!shared || me == task.owner), working = stats.working, busy = busy == j.id) { action, body ->
+                                    j.id?.takeIf { it.isNotBlank() }?.let { id -> act(action, mapOf("jobId" to id) + body, id) }
+                                }
                             }
                         }
                     }
@@ -348,24 +363,36 @@ private fun Fact(label: String, value: String) {
 
 /** One item of the work list: a status mark, the title (a link when it has one), its note and who asked. */
 @Composable
-private fun WorkRow(w: TaskItem.WorkItem) {
+private fun WorkRow(w: TaskItem.WorkItem, enabled: Boolean, change: (Map<String, Any>) -> Unit) {
     val p = LocalPalette.current
     val uri = LocalUriHandler.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusMark(when (w.status) { "done" -> StatusKind.DONE; "doing" -> StatusKind.PROGRESS; else -> StatusKind.TODO })
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             val url = w.url
             if (url != null) Text(w.title, color = p.ink, modifier = Modifier.clickable { runCatching { uri.openUri(url) } }, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
             else Text(w.title, color = p.ink)
             w.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.inkMuted) }
             w.from?.takeIf { it.isNotBlank() }?.let { Text(tr("from {name}", "name" to it), style = MaterialTheme.typography.labelSmall, color = p.inkFaint) }
         }
+        var confirm by remember { mutableStateOf(false) }
+        BotActions(enabled) { close ->
+            for ((status, label) in listOf("backlog" to tr("Backlog"), "doing" to tr("In progress"), "done" to tr("Done"))) {
+                if (w.status != status) DropdownMenuItem(text = { Text(label) }, onClick = { close(); change(mapOf("status" to status)) })
+            }
+            DropdownMenuItem(text = { Text(tr("Remove"), color = p.danger) }, onClick = { close(); confirm = true })
+        }
+        if (confirm) AlertDialog(
+            onDismissRequest = { confirm = false }, title = { Text(w.title) },
+            confirmButton = { TextButton(onClick = { confirm = false; change(mapOf("remove" to true)) }) { Text(tr("Remove"), color = p.danger) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
+        )
     }
 }
 
 /** A routine: when it runs, what it checks, how the last run ended, and Run now / Pause or Resume. */
 @Composable
-private fun Routine(j: TaskItem.Workflow.Job, enabled: Boolean, working: Boolean, busy: Boolean, onAction: (String) -> Unit) {
+private fun Routine(j: TaskItem.Workflow.Job, enabled: Boolean, working: Boolean, busy: Boolean, onAction: (String, Map<String, Any>) -> Unit) {
     val p = LocalPalette.current
     val paused = j.paused != null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -388,12 +415,30 @@ private fun Routine(j: TaskItem.Workflow.Job, enabled: Boolean, working: Boolean
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val small = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-            OutlinedButton(onClick = { onAction("run-job") }, enabled = enabled && !working && j.id != null, contentPadding = small) {
+            OutlinedButton(onClick = { onAction("run-job", emptyMap()) }, enabled = enabled && !working && j.id != null, contentPadding = small) {
                 Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(tr("Run now"))
             }
-            OutlinedButton(onClick = { onAction(if (paused) "resume-job" else "pause-job") }, enabled = enabled && j.id != null, contentPadding = small) {
+            OutlinedButton(onClick = { onAction(if (paused) "resume-job" else "pause-job", emptyMap()) }, enabled = enabled && j.id != null, contentPadding = small) {
                 Icon(if (paused) Icons.Filled.Refresh else Glyphs.Pause, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(if (paused) tr("Resume") else tr("Pause"))
             }
+            var edit by remember { mutableStateOf(false) }
+            var delete by remember { mutableStateOf(false) }
+            var title by remember { mutableStateOf("") }
+            BotActions(enabled && !j.id.isNullOrBlank()) { close ->
+                DropdownMenuItem(text = { Text(tr("Rename")) }, onClick = { close(); title = j.title.orEmpty(); edit = true })
+                DropdownMenuItem(text = { Text(tr("Delete"), color = p.danger) }, onClick = { close(); delete = true })
+            }
+            if (edit) AlertDialog(
+                onDismissRequest = { edit = false }, title = { Text(tr("Name of this schedule")) },
+                text = { OutlinedTextField(title, { title = it.take(48) }, singleLine = true) },
+                confirmButton = { TextButton(onClick = { edit = false; onAction("schedule-title", mapOf("title" to title)) }) { Text(tr("Rename")) } },
+                dismissButton = { TextButton(onClick = { edit = false }) { Text(tr("Cancel")) } },
+            )
+            if (delete) AlertDialog(
+                onDismissRequest = { delete = false }, title = { Text(n ?: BotRules.cronWords(j.cron)) },
+                confirmButton = { TextButton(onClick = { delete = false; onAction("unschedule", emptyMap()) }) { Text(tr("Delete"), color = p.danger) } },
+                dismissButton = { TextButton(onClick = { delete = false }) { Text(tr("Cancel")) } },
+            )
             if (busy) ShimmerMark(size = 16.dp)
         }
     }
@@ -413,5 +458,17 @@ private fun LevelPicker(level: Int, onPick: (Int) -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             BotRules.LEVELS.forEachIndexed { i, l -> DropdownMenuItem(text = { Text("$i · $l") }, onClick = { open = false; onPick(i) }) }
         }
+    }
+}
+
+@Composable
+internal fun BotActions(enabled: Boolean, content: @Composable (() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val more = tr("More")
+    Box {
+        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.semantics { contentDescription = more }) {
+            Text("⋯", style = MaterialTheme.typography.titleLarge)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { content { open = false } }
     }
 }

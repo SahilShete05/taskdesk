@@ -23,6 +23,7 @@ struct NewTaskView: View {
     @State private var models: [ModelItem] = []
     @State private var providers: [ProviderUsage] = []
     @State private var pickingModel = false
+    @State private var showHireBot = false
     @State private var error: String?
     /// The project of a draft that did not start and came back here (when New task opened outside a project).
     @State private var draftProject: String?
@@ -106,6 +107,16 @@ struct NewTaskView: View {
                         Text(incognito ? tr("The agent runs in an empty box. It knows nothing of you, your files, memory or connectors, and nothing of the server.") : tr("An agent that knows nothing of you."))
                     }
                 }
+                if store.me?.caps?.bots == true && !incognito && files.isEmpty && project == nil {
+                    Section {
+                        Button { showHireBot = true } label: {
+                            Label(tr("Hire a Bot"), systemImage: "person.badge.plus")
+                        }
+                        .disabled(store.offline)
+                    } footer: {
+                        Text(tr("A teammate with a job and its own schedule"))
+                    }
+                }
                 // Developer off (Optional features): no folder, model or place here, like the web's New task; the task
                 // starts on the Automatic folder, the default model and the default place (`create`).
                 if !incognito && store.developer {
@@ -157,6 +168,13 @@ struct NewTaskView: View {
                         model = next
                     }
                 }
+            }
+            .sheet(isPresented: $showHireBot) {
+                HireBotSheet(initial: prompt) { id in
+                    dismiss()
+                    onCreated(id)
+                }
+                .environmentObject(store)
             }
             .navigationTitle(project.map { tr("New chat in {project}", ["project": $0.name]) } ?? tr("New chat"))
             .scrollDismissesKeyboard(.interactively)

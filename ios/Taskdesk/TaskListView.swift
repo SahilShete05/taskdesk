@@ -620,141 +620,13 @@ struct TaskListView: View {
             }
     }
 
-    /// The Bots tab (docs/bots.md): the Bots in folders, the same tree as the desktop's Bots view (BotTree.swift), then
-    /// Ended Bots (archived, no wake-ups). A Bot that needs the person is also in Chats under Needs you, like every task.
-    /// A tap opens the Bot's chat in Chats.
+    /// The Bots tab (docs/bots.md): the Bots board with filtering, folder tree and actions, Hire a Bot, and Ended Bots.
     private var botsPage: some View {
-        let folded = Set(foldedBotFolders.split(separator: "\n").map(String.init))
-        let tree = BotTree.rows(store.bots, folded: folded)
-        let ended = endedBots
-        return List {
-            if tree.isEmpty && !store.loaded {
-                Section {
-                    ForEach(0..<4, id: \.self) { i in
-                        BotRowSkeleton(index: i)
-                            .listRowBackground(Palette.surface)
-                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14))
-                    }
-                }
-            }
-            if tree.isEmpty && store.loaded {
-                Text(tr("No Bots yet. Start one with New Bot."))
-                    .font(.subheadline).foregroundStyle(Palette.inkFaint).frame(maxWidth: .infinity).padding(.vertical, 40)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            }
-            if !tree.isEmpty {
-                Section { ForEach(tree) { r in botTreeRow(r) } }
-            }
-            if !ended.isEmpty {
-                Section {
-                    NavigationLink { endedBotsPage } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "archivebox").foregroundStyle(Palette.inkMuted)
-                            Text(tr("Ended Bots")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                            Spacer(minLength: 4)
-                            Text("\(ended.count)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.inkFaint)
-                        }
-                    }
-                    .listRowBackground(Palette.surface)
-                }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Palette.bg)
-        .environment(\.defaultMinListRowHeight, 48)
-        .refreshable { await store.refresh() }
-        .navigationTitle(tr("Bots"))
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            // No Hire a Bot on the phone yet: New task with a first line that makes it a Bot.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { newBot() } label: { Label(tr("New Bot"), systemImage: "plus") }
-            }
-        }
+        BotsBoardView(ended: endedBots, openBot: openBot)
     }
 
     /// The archived Bots (they no longer wake up); the task list always carries Bots (server/tasklist.ts inActiveList).
     private var endedBots: [TaskItem] { store.archived.filter { $0.bot != nil } }
-
-    private var endedBotsPage: some View {
-        List {
-            ForEach(endedBots) { t in
-                Button { Haptics.selection(); openBot(t.id) } label: {
-                    HStack(spacing: 8) {
-                        TaskRow(task: t, owner: store.rowOwner(t), unread: store.isUnread(t))
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .listRowBackground(Palette.surface)
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14))
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Palette.bg)
-        .navigationTitle(tr("Ended Bots"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// One row of the Bots tree: a folder (a tap folds it or opens it again, kept on this device) or a Bot.
-    @ViewBuilder private func botTreeRow(_ r: BotTree.Row) -> some View {
-        let indent = CGFloat(r.depth) * 18
-        switch r.kind {
-        case let .folder(name, path, count, isFolded):
-            let shown = name.isEmpty ? tr("No project") : (r.depth == 0 && name == BotTree.personal ? tr("Personal") : name)
-            Button {
-                Haptics.selection()
-                withAnimation(.snappy) {
-                    var set = Set(foldedBotFolders.split(separator: "\n").map(String.init))
-                    if isFolded { set.remove(path) } else { set.insert(path) }
-                    foldedBotFolders = set.sorted().joined(separator: "\n")
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                        .rotationEffect(.degrees(isFolded ? 0 : 90))
-                    Image(systemName: "folder").font(.subheadline).foregroundStyle(Palette.inkMuted)
-                    Text(shown).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text("\(count)").font(.footnote.monospacedDigit()).foregroundStyle(Palette.inkFaint)
-                }
-                .padding(.leading, indent)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .listRowBackground(Palette.surface)
-            .accessibilityLabel(isFolded ? tr("{name}, {n}, folded", ["name": shown, "n": count]) : tr("{name}, {n}", ["name": shown, "n": count]))
-            .accessibilityHint(isFolded ? tr("Shows the group") : tr("Folds the group"))
-        case let .bot(b):
-            Group {
-                // The Personal Assistant lives in WhatsApp: its row only shows how it is doing.
-                if b.isAssistant {
-                    BotRow(b: b)
-                } else {
-                    Button { Haptics.selection(); openBot(b.id) } label: {
-                        HStack(spacing: 8) {
-                            BotRow(b: b)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.inkFaint)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.leading, indent)
-            .listRowBackground(Palette.surface)
-            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14))
-        }
-    }
-
-    /// New Bot: New task with a first line that makes the task a Bot (the phone has no Hire a Bot of its own).
-    private func newBot() {
-        store.newTaskDraft = tr("Make this chat a Bot. Its job: ")
-        showNew = true
-    }
 
     /// A Bot's chat, from the Bots tab: in Chats, over the Chats page (not a tile page).
     private func openBot(_ id: String) {
@@ -1053,12 +925,12 @@ struct TaskListView: View {
         let company = { (b: BotStats) in (b.bot.company ?? "").trimmingCharacters(in: .whitespaces) }
         // "Personal": the person's own matters; these Bots group with the assistant.
         let personal = { (b: BotStats) in company(b).lowercased() == "personal" }
-        let plain = bots.filter { !$0.isAssistant }
+        let plain = bots.filter { !$0.isFixed }
         let named: [String] = plain.filter { !personal($0) }.map(company).filter { !$0.isEmpty }
         let names: [String] = Set(named).sorted { $0.localizedCompare($1) == .orderedAscending }
         if names.isEmpty && !plain.contains(where: personal) { return [("", bots)] }
         var groups: [(name: String, bots: [BotStats])] = []
-        let mine: [BotStats] = bots.filter { $0.isAssistant } + plain.filter(personal)
+        let mine: [BotStats] = bots.filter { $0.isFixed } + plain.filter(personal)
         groups.append(("Personal", mine))
         for n in names {
             let inCompany: [BotStats] = plain.filter { company($0) == n }
@@ -1095,8 +967,6 @@ struct TaskListView: View {
     @AppStorage("todoFoldedBuckets") private var foldedBuckets = ""
     /// By due date (default) or by priority (web/todos.ts `todos:by`), on this device.
     @AppStorage("todoGroupBy") private var todoBy = "due"
-    /// Folded folders of the Bots tab (BotTree paths), one per line, on this device.
-    @AppStorage("botFoldedFolders") private var foldedBotFolders = ""
 
     /// Your to-dos (docs/todos.md): group chips, then the open ones under Overdue, Today, Next 7 days, Later, No date;
     /// a tap opens the editor, the box ticks it. Done (folded): the ticked ones, one tap brings one back.
@@ -1938,8 +1808,8 @@ struct BotRow: View {
                     Dot(tone: dot)
                     Text(b.bot.name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).lineLimit(1)
                 }
-                Text(b.isAssistant && b.stuck != nil ? b.stateText : b.bot.metric?.text ?? b.stateText).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(1)
-                Text(b.isAssistant ? tr("In WhatsApp") : "\(b.levelText) · \(b.spendText)").font(.caption).foregroundStyle(Palette.inkFaint).lineLimit(1)
+                Text((b.isFixed && b.stuck != nil) ? b.stateText : b.bot.metric?.text ?? b.stateText).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(1)
+                Text(b.isAssistant ? tr("In WhatsApp") : b.isInboxManager ? tr("In your Inbox · {n} waiting", ["n": b.ib?.waiting ?? 0]) : "\(b.levelText) · \(b.spendText)").font(.caption).foregroundStyle(Palette.inkFaint).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

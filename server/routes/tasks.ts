@@ -348,6 +348,7 @@ function actionOf(method: string, action: string | undefined, body: Record<strin
     case 'resume-job':
     case 'pause-job':
     case 'run-job':
+    case 'schedule-title':
     case 'name-job':
     case 'move-job':
     case 'bot': // a Bot's settings: like its schedule
@@ -1847,7 +1848,12 @@ export function register(router: Router) {
           activity(into.id, 'schedule', `Took over the schedule "${name}" from "${task.title}"`, { by: byOf(ctx, into.id) });
           return json(res, 200, { ok: true });
         }
-        if (action === 'name-job') {
+        if (action === 'schedule-title' || action === 'name-job') {
+          // A phone can rename a routine without gaining the gate (shell command) field.
+          if (action === 'schedule-title' && (typeof body.jobId !== 'string' || !body.jobId || typeof body.title !== 'string' ||
+              Object.keys(body).some(k => k !== 'jobId' && k !== 'title'))) {
+            return json(res, 400, { error: 'Only the title of a routine can be changed here.' });
+          }
           // The person names a scheduled job (shown instead of its prompt). With `gate` (a shell command, or '' to remove
           // it) the same call sets the job's gate, so an existing job gets cheap skips without a new schedule; with `cron` a new time.
           const jobs = task.workflow?.jobs ?? [];

@@ -986,9 +986,22 @@ struct BotStats: Codable, Identifiable, Equatable {
     var needsYou: Bool
     var stuck: Stuck?
     var working: Bool
-    /// "whatsapp": the Personal Assistant, the WhatsApp chat shown like a Bot (read only; it runs in WhatsApp).
+    /// "whatsapp": the Personal Assistant, "inbox": the Inbox manager (read only fixed Bots).
     var channel: String?
+    /// Inbox manager stats (channel == "inbox", server/inboxmanager.ts).
+    var ib: InboxStats?
     var isAssistant: Bool { channel == "whatsapp" }
+    var isInboxManager: Bool { channel == "inbox" }
+    var isFixed: Bool { channel != nil }
+    struct InboxStats: Codable, Equatable {
+        var on: Bool
+        var waiting: Int
+        var looked: Int
+        var archived: Int
+        var drafts: Int
+        var needs: Int
+        var lastAt: Double?
+    }
 
     static let levels = ["Watch and tell", "Propose", "Merge on green", "Deploy"] // i18n-ignore (shown through tr in levelText)
     var levelText: String { BotStats.levels.indices.contains(bot.level) ? tr(BotStats.levels[bot.level]) : "" }
@@ -1012,6 +1025,21 @@ struct BotStats: Codable, Identifiable, Equatable {
         f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "EEE HH:mm"
         return f.string(from: d)
     }
+}
+
+/// A ready-made Bot template (GET /api/bots/templates, web/bottemplates.ts).
+struct BotTemplate: Codable, Identifiable, Equatable {
+    let id: String
+    var area: String
+    var face: String
+    var name: String
+    var tagline: String
+    var job: String
+    var wake: String
+    var budget: Double
+    var level: Int
+    var needs: [String]?
+    var popular: Bool?
 }
 
 /// Someone on a shared server (GET /api/people).
@@ -1541,6 +1569,21 @@ struct API {
     func me() async throws -> Me { try JSONDecoder().decode(Me.self, from: await send("/api/me", timeout: 6)) }
     func bots() async throws -> [BotStats] { try JSONDecoder().decode([BotStats].self, from: await send("/api/bots", timeout: 6)) }
     func bots(etag: String?) async throws -> (value: [BotStats]?, etag: String?) { try await polled("/api/bots", [BotStats].self, etag: etag) }
+    func botTemplates() async throws -> [BotTemplate] {
+        try JSONDecoder().decode([BotTemplate].self, from: await send("/api/bots/templates", timeout: 8))
+    }
+    func hireBot(id: String, want: String, template: String, bots: [BotStats], company: String, unit: String) async throws -> TaskItem {
+        let companies = Array(Set(bots.compactMap { $0.bot.company?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+        let units = Array(Set(bots.compactMap { $0.bot.unit?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+        let body: [String: Any] = [
+            "id": id, "want": want, "template": template,
+            "company": company, "unit": unit,
+            "companies": companies, "units": units,
+        ]
+        struct Brief: Decodable { let prompt: String }
+        let brief = try JSONDecoder().decode(Brief.self, from: await send("/api/bots/brief", method: "POST", body: body, timeout: 10))
+        return try await newTask(prompt: brief.prompt, cwd: "~", id: id, provider: "auto", model: "auto")
+    }
     /// A read the app polls with the ETag of its copy (server routes/router.ts jsonCached): nil `value` when the server
     /// answered 304, so nothing is downloaded or decoded and the Store sets nothing.
     func polled<T: Decodable>(_ path: String, _ type: T.Type, etag: String?, timeout: TimeInterval = 6) async throws -> (value: T?, etag: String?) {

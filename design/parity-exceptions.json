@@ -13,7 +13,7 @@
       "refreshTasks("
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / list.refresh",
-    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture."
+    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture. Moved the iOS Bots list .refreshable modifier into BotsBoardView; web still updates automatically over its live WebSocket with no touch pull-to-refresh."
   },
   "interface.row.swipe": {
     "on": [

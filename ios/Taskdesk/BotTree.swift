@@ -25,7 +25,7 @@ enum BotTree {
 
     /// The project a Bot belongs to ("" for none).
     static func project(_ b: BotStats) -> String {
-        if b.isAssistant { return personal }
+        if b.isFixed { return personal }
         let c = (b.bot.company ?? "").trimmingCharacters(in: .whitespaces)
         return c.lowercased() == personal.lowercased() ? personal : c
     }
@@ -36,45 +36,78 @@ enum BotTree {
         return Array(parts.prefix(3))
     }
 
-    private static func ordered(_ names: Set<String>) -> [String] {
-        names.sorted { a, b in
+    static func splitPath(_ path: String) -> (project: String, units: [String]) {
+        let parts = path.components(separatedBy: " / ").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let first = parts.first else { return ("", []) }
+        if first == noProjectPath || first.isEmpty {
+            return ("", Array(parts.dropFirst().filter { !$0.isEmpty }.prefix(3)))
+        }
+        let proj = first.lowercased() == personal.lowercased() ? personal : first
+        return (proj, Array(parts.dropFirst().filter { !$0.isEmpty }.prefix(3)))
+    }
+
+    private static func ordered(_ names: [String]) -> [String] {
+        var seen: [String: String] = [:]
+        for n in names where !n.isEmpty {
+            let k = n.lowercased()
+            if seen[k] == nil { seen[k] = n }
+        }
+        return seen.values.sorted { a, b in
             if a == personal { return b != personal }
             if b == personal { return false }
             return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
         }
     }
 
-    /// The rows to draw, given the folded paths.
-    static func rows(_ bots: [BotStats], folded: Set<String>) -> [Row] {
-        let projects = Set(bots.map(project)).filter { !$0.isEmpty }
+    /// True while no Bot or empty folder has a project: the tree renders without a top project level.
+    static func isFlat(_ bots: [BotStats], empty: [String] = []) -> Bool {
+        let parsedEmpty = empty.map(splitPath).filter { !$0.project.isEmpty || !$0.units.isEmpty }
+        return bots.allSatisfy { project($0).isEmpty } && parsedEmpty.allSatisfy { $0.project.isEmpty }
+    }
+
+    /// The rows to draw, given the folded paths and optional empty folders kept on this device.
+    static func rows(_ bots: [BotStats], folded: Set<String>, empty: [String] = []) -> [Row] {
+        let parsedEmpty = empty.map(splitPath).filter { !$0.project.isEmpty || !$0.units.isEmpty }
+        let projects = ordered(bots.map(project).filter { !$0.isEmpty } + parsedEmpty.map(\.project).filter { !$0.isEmpty })
         if projects.isEmpty {
-            return inside(bots.map { ($0, units($0)) }, path: "", depth: 0, folded: folded)
+            return inside(bots.map { ($0, units($0)) }, empty: parsedEmpty.map(\.units).filter { !$0.isEmpty }, path: "", depth: 0, folded: folded)
         }
         var out: [Row] = []
-        for p in ordered(projects) + [""] {
-            let inP = bots.filter { project($0) == p }
-            guard !inP.isEmpty else { continue }
+        for p in projects + [""] {
+            let inP = bots.filter { project($0).localizedCaseInsensitiveCompare(p) == .orderedSame }
+            let emptyP = parsedEmpty.filter { $0.project.localizedCaseInsensitiveCompare(p) == .orderedSame }.map(\.units).filter { !$0.isEmpty }
+            if p.isEmpty && inP.isEmpty && emptyP.isEmpty { continue }
             let path = p.isEmpty ? noProjectPath : p
             let isFolded = folded.contains(path)
             out.append(Row(id: "folder:" + path, depth: 0, kind: .folder(name: p, path: path, count: inP.count, folded: isFolded)))
-            if !isFolded { out += inside(inP.map { ($0, units($0)) }, path: path, depth: 1, folded: folded) }
+            if !isFolded { out += inside(inP.map { ($0, units($0)) }, empty: emptyP, path: path, depth: 1, folded: folded) }
         }
         return out
     }
 
     /// A folder's content: its own Bots, then its subfolders A-Z (each with its content unless folded).
-    private static func inside(_ bots: [(BotStats, [String])], path: String, depth: Int, folded: Set<String>) -> [Row] {
+    private static func inside(_ bots: [(BotStats, [String])], empty: [[String]], path: String, depth: Int, folded: Set<String>) -> [Row] {
         var out: [Row] = []
         for (b, rest) in bots where rest.isEmpty {
             out.append(Row(id: "bot:" + b.id, depth: depth, kind: .bot(b)))
         }
-        let names = Set(bots.compactMap { $0.1.first })
-        for n in names.sorted(by: { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }) {
-            let sub: [(BotStats, [String])] = bots.filter { $0.1.first == n }.map { ($0.0, Array($0.1.dropFirst())) }
+        var seen: [String: String] = [:]
+        for n in bots.compactMap({ $0.1.first }) + empty.compactMap({ $0.first }) {
+            let k = n.lowercased()
+            if seen[k] == nil { seen[k] = n }
+        }
+        for n in seen.values.sorted(by: { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }) {
+            let sub: [(BotStats, [String])] = bots
+                .filter { $0.1.first?.localizedCaseInsensitiveCompare(n) == .orderedSame }
+                .map { ($0.0, Array($0.1.dropFirst())) }
+            let subEmpty: [[String]] = empty
+                .filter { $0.first?.localizedCaseInsensitiveCompare(n) == .orderedSame }
+                .map { Array($0.dropFirst()) }
+                .filter { !$0.isEmpty }
             let p = path.isEmpty ? n : path + " / " + n
             let isFolded = folded.contains(p)
             out.append(Row(id: "folder:" + p, depth: depth, kind: .folder(name: n, path: p, count: sub.count, folded: isFolded)))
-            if !isFolded { out += inside(sub, path: p, depth: depth + 1, folded: folded) }
+            if !isFolded { out += inside(sub, empty: subEmpty, path: p, depth: depth + 1, folded: folded) }
         }
         return out
     }

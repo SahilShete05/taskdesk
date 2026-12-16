@@ -71,6 +71,20 @@ object ChatMenu {
     data class Tile(val label: String, val value: String, val warn: Boolean = false)
 
     fun tiles(b: BotStats, now: Long = System.currentTimeMillis()): List<Tile> {
+        if (b.channel == "inbox") {
+            val ib = b.ib
+            val state = when {
+                ib?.on == false -> "Off"
+                b.working -> "Working now"
+                else -> "On"
+            }
+            return listOf(
+                Tile("Inbox manager", state, warn = b.stuck != null), // i18n-ignore
+                Tile("Looked at", "${ib?.looked ?: 0}"), // i18n-ignore
+                Tile("Drafts ready", "${ib?.drafts ?: 0}"), // i18n-ignore
+                Tile("AI use", money(b.aiCost ?: 0.0)), // i18n-ignore
+            )
+        }
         val outcome = b.bot.metric?.text?.takeIf { it.isNotBlank() } ?: Bots.state(b)
         val shipped = if (b.shipped == 1) "1 PR" else "${b.shipped} PRs"
         val budget = if (b.budget > 0) b.budget else b.bot.budget
@@ -93,6 +107,11 @@ object ChatMenu {
 
 /** A tile's value in the app's language (ChatMenu.tiles stays English: its tests run on it). */
 private fun shownTile(t: ChatMenu.Tile, b: BotStats): String = when (t.label) {
+    "Inbox manager" -> when { // i18n-ignore
+        b.ib?.on == false -> tr("Off")
+        b.working -> tr("Working now")
+        else -> tr("On")
+    }
     "Outcome" -> b.bot.metric?.text?.takeIf { it.isNotBlank() } ?: botState(b) // i18n-ignore
     "Shipped" -> if (b.shipped == 1) tr("{n} PR", "n" to 1) else tr("{n} PRs", "n" to b.shipped) // i18n-ignore
     "Next" -> when { // i18n-ignore

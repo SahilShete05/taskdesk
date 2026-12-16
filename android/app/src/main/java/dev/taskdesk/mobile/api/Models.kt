@@ -760,6 +760,8 @@ data class ChatEvent(
     val stuck: Stuck? = null,
     val working: Boolean = false,
     val channel: String? = null,
+    /** Inbox manager stats (channel == "inbox", server/inboxmanager.ts). */
+    val ib: InboxStats? = null,
     /** AI use this week, information only. */
     val aiCost: Double? = null,
 ) {
@@ -773,6 +775,10 @@ data class ChatEvent(
     /** The Bot's outcome in a few words (the first of its tiles). */
     @Serializable data class Metric(val text: String = "", val at: Double = 0.0)
     @Serializable data class Stuck(val why: String = "", val since: Double = 0.0)
+    @Serializable data class InboxStats(
+        val on: Boolean = false, val waiting: Int = 0, val looked: Int = 0,
+        val archived: Int = 0, val drafts: Int = 0, val needs: Int = 0, val lastAt: Double? = null,
+    )
 }
 
 /** A saved attachment (POST /api/upload) and a saved voice recording (POST /api/voice). */
@@ -971,3 +977,5 @@ data class ChatEvent(
 
 val ChatEvent.canDismissOffer: Boolean
     get() = offer == true && options.orEmpty().size >= 2 && commands.isNullOrEmpty()
+
+@Serializable data class BotTemplate(val id: String, val name: String, val job: String, val tagline: String, val area: String)

@@ -93,6 +93,8 @@ fun NewTaskScreen(
     loading: Boolean = false,
     /** False until the model list answered: the model picker shows loading rows until then. */
     modelsLoaded: Boolean = true,
+    hireApi: dev.taskdesk.mobile.api.Api? = null,
+    bots: List<dev.taskdesk.mobile.api.BotStats> = emptyList(),
 ) {
     val p = LocalPalette.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -119,6 +121,8 @@ fun NewTaskScreen(
     var incognito by rememberSaveable { mutableStateOf(false) }
     val sorted = folders.sortedWith(compareBy<Folder> { if (it.recent) 0 else 1 }.thenBy { it.name.lowercase() })
     LaunchedEffect(places) { if (place == null) place = (places.firstOrNull { it.default } ?: places.firstOrNull())?.id }
+    var hire by rememberSaveable { mutableStateOf(false) }
+    if (hire && hireApi != null) HireBot(hireApi, bots, prompt, { hire = false }) { hire = false; onOpenTask(it) }
     Scaffold(
         modifier = Modifier.fileDrop(true) { dropped -> files = files + dropped.filterNot { it in files } },
         containerColor = p.bg,
@@ -126,6 +130,11 @@ fun NewTaskScreen(
             TopAppBar(
                 title = { Text(if (project != null) tr("New chat in {project}", "project" to project.name) else tr("New chat"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                actions = {
+                    if (hireApi != null && !incognito && files.isEmpty() && project == null) {
+                        androidx.compose.material3.TextButton(enabled = !offline && !sending, onClick = { hire = true }) { Text(tr("Hire a Bot")) }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
             )
         },
