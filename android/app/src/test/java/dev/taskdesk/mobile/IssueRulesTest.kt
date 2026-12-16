@@ -105,6 +105,24 @@ class IssueRulesTest {
         val rows = rowsOf(root["rows"]!!)
         fun order(id: String) = IssueRules.OrderBy.entries.first { it.name.lowercase() == id }
         fun group(id: String) = IssueRules.GroupBy.entries.first { it.name.lowercase() == id }
+        for (c in root["moves"]!!.jsonArray.map { it.jsonObject }) {
+            val to = c["to"].str()!!
+            val fields = IssueRules.moveFields(rows.first(), group(c["by"].str()!!), c["from"].str()!!, to,
+                c["name"].str() ?: to, "me", emptyList(), null, IssueRules.OrderBy.PRIORITY)
+            val expected = c["expect"]!!.jsonObject.mapValues { (_, v) ->
+                when (v) {
+                    is JsonArray -> v.map { it.str() }
+                    kotlinx.serialization.json.JsonNull -> null
+                    else -> v.str() ?: v.jsonPrimitive.int
+                }
+            }
+            assertEquals(expected, fields)
+        }
+        val move = IssueRules.moveFields(rows.first(), IssueRules.GroupBy.NONE, "", "", "", "me",
+            listOf(rows[2], rows[4]), "e", IssueRules.OrderBy.MANUAL)
+        assertEquals(2.5, move["order"])
+        assertEquals(mapOf("order" to 2.0), IssueRules.previousFields(rows.first(), move.keys))
+        assertEquals(setOf("due", "remind"), IssueRules.previousFields(rows.first(), setOf("due")).keys)
         for (c in root["ordering"]!!.jsonArray.map { it.jsonObject }) {
             val got = rows.sortedWith(IssueRules.sorter(order(c["order"].str()!!), c["dir"].str() == "desc")).joinToString("") { it.key }
             assertEquals("${c["order"]} ${c["dir"]}", c["expect"].str(), got)

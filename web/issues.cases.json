@@ -7,6 +7,14 @@
     { "n": "d", "priority": 1, "order": 0, "at": 40, "updatedAt": 10, "text": "date", "status": "review", "labels": ["design"], "assignee": "me", "group": "g2" },
     { "n": "e", "priority": 2, "order": 4, "at": 5, "updatedAt": 60, "text": "elder", "status": "todo", "labels": [], "assignee": "bob", "group": "g2" }
   ],
+  "moves": [
+    { "by": "status", "from": "todo", "to": "review", "expect": { "status": "review" } },
+    { "by": "priority", "from": "2", "to": "1", "expect": { "priority": 1 } },
+    { "by": "group", "from": "g1", "to": "", "expect": { "group": null } },
+    { "by": "label", "from": "bug", "to": "design", "name": "Design", "expect": { "labels": ["ios", "Design"] } },
+    { "by": "label", "from": "bug", "to": "ios", "expect": { "labels": ["ios"] } },
+    { "by": "label", "from": "bug", "to": "\u0000none", "expect": { "labels": [] } }
+  ],
   "ordering": [
     { "order": "priority", "dir": "asc", "expect": "dbaec", "why": "urgent first; same priority: soonest due, no date after; then newest update" },
     { "order": "priority", "dir": "desc", "expect": "baedc", "why": "low first, no priority still last; the tie-breakers keep their order" },

@@ -14,6 +14,7 @@ import dev.taskdesk.mobile.api.BugReportsPage
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.api.Folder
 import dev.taskdesk.mobile.api.Issue
+import dev.taskdesk.mobile.api.IssueLabel
 import dev.taskdesk.mobile.api.IssueList
 import dev.taskdesk.mobile.api.Me
 import dev.taskdesk.mobile.api.Model
@@ -91,12 +92,15 @@ class Store(app: Application) : AndroidViewModel(app) {
     val issues = MutableStateFlow<IssueList?>(null)
     private var issuesChecked = false
     /** The To-dos tab's choices, kept on this phone: Mine · Everyone (an old saved Agents reads as Mine), Ordering and
-     *  Grouping (the list's sections, "Who does it" by default; no board on a phone, like Linear's app). */
+     *  Grouping for each layout. */
     val issueView = MutableStateFlow(IssueView(
+        board = prefs.getBoolean("issueBoard", false),
+        hidden = prefs.getStringSet("issueHidden", emptySet()).orEmpty(),
         who = IssueRules.Who.of(prefs.getString("issueWho", null)),
         order = runCatching { IssueRules.OrderBy.valueOf(prefs.getString("issueOrder", null) ?: "") }.getOrDefault(IssueRules.OrderBy.PRIORITY),
         desc = prefs.getBoolean("issueDesc", false),
-        groupBy = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.WHO),
+        listGrouping = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.STATUS),
+        boardGrouping = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueBoardGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.WHO),
     ))
     val bots = MutableStateFlow<List<BotStats>>(emptyList())
     val accounts = MutableStateFlow<List<AccountUsage>>(emptyList())
@@ -207,8 +211,13 @@ class Store(app: Application) : AndroidViewModel(app) {
     data class IssueView(
         val who: IssueRules.Who, val order: IssueRules.OrderBy = IssueRules.OrderBy.PRIORITY,
         val desc: Boolean = false,
-        val groupBy: IssueRules.GroupBy = IssueRules.GroupBy.WHO,
-    )
+        val listGrouping: IssueRules.GroupBy = IssueRules.GroupBy.STATUS,
+        val boardGrouping: IssueRules.GroupBy = IssueRules.GroupBy.WHO,
+        val board: Boolean = false,
+        val hidden: Set<String> = emptySet(),
+    ) {
+        val groupBy get() = if (board) boardGrouping else listGrouping
+    }
     /** `why` and `projectId`: a new task that did not start (`waitingDrafts`), with its error and project. */
     data class Shared(val text: String, val uris: List<Uri>, val why: String? = null, val projectId: String? = null)
     /** `task`: the report is about it; `offer`: an offered report (an offer card's "See it first"). */
@@ -896,6 +905,11 @@ class Store(app: Application) : AndroidViewModel(app) {
         var made: dev.taskdesk.mobile.api.TodoGroup? = null
         todoCall { made = it.addTodoGroup(name.trim()) }.invokeOnCompletion { viewModelScope.launch { done(made) } }
     }
+    fun editTodoGroup(g: dev.taskdesk.mobile.api.TodoGroup, name: String, color: String) = todoCall { api ->
+        api.editTodoGroup(g.id, name, color)
+        toast.value = Toast(tr("Saved"), undo = { todoCall { it.editTodoGroup(g.id, g.name, g.color) } })
+    }
+
     fun deleteTodoGroup(id: String) = todoCall { it.deleteTodoGroup(id) }
 
     /** The to-do being handed to an agent right now (its row's key or its issue's id; one at a time). */
@@ -938,7 +952,9 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun setIssueView(v: IssueView) {
         issueView.value = v
         prefs.edit().putString("issueWho", v.who.name).putString("issueOrder", v.order.name)
-            .putBoolean("issueDesc", v.desc).putString("issueGrouping", v.groupBy.name).apply()
+            .putBoolean("issueBoard", v.board).putStringSet("issueHidden", v.hidden)
+            .putBoolean("issueDesc", v.desc).putString("issueGrouping", v.listGrouping.name)
+            .putString("issueBoardGrouping", v.boardGrouping.name).apply()
     }
 
     fun loadIssues() {
@@ -987,16 +1003,85 @@ class Store(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val api = Api(p)
-            try { api.editIssue(i.key, fields); then?.invoke() } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            try {
+                api.editIssue(i.id, fields)
+                then?.invoke()
+                issueUndo(api, tr("Saved")) { api.editIssue(i.id, IssueRules.previousFields(i, fields.keys)) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
             readIssues(api)
         }
     }
 
     /** Swipe or tick: done, with Undo (back to the status it had). */
     fun issueDone(i: Issue) {
-        val was = i.status
         editIssue(i, mapOf("status" to "done"))
-        toast.value = Toast(tr("{key} done", "key" to i.key), undo = { editIssue(i.copy(status = "done"), mapOf("status" to was)) })
+    }
+
+    private fun issueUndo(api: Api, message: String, action: suspend () -> Unit) {
+        toast.value = Toast(message, undo = {
+            viewModelScope.launch {
+                try { action() } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+                readIssues(api)
+            }
+        })
+    }
+
+    fun deleteIssue(i: Issue) {
+        val api = Api(pairing.value ?: return)
+        if (offline.value) return
+        viewModelScope.launch {
+            try {
+                api.deleteIssue(i.id)
+                issueUndo(api, tr("Deleted “{text}”", "text" to i.text.take(40))) { api.restoreIssue(i.id) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            readIssues(api)
+        }
+    }
+
+    fun changeTag(before: IssueLabel?, name: String?, color: String?) {
+        val api = Api(pairing.value ?: return)
+        val list = issues.value ?: return
+        if (offline.value) return
+        if (name != null && list.labels.any { it != before && it.name.equals(name, true) }) {
+            toast.value = Toast(tr("This tag already exists."))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                if (name == null && before != null) {
+                    val members = list.issues.filter { before.name in it.labels }.map { it.id }.toSet()
+                    api.deleteIssueLabel(before.name)
+                    issueUndo(api, tr("Tags")) {
+                        api.setIssueLabel(before.name, before.color, null)
+                        api.issues().issues.filter { it.id in members && before.name !in it.labels }.forEach {
+                            api.editIssue(it.id, mapOf("labels" to it.labels + before.name))
+                        }
+                    }
+                } else if (name != null) {
+                    val saved = api.setIssueLabel(name, color, before?.name)
+                    issueUndo(api, tr("Tags")) {
+                        if (before == null) api.deleteIssueLabel(saved.name)
+                        else api.setIssueLabel(before.name, before.color, saved.name)
+                    }
+                }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            readIssues(api)
+        }
+    }
+
+    fun newIssueGroup(name: String, select: (String) -> Unit) {
+        val api = Api(pairing.value ?: return)
+        if (offline.value) return
+        viewModelScope.launch {
+            try {
+                val existing = issues.value?.groups?.firstOrNull { it.name.equals(name.trim(), true) }
+                if (existing != null) { select(existing.id); return@launch }
+                val g = api.addIssueGroup(name.trim())
+                readIssues(api)
+                select(g.id)
+                issueUndo(api, tr("New group")) { api.removeIssueGroup(g.id) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+        }
     }
 
     /** A new to-do (the + button). */
@@ -1008,7 +1093,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             try {
                 val i = api.addIssue(body)
                 readIssues(api)
-                toast.value = Toast(if (body["tidy"] == true) tr("{key} added: an agent files and labels it", "key" to i.key) else tr("{key} added", "key" to i.key))
+                issueUndo(api, if (body["tidy"] == true) tr("{key} added: an agent files and labels it", "key" to i.key) else tr("{key} added", "key" to i.key)) { api.deleteIssue(i.id) }
             } catch (e: Exception) {
                 toast.value = Toast(e.message ?: tr("Not added"))
             }

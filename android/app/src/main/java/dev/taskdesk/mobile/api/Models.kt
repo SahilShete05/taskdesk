@@ -677,7 +677,11 @@ data class ChatEvent(
     val priority: Int = 0,
 )
 /** One issue (server/issues.ts `Issue`, GET /api/issues). `assignee`: a person id, "agent" or null (nobody yet). */
+@Serializable data class IssueActivity(val at: Double = 0.0, val by: String = "", val text: String = "")
+@Serializable data class IssueSource(val url: String? = null, val github: String? = null, val linear: String? = null)
 @Serializable data class Issue(
+    val activity: List<IssueActivity> = emptyList(),
+    val ext: IssueSource? = null,
     val id: String = "",
     /** "TD-12": the group's key and a number. */
     val key: String = "",

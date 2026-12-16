@@ -404,6 +404,9 @@ class Api(private val pairing: Pairing) {
     /** A new to-do group (an existing one of that name comes back if there is one). */
     suspend fun addTodoGroup(name: String): TodoGroup = json.decodeFromString(TodoGroup.serializer(), send("/api/todos/groups", "POST", mapOf("name" to name)))
     /** Removes a group; its to-dos stay, without a group. */
+    suspend fun editTodoGroup(id: String, name: String, color: String) {
+        send("/api/todos/groups/$id", "POST", mapOf("name" to name, "color" to color))
+    }
     suspend fun deleteTodoGroup(id: String) { send("/api/todos/groups/$id", "DELETE") }
     /** "Let an agent do it": a new task does the to-do and ticks it. `todo`: `id` for an own to-do or an issue, `task` +
      *  `index` for one of a done card. `note`: the person's own text along with it. */
@@ -414,6 +417,14 @@ class Api(private val pairing: Pairing) {
     suspend fun issues(): IssueList = json.decodeFromString(IssueList.serializer(), send("/api/issues"))
     /** `tidy`: a quick add without group or labels; a small model names, files and labels it (the web's quick add). */
     suspend fun addIssue(body: Map<String, Any?>): Issue = json.decodeFromString(Issue.serializer(), send("/api/issues", "POST", body))
+    suspend fun setIssueLabel(name: String, color: String?, was: String?): IssueLabel =
+        json.decodeFromString(IssueLabel.serializer(), send("/api/issues/labels", "POST", mapOf("name" to name, "was" to was, "color" to color)))
+    suspend fun deleteIssueLabel(name: String) { send("/api/issues/labels/${android.net.Uri.encode(name)}", "DELETE") }
+    suspend fun deleteIssue(id: String) { send("/api/issues/$id", "DELETE") }
+    suspend fun restoreIssue(id: String) { send("/api/issues/restore", "POST", mapOf("issue" to mapOf("id" to id))) }
+    suspend fun addIssueGroup(name: String): IssueGroup =
+        json.decodeFromString(IssueGroup.serializer(), send("/api/issues/groups", "POST", mapOf("name" to name)))
+    suspend fun removeIssueGroup(id: String) { send("/api/issues/groups/$id", "DELETE") }
     suspend fun editIssue(key: String, body: Map<String, Any?>): Issue =
         json.decodeFromString(Issue.serializer(), send("/api/issues/" + java.net.URLEncoder.encode(key, "UTF-8"), "POST", body))
 

@@ -267,6 +267,8 @@ struct OwnTodo: Codable, Hashable, Identifiable {
 }
 struct TodosPage: Codable { var todos: [OwnTodo]; var groups: [TodoGroup] }
 /// Issues (server/issues.ts, docs/todos.md): the to-dos grown into an issue tracker, shared with the team.
+struct IssueActivity: Codable, Hashable { var at: Double; var by: String; var text: String? }
+struct IssueSource: Codable, Hashable { var url: String?; var github: String?; var linear: String? }
 struct Issue: Codable, Hashable, Identifiable {
     var id: String; var key: String; var text: String; var notes: String?
     /// backlog, todo, progress, review, done, canceled (web/issues.ts ISSUE_STATUSES).
@@ -283,6 +285,9 @@ struct Issue: Codable, Hashable, Identifiable {
     var order: Double?
     var doneAt: Double?
     var at: Double; var updatedAt: Double
+    var activity: [IssueActivity]? = nil
+    var ext: IssueSource? = nil
+    var remind: [Int]? = nil
 }
 struct IssueGroup: Codable, Hashable, Identifiable { var id: String; var name: String; var color: String; var key: String; var shared: Bool? }
 struct IssueLabel: Codable, Hashable { var name: String; var color: String }
@@ -1491,6 +1496,20 @@ struct API {
     func issues() async throws -> IssueList { try JSONDecoder().decode(IssueList.self, from: await send("/api/issues", timeout: 6)) }
     func issues(etag: String?) async throws -> (value: IssueList?, etag: String?) { try await polled("/api/issues", IssueList.self, etag: etag) }
     func addIssue(_ body: [String: Any]) async throws -> Issue { try JSONDecoder().decode(Issue.self, from: await send("/api/issues", method: "POST", body: body)) }
+    func editTodoGroup(_ id: String, name: String, color: String) async throws {
+        _ = try await send("/api/todos/groups/\(id)", method: "POST", body: ["name": name, "color": color])
+    }
+    func setIssueLabel(_ tag: IssueLabel, was: String? = nil) async throws -> IssueLabel {
+        var body = ["name": tag.name, "color": tag.color]
+        body["was"] = was
+        return try JSONDecoder().decode(IssueLabel.self, from: await send("/api/issues/labels", method: "POST", body: body))
+    }
+    func deleteIssueLabel(_ name: String) async throws {
+        guard let part = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { throw URLError(.badURL) }
+        _ = try await send("/api/issues/labels/\(part)", method: "DELETE")
+    }
+    func deleteIssue(_ id: String) async throws { _ = try await send("/api/issues/\(id)", method: "DELETE") }
+    func restoreIssue(_ id: String) async throws { _ = try await send("/api/issues/restore", method: "POST", body: ["issue": ["id": id]]) }
     func editIssue(_ ref: String, _ body: [String: Any]) async throws { _ = try await send("/api/issues/\(ref.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ref)", method: "POST", body: body) }
     func addTodoGroup(_ name: String) async throws -> TodoGroup { try JSONDecoder().decode(TodoGroup.self, from: await send("/api/todos/groups", method: "POST", body: ["name": name])) }
     func deleteTodoGroup(_ id: String) async throws { _ = try await send("/api/todos/groups/\(id)", method: "DELETE") }
@@ -1950,6 +1969,11 @@ struct API {
     static func newTaskKey(_ id: String) -> String { "new-task:\(id)" }
     /// A fresh Idempotency-Key for one send.
     static func newKey() -> String { "ios-" + UUID().uuidString.lowercased() }
+
+    /// Fetches a single task (e.g. an archived chat opened from a to-do).
+    func task(_ id: String) async throws -> TaskItem {
+        try JSONDecoder().decode(TaskItem.self, from: await send("/api/tasks/\(API.pathPart(id))", timeout: 8))
+    }
 
     /// Whether a new task the app sent has started after all (its answer was lost): the server knows its id.
     /// nil: that cannot be told now either.

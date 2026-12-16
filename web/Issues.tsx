@@ -289,6 +289,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
   const [shutLanes, setShutLanes] = useState<string[]>(() => (store.get("issues:folded") ?? "").split(",").filter(Boolean));
   useEffect(() => store.set("issues:folded", shutLanes.join(",")), [shutLanes]);
   const toggleFold = (id: string) => setShutLanes((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
+  const [tagsOpen, setTagsOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [addingAt, setAddingAt] = useState<string | null>(null);
   // The one way to add a to-do from the top: New to-do (C, ⇧T). In the list a slim row above it (Esc or leaving it empty
@@ -635,7 +636,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
           }
           return;
         }
-        if (orderOpen || groupsOpen || addingAt) return take(), setOrderOpen(false), setGroupsOpen(false), setAddingAt(null);
+        if (orderOpen || tagsOpen || groupsOpen || addingAt) return take(), setOrderOpen(false), setTagsOpen(false), setGroupsOpen(false), setAddingAt(null);
         if (s.open) return take(), setOpen(null);
         return;
       }
@@ -675,7 +676,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
     };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [edit, check, remove, me, side, orderOpen, groupsOpen, addingAt]);
+  }, [edit, check, remove, me, side, orderOpen, tagsOpen, groupsOpen, addingAt]);
 
   // Drag and drop on the board.
   const [drag, setDrag] = useState<string | null>(null);
@@ -1270,7 +1271,8 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem onSelect={() => setStyle(simple ? "advanced" : "simple")}>{simple ? tr("Advanced to-dos: board, status, priority") : tr("Simple checklist")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setGroupsOpen(true)}>{tr("Groups…")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { setGroupsOpen(false); setTagsOpen(true); }}>{tr("Manage tags")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { setTagsOpen(false); setGroupsOpen(true); }}>{tr("Groups…")}</DropdownMenuItem>
             {/* Import to-dos lives in Settings › To-dos (web/TodoSettings.tsx); the menu opens it there. */}
             <DropdownMenuItem onSelect={() => void (location.hash = "#/settings/todo-import")}>{tr("Import to-dos…")}</DropdownMenuItem>
           </DropdownMenuContent>
@@ -1309,6 +1311,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
           />
         )}
       </div>
+      {tagsOpen && data && <TagsPanel data={data} onClose={() => setTagsOpen(false)} flash={flash} />}
       {groupsOpen && data && <GroupsPanel data={data} multi={multi} onClose={() => setGroupsOpen(false)} onReload={load} flash={flash} />}
     </section>
   );
@@ -1907,6 +1910,69 @@ function GroupsPanel({ data, multi, onClose, onReload, flash }: { data: IssueLis
         </div>
       ))}
       {!data.groups.length && <Empty size="sm" center boxed>{tr("No groups yet: + next to the group chips adds one.")}</Empty>}
+    </div>
+  );
+}
+
+function TagsPanel({ data, onClose, flash }: { data: IssueList; onClose: () => void; flash: (message: string, opts?: { undo?: boolean }) => void }) {
+  const tr = useT();
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  type Tag = IssueList["labels"][number];
+  async function change(before?: Tag, after?: { name: string; color?: string }) {
+    if (busy || (after && !after.name.trim())) return;
+    if (after && data.labels.some((l) => l !== before && l.name.toLowerCase() === after.name.trim().toLowerCase())) {
+      flash(tr("This tag already exists."));
+      return;
+    }
+    const members = before ? data.issues.filter((i) => i.labels.includes(before.name)).map((i) => i.id) : [];
+    setBusy(true);
+    try {
+      await undoable(tr("Tags"), async () => {
+        if (after) return api.setIssueLabel({ ...after, was: before?.name });
+        await api.deleteIssueLabel(before!.name);
+      }, async (saved) => {
+        if (!before && saved) await api.deleteIssueLabel(saved.name);
+        if (before) {
+          await api.setIssueLabel({ ...before, was: saved?.name });
+          if (!saved) {
+            const fresh = await api.issues();
+            for (const i of fresh.issues) {
+              if (members.includes(i.id) && !i.labels.includes(before.name)) await api.editIssue(i.id, { labels: [...i.labels, before.name] });
+            }
+          }
+        }
+        reloadTodos();
+      });
+      if (!before) setName("");
+      reloadTodos();
+      flash(tr("Tags"), { undo: true });
+    } catch (e) { flash((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="is-groups" role="region" aria-label={tr("Manage tags")}>
+      <header>
+        <div className="is-groups-title"><b>{tr("Manage tags")}</b></div>
+        <IconButton label={tr("Close")} tip={tr("Close · esc")} onClick={onClose}><I.close /></IconButton>
+      </header>
+      <form className="is-grow" onSubmit={(e) => { e.preventDefault(); void change(undefined, { name }); }}>
+        <Input className="is-inline-input" value={name} maxLength={30} placeholder={tr("New tag")} aria-label={tr("New tag")} onChange={(e) => setName(e.target.value)} />
+        <Button type="submit" size="sm" disabled={busy || !name.trim()}>{tr("Add")}</Button>
+      </form>
+      {data.labels.map((tag) => (
+        <div key={tag.name} className="is-grow">
+          <RadioGroup className="is-colors" value={tag.color} disabled={busy} onValueChange={(color) => void change(tag, { ...tag, color })} aria-label={tr("Colour")}>
+            {GROUP_COLORS.map((c) => <RadioGroupItem key={c} value={c} style={{ background: c }} aria-label={tr("Colour {c}", { c })} />)}
+          </RadioGroup>
+          <Input className="is-inline-input" maxLength={30} defaultValue={tag.name} aria-label={tr("Name")} onBlur={(e) => {
+            const value = e.target.value.trim();
+            e.target.value = tag.name;
+            if (value && value !== tag.name) void change(tag, { ...tag, name: value });
+          }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          <IconButton disabled={busy} label={tr("Remove {name}", { name: tag.name })} tip={tr("Remove {name}", { name: tag.name })} onClick={() => void change(tag)}><I.trash /></IconButton>
+        </div>
+      ))}
     </div>
   );
 }

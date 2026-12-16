@@ -1,5 +1,15 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package dev.taskdesk.mobile.ui
 
+import android.content.ClipData
+import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragAndDropTransferData
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.runtime.rememberUpdatedState
 import dev.taskdesk.mobile.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -93,6 +103,7 @@ import dev.taskdesk.mobile.IssueRules
 import dev.taskdesk.mobile.Store
 import dev.taskdesk.mobile.TodoRules
 import dev.taskdesk.mobile.api.Issue
+import dev.taskdesk.mobile.api.IssueLabel
 import dev.taskdesk.mobile.api.IssueList
 import dev.taskdesk.mobile.api.TaskItem
 import androidx.compose.foundation.border
@@ -102,6 +113,9 @@ import kotlinx.coroutines.launch
 
 /** What the To-dos tab does. */
 class IssueActions(
+    val changeTag: (IssueLabel?, String?, String?) -> Unit,
+    val delete: (Issue) -> Unit,
+    val newGroup: (String, (String) -> Unit) -> Unit,
     val view: (Store.IssueView) -> Unit,
     val edit: (Issue, Map<String, Any?>) -> Unit,
     val done: (Issue) -> Unit,
@@ -119,8 +133,8 @@ class IssueActions(
  * The To-dos tab (docs/todos.md, the web's To-dos page): things people do, in the person's style (`simple`, their
  * `todoStyle`). Simple, the default: a plain checklist by due date (Overdue, Today, Next 7 days, Later, No date), a
  * circle ticks it (struck through for 3 s, then down to a folded Done). Advanced: one list in sections by the
- * grouping, "Who does it" by default (I do it, Todo, Done folded; the web board's lanes), with Display. Like Linear's
- * phone app it has no board. Mine · Everyone only with several people, group chips
+ * grouping, status by default, or a board grouped by who does it. Like Linear's
+ * phone app it starts in list view. Board columns scroll horizontally. Mine · Everyone only with several people, group chips
  * once groups exist, search. What agents do never shows (IssueRules.forPeople).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,6 +157,8 @@ fun IssuesScreen(
     // Ticked in the simple list a moment ago: struck through in their place for 3 s, then down to Done.
     var justDone by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
+    var tagsOpen by remember { mutableStateOf(false) }
+    if (tagsOpen) TagsDialog(list.labels, { tagsOpen = false }, actions.changeTag)
     var more by remember { mutableStateOf(false) }
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -153,8 +169,9 @@ fun IssuesScreen(
     var adding by remember { mutableStateOf(false) }
     var display by remember { mutableStateOf(false) }
     val ctx = IssueRules.GroupCtx(list.me, list.people.map { it.id }, list.groups.map { it.id }, list.labels.map { it.name })
-    val cmp = IssueRules.sorter(view.order, view.desc)
+    var draft by remember { mutableStateOf<IssueDefaults?>(null) }
     // The lanes shown as sections under the filter (web/issues.ts boardLaneIds): with several people Mine has no Todo.
+    LaunchedEffect(view.groupBy, view.board) { showOlder = false }
     val shownLanes = IssueRules.boardLanes(view.who, team)
     val byTaskId = remember(tasks) { tasks.associateBy { it.id } }
     // The group chips: under Mine with several people only the groups with a to-do of mine on screen, Done counted
@@ -163,8 +180,18 @@ fun IssuesScreen(
     val mineIds = IssueRules.mineGroupIds(IssueRules.filter(list.issues, view.who, null, query, list.me, team, simple), view.who, list.me, team, simple,
         windowMs = if (!simple && showOlder) Double.POSITIVE_INFINITY else doneMs)
     val chipGroups = list.groups.filter { mineIds?.contains(it.id) ?: true }
-    LaunchedEffect(chipGroups.map { it.id }) { if (group != null && chipGroups.none { it.id == group }) group = null }
-    val shown = IssueRules.filter(list.issues, view.who, group?.takeIf { g -> chipGroups.any { it.id == g } }, query, list.me, team, simple)
+    val noGroup = mineIds?.contains("none") ?: list.issues.any { it.group.isNullOrEmpty() }
+    val validGroup = group?.takeIf { id -> if (id == "none") noGroup else chipGroups.any { it.id == id } }
+    LaunchedEffect(group, validGroup) { if (group != validGroup) group = validGroup }
+    val shown = IssueRules.filter(list.issues, view.who, validGroup, query, list.me, team, simple)
+    var newGroup by remember { mutableStateOf(false) }
+    if (newGroup) NewGroupDialog(tr("Name"), onDismiss = { newGroup = false }) { name ->
+        newGroup = false
+        actions.newGroup(name) { id ->
+            if (mineIds == null) group = id
+            else { draft = IssueDefaults("todo", list.me, id); adding = true }
+        }
+    }
 
     Scaffold(
         containerColor = p.bg,
@@ -178,6 +205,7 @@ fun IssuesScreen(
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                         Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, if (searching) tr("Close the search") else tr("Search to-dos"))
                     }
+
                     if (simple) {
                         // The simple list has no Display options: only the way to the advanced page (web: More ›).
                         Box {
@@ -213,23 +241,25 @@ fun IssuesScreen(
                 )
             }
             // The groups (once there are any); whose to-dos is the filter menu in the top bar.
-            if (chipGroups.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                chipGroups.forEach { g ->
-                    FilterChip(
-                        selected = group == g.id, onClick = { group = if (group == g.id) null else g.id },
-                        label = { Text(g.name) },
-                        leadingIcon = { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) },
-                    )
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (chipGroups.isNotEmpty() || noGroup) {
+                    FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("All")) })
+                    chipGroups.forEach { g ->
+                        FilterChip(
+                            selected = group == g.id, onClick = { group = if (group == g.id) null else g.id },
+                            label = { Text(g.name) },
+                            leadingIcon = { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) },
+                        )
+                    }
+                    if (noGroup) FilterChip(selected = group == "none", onClick = { group = "none" }, label = { Text(tr("No group")) })
+                }
+                if (!offline) {
+                    IconButton(onClick = { newGroup = true }) { Icon(Icons.Filled.Add, tr("New group")) }
+                    TextButton(onClick = { tagsOpen = true }) { Text(tr("Manage tags")) }
                 }
             }
             if (offline) Text(tr("Offline · view only"), color = p.inkFaint, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
-            val row: @Composable (Issue) -> Unit = { i ->
-                // A card with room to the screen's edges (16 dp, like the chips above it).
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).border(0.5.dp, p.line, RoundedCornerShape(12.dp))) {
-                    IssueSwipeRow(i, list, enabled = !offline, onDone = { actions.done(i) }, onReopen = { actions.edit(i, mapOf("status" to "todo")) }, onStatus = { s -> if (s == "done") actions.done(i) else actions.edit(i, mapOf("status" to s)) }) { editing = i.id }
-                }
-            }
             if (simple) {
                 // The simple checklist (web/Issues.tsx `simpleList`): a just ticked one keeps its place for 3 s.
                 fun check(i: Issue) {
@@ -248,7 +278,9 @@ fun IssuesScreen(
                 val others = IssueRules.othersShown(shown, list.me)
                 val simpleRow: @Composable (Issue) -> Unit = { i ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).border(0.5.dp, p.line, RoundedCornerShape(12.dp))) {
-                        SimpleIssueRow(i, list, ticked = IssueRules.closed(i) || i.id in justDone, showGroup = group == null, others = others, enabled = !offline, onTick = { check(i) }) { editing = i.id }
+                        SimpleIssueRow(i, list, ticked = IssueRules.closed(i) || i.id in justDone, showGroup = group == null, others = others, enabled = !offline, onTick = { check(i) }, agentStatus = i.agentTask?.let { byTaskId[it]?.status },
+                            onAgent = i.agentTask?.let { id -> { actions.openTask(id) } }
+                                ?: if (offline || handing != null || IssueRules.closed(i)) null else ({ actions.handOff(i, null) })) { editing = i.id }
                     }
                 }
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -277,69 +309,32 @@ fun IssuesScreen(
                     }
                     item("end") { Spacer(Modifier.height(88.dp)) }
                 }
-            } else if (view.groupBy == IssueRules.GroupBy.WHO) {
-                // Grouped by who does it (the web board's lanes as sections, web/issues.ts boardLaneIds): I do it (We do
-                // it under Everyone), Todo (not under Mine with several people), Done folded with the last 14 days.
-                val order = listOf(IssueRules.Lane.PEOPLE) + listOfNotNull(IssueRules.Lane.BACKLOG.takeIf { it in shownLanes }) + IssueRules.Lane.DONE
-                LazyColumn(Modifier.fillMaxSize()) {
-                    order.forEach { l ->
-                        val all = IssueRules.lane(shown, l, view.order, view.desc)
-                        val items = if (l == IssueRules.Lane.DONE && !showOlder) all.filter { IssueRules.recentDone(it, windowMs = doneMs) } else all
-                        if (all.isEmpty() && l != IssueRules.Lane.PEOPLE) return@forEach
-                        val done = l == IssueRules.Lane.DONE
-                        item("h-${l.name}") {
-                            Row(
-                                Modifier.fillMaxWidth().then(if (done) Modifier.clickable { openDone = !openDone } else Modifier).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                when (l) {
-                                    IssueRules.Lane.PEOPLE -> Icon(Icons.Filled.Person, null, tint = p.inkMuted, modifier = Modifier.size(14.dp))
-                                    IssueRules.Lane.BACKLOG -> StatusGlyph("backlog")
-                                    IssueRules.Lane.DONE -> StatusGlyph("done")
-                                }
-                                Text(IssueRules.laneName(l, view.who, team), style = MaterialTheme.typography.labelLarge, color = p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${if (done) items.size else all.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
-                                if (done) Icon(if (openDone) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (openDone) tr("Hide done to-dos") else tr("Show done to-dos"), tint = p.inkFaint, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        if (l == IssueRules.Lane.PEOPLE && all.isEmpty()) item("empty") { Empty(if (query.isNotBlank()) tr("No to-do matches.") else tr("Nothing to do.")) }
-                        if (!done || openDone) {
-                            items(items, key = { "${l.name}/${it.id}" }) { row(it) }
-                            if (done && all.size > items.size) item("older") {
-                                TextButton(onClick = { showOlder = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(tr("Show {n} older", "n" to all.size - items.size), color = p.inkMuted) }
-                            }
-                            if (done && showOlder && all.any { !IssueRules.recentDone(it, windowMs = doneMs) }) item("recent") {
-                                TextButton(onClick = { showOlder = false }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(tr("Only the last 14 days"), color = p.inkMuted) }
-                            }
-                        }
-                    }
-                    item("end") { Spacer(Modifier.height(88.dp)) }
-                }
             } else {
-                // The list: one section per group; under Status, Done and Won't do fold below. Done ones for 14 days.
-                val byStatus = view.groupBy == IssueRules.GroupBy.STATUS
-                val sections = IssueRules.groupIssues(shown.filter { IssueRules.recentEnough(it, windowMs = doneMs) }, view.groupBy, ctx, IssueRules.doneLast(cmp))
-                LazyColumn(Modifier.fillMaxSize()) {
-                    if (shown.none { !IssueRules.closed(it) }) item("empty") {
-                        Empty(if (query.isNotBlank()) tr("No to-do matches.") else if (team && view.who == IssueRules.Who.MINE) tr("Nothing for you to do.") else tr("Nothing to do."))
+                val columns = if (view.groupBy == IssueRules.GroupBy.WHO) {
+                    val lanes = if (view.board) shownLanes else listOf(IssueRules.Lane.PEOPLE, IssueRules.Lane.BACKLOG, IssueRules.Lane.DONE).filter { it in shownLanes }
+                    lanes.map { lane ->
+                        val rows = IssueRules.lane(shown, lane, view.order, view.desc)
+                        IssueColumn(lane.name, IssueRules.laneName(lane, view.who, team), rows)
                     }
-                    sections.forEach { (s, rows) ->
-                        val folds = byStatus && (s == "done" || s == "canceled")
-                        if (view.groupBy != IssueRules.GroupBy.NONE) item("h-$s") {
-                            Row(
-                                Modifier.fillMaxWidth().then(if (folds) Modifier.clickable { openDone = !openDone } else Modifier).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                GroupGlyph(view.groupBy, s, list)
-                                Text(IssueRules.groupName(view.groupBy, s, list), style = MaterialTheme.typography.labelLarge, color = p.ink, fontWeight = FontWeight.SemiBold)
-                                Text("${rows.size}", style = MaterialTheme.typography.labelLarge, color = p.inkFaint)
-                                if (folds) Icon(if (openDone) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight, if (openDone) tr("Hide done to-dos") else tr("Show done to-dos"), tint = p.inkFaint, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        // A to-do with several labels is in each label's section, so keys carry the section.
-                        if (!folds || openDone) items(rows, key = { "$s/${it.id}" }) { row(it) }
+                } else {
+                    IssueRules.groupIssues(shown, view.groupBy, ctx, IssueRules.doneLast(IssueRules.sorter(view.order, view.desc)),
+                        empty = view.board && view.groupBy in IssueRules.FIXED_KEYS)
+                        .filterNot { (key, rows) -> key == "canceled" && rows.isEmpty() }
+                        .map { (key, rows) -> IssueColumn(key, IssueRules.groupName(view.groupBy, key, list), rows) }
+                }
+                AdvancedIssues(columns, list, view, offline, doneMs, showOlder, { showOlder = !showOlder },
+                    open = { editing = it.id }, actions = actions) { col ->
+                    val by = view.groupBy
+                    val status = when {
+                        by == IssueRules.GroupBy.STATUS -> col.key
+                        by == IssueRules.GroupBy.WHO && col.key != "PEOPLE" -> col.key.lowercase()
+                        else -> "todo"
                     }
-                    item("end") { Spacer(Modifier.height(88.dp)) }
+                    draft = IssueDefaults(status, if (status == "backlog") null else list.me,
+                        if (by == IssueRules.GroupBy.GROUP) col.key.ifEmpty { null } else validGroup?.takeUnless { it == "none" },
+                        if (by == IssueRules.GroupBy.PRIORITY) col.key.toInt() else 0,
+                        if (by == IssueRules.GroupBy.LABEL && col.key != IssueRules.NO_LABEL) listOf(col.name) else emptyList())
+                    adding = true
                 }
             }
         }
@@ -348,25 +343,26 @@ fun IssuesScreen(
     if (display) DisplaySheet(view, onDismiss = { display = false }, onSimple = { display = false; actions.setStyle("simple") }) { actions.view(it) }
 
     editing?.let { id -> list.issues.firstOrNull { it.id == id } }?.let { i ->
-        IssueEditor(i, list, byTaskId, simple = simple, offline = offline, onDismiss = { editing = null },
+        IssueEditor(i, list, byTaskId, actions, simple = simple, offline = offline, onDismiss = { editing = null },
             onOpenTask = { t -> editing = null; actions.openTask(t) },
             onHandOff = if (handing == null) ({ note -> editing = null; actions.handOff(i, note) }) else null,
         ) { fields ->
             editing = null
-            actions.edit(i, fields)
+            if (fields.isNotEmpty()) actions.edit(i, fields)
         }
     }
     if (adding) {
         // Simple, alone or under Mine: for me (web/issues.ts quickAddHow); under Everyone the backlog.
         val forMe = simple || !team || view.who == IssueRules.Who.MINE
-        IssueEditor(null, list, byTaskId, simple = simple, offline = offline, onDismiss = { adding = false }, onOpenTask = {},
-            defaults = IssueDefaults(
+        IssueEditor(null, list, byTaskId, actions, simple = simple, offline = offline, onDismiss = { adding = false; draft = null }, onOpenTask = {},
+            defaults = draft ?: IssueDefaults(
                 status = if (forMe) "todo" else "backlog",
                 assignee = if (forMe) list.me else null,
-                group = group,
+                group = validGroup?.takeUnless { it == "none" },
             ),
         ) { fields ->
             adding = false
+            draft = null
             actions.add(fields)
         }
     }
@@ -375,7 +371,7 @@ fun IssuesScreen(
 /** One row of the simple list: a circle to tick, the title (struck through once ticked), the due date, the group
  *  (while all groups show) and who does it only when a to-do on screen is someone else's. */
 @Composable
-private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup: Boolean, others: Boolean, enabled: Boolean, onTick: () -> Unit, onClick: () -> Unit) {
+private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup: Boolean, others: Boolean, enabled: Boolean, onTick: () -> Unit, agentStatus: String?, onAgent: (() -> Unit)?, onClick: () -> Unit) {
     val p = LocalPalette.current
     val tickLabel = if (ticked) tr("Mark as not done") else tr("Mark as done")
     Row(Modifier.fillMaxWidth().background(p.surface).clickable(onClick = onClick).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -405,6 +401,13 @@ private fun SimpleIssueRow(i: Issue, list: IssueList, ticked: Boolean, showGroup
                 if (others) Text(IssueRules.assigneeName(i.assignee, list.me, list.people), style = MaterialTheme.typography.labelSmall, color = p.inkMuted, maxLines = 1)
             }
         }
+        if (onAgent != null) IconButton(onClick = onAgent) {
+            if (i.agentTask == null) Icon(Icons.Filled.PlayArrow, tr("Let an agent do it"))
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.PlayArrow, tr("Open the agent's chat"), tint = p.live)
+                Text(agentStatus ?: tr("Chat"), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -416,12 +419,16 @@ private fun DisplaySheet(view: Store.IssueView, onDismiss: () -> Unit, onSimple:
     val p = LocalPalette.current
     val head: @Composable (String) -> Unit = { Text(it, style = MaterialTheme.typography.labelLarge, color = p.inkMuted, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
             Text(tr("Display"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = p.ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!view.board, { onChange(view.copy(board = false)) }, { Text(tr("List")) })
+                FilterChip(view.board, { onChange(view.copy(board = true)) }, { Text(tr("Board")) })
+            }
             head(tr("Grouping"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IssueRules.GroupBy.entries.forEach { g ->
-                    FilterChip(selected = view.groupBy == g, onClick = { onChange(view.copy(groupBy = g)) }, label = { Text(g.label) })
+                IssueRules.GroupBy.forLayout(view.board).forEach { g ->
+                    FilterChip(selected = view.groupBy == g, onClick = { onChange(if (view.board) view.copy(boardGrouping = g) else view.copy(listGrouping = g)) }, label = { Text(g.label) })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -437,9 +444,16 @@ private fun DisplaySheet(view: Store.IssueView, onDismiss: () -> Unit, onSimple:
                     FilterChip(selected = view.order == o, onClick = { onChange(view.copy(order = o)) }, label = { Text(o.label) })
                 }
             }
-            val default = Store.IssueView(who = view.who)
-            if (view.order != default.order || view.desc || view.groupBy != default.groupBy) {
-                TextButton(onClick = { onChange(view.copy(order = default.order, desc = false, groupBy = default.groupBy)) }, modifier = Modifier.padding(top = 8.dp)) {
+            head(tr("Display properties"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                mapOf("priority" to tr("Priority"), "status" to tr("Status"), "labels" to tr("Labels"), "due" to tr("Due date"),
+                    "group" to tr("Group"), "assignee" to tr("Who does it"), "task" to tr("Chat")).forEach { (id, label) ->
+                    FilterChip(id !in view.hidden, { onChange(view.copy(hidden = if (id in view.hidden) view.hidden - id else view.hidden + id)) }, { Text(label) })
+                }
+            }
+            val default = Store.IssueView(who = view.who, board = view.board)
+            if (view != default) {
+                TextButton(onClick = { onChange(default) }, modifier = Modifier.padding(top = 8.dp)) {
                     Text(tr("Reset to default"), color = p.inkMuted)
                 }
             }
@@ -454,6 +468,11 @@ private fun DisplaySheet(view: Store.IssueView, onDismiss: () -> Unit, onSimple:
 private fun GroupGlyph(by: IssueRules.GroupBy, key: String, list: IssueList) {
     when (by) {
         IssueRules.GroupBy.STATUS -> StatusGlyph(key)
+        IssueRules.GroupBy.WHO -> when (key) {
+            "DONE" -> StatusGlyph("done")
+            "BACKLOG" -> StatusGlyph("backlog")
+            else -> Icon(Icons.Filled.Person, null, tint = LocalPalette.current.inkMuted, modifier = Modifier.size(14.dp))
+        }
         IssueRules.GroupBy.PRIORITY -> PriorityGlyph(key.toIntOrNull() ?: 0)
         IssueRules.GroupBy.GROUP -> Box(Modifier.size(8.dp).background(groupColor(list.groups.firstOrNull { it.id == key }?.color.orEmpty(), LocalPalette.current.inkFaint), CircleShape))
         IssueRules.GroupBy.LABEL -> if (key != IssueRules.NO_LABEL) Box(Modifier.size(8.dp).background(groupColor(list.labels.firstOrNull { it.name.lowercase() == key }?.color.orEmpty(), LocalPalette.current.inkFaint), CircleShape))
@@ -469,7 +488,7 @@ private fun Empty(text: String) {
 /** A row that a swipe to the right marks done (or opens again when it is closed). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun IssueSwipeRow(i: Issue, list: IssueList, enabled: Boolean, onDone: () -> Unit, onReopen: () -> Unit, onStatus: (String) -> Unit, onClick: () -> Unit) {
+private fun IssueSwipeRow(i: Issue, list: IssueList, hidden: Set<String>, enabled: Boolean, onDone: () -> Unit, onReopen: () -> Unit, onStatus: (String) -> Unit, onClick: () -> Unit) {
     val p = LocalPalette.current
     val closed = IssueRules.closed(i)
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
@@ -489,36 +508,39 @@ private fun IssueSwipeRow(i: Issue, list: IssueList, enabled: Boolean, onDone: (
             }
         },
     ) {
-        IssueRow(i, list, onStatus = if (enabled) onStatus else null, onClick = onClick)
+        IssueRow(i, list, hidden = hidden, onStatus = if (enabled) onStatus else null, onClick = onClick)
     }
 }
 
 /** One issue: its status circle (a tap picks the status, like Linear's phone app; the web's row has the same circle),
  *  then the title; below the priority (when set), key, who does it, the due date, labels and group. */
 @Composable
-fun IssueRow(i: Issue, list: IssueList, onStatus: ((String) -> Unit)? = null, onClick: () -> Unit) {
+fun IssueRow(i: Issue, list: IssueList, hidden: Set<String> = emptySet(), onStatus: ((String) -> Unit)? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val closed = IssueRules.closed(i)
     var picking by remember { mutableStateOf(false) }
+    val showStatus = "status" !in hidden
     Row(Modifier.fillMaxWidth().background(p.surface).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.Top) {
-        // A 44 dp target around the 18 dp circle.
-        Box(
-            Modifier.size(44.dp).then(if (onStatus != null) Modifier.clickable(onClickLabel = tr("Status")) { picking = true } else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
-            StatusGlyph(i.status, size = 18)
-            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                IssueRules.STATUSES.forEach { s ->
-                    DropdownMenuItem(
-                        text = { Text(IssueRules.name(s), fontWeight = if (s == i.status) FontWeight.SemiBold else null) },
-                        leadingIcon = { StatusGlyph(s, size = 16) },
-                        onClick = { picking = false; if (s != i.status) onStatus?.invoke(s) },
-                    )
+        if (showStatus) {
+            // A 44 dp target around the 18 dp circle.
+            Box(
+                Modifier.size(44.dp).then(if (onStatus != null) Modifier.clickable(onClickLabel = tr("Status")) { picking = true } else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                StatusGlyph(i.status, size = 18)
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                    IssueRules.STATUSES.forEach { s ->
+                        DropdownMenuItem(
+                            text = { Text(IssueRules.name(s), fontWeight = if (s == i.status) FontWeight.SemiBold else null) },
+                            leadingIcon = { StatusGlyph(s, size = 16) },
+                            onClick = { picking = false; if (s != i.status) onStatus?.invoke(s) },
+                        )
+                    }
                 }
             }
+            Spacer(Modifier.width(4.dp))
         }
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f).padding(top = 10.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f).padding(start = if (showStatus) 0.dp else 8.dp, top = 10.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(
                     i.text, color = if (closed) p.inkFaint else p.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -527,22 +549,23 @@ fun IssueRow(i: Issue, list: IssueList, onStatus: ((String) -> Unit)? = null, on
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The priority only when one is set (the web's cards do the same); then Linear's key.
-                if (i.priority > 0) PriorityGlyph(i.priority)
+                if (i.priority > 0 && "priority" !in hidden) PriorityGlyph(i.priority)
+                if ("task" !in hidden && (i.agentTask != null || i.taskId != null)) Text(tr("Chat"), style = MaterialTheme.typography.labelSmall)
                 Text(i.key, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1)
-                if (i.assignee != null || list.people.size > 1)
+                if ("assignee" !in hidden && (i.assignee != null || list.people.size > 1))
                     Text(IssueRules.assigneeName(i.assignee, list.me, list.people), style = MaterialTheme.typography.labelSmall, color = p.inkMuted)
-                if (!closed) i.due?.let { d ->
+                if (!closed && "due" !in hidden) i.due?.let { d ->
                     val (text, tone) = TodoRules.label(d)
                     Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = toneColor(tone))
                     if (!i.remind.isNullOrEmpty()) Icon(Icons.Filled.Notifications, tr("Reminders"), tint = toneColor(tone), modifier = Modifier.size(12.dp))
                 }
-                i.labels.take(3).forEach { l ->
+                if ("labels" !in hidden) i.labels.take(3).forEach { l ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(6.dp).background(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), CircleShape))
                         Text(l, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, modifier = Modifier.padding(start = 3.dp))
                     }
                 }
-                list.groups.firstOrNull { it.id == i.group }?.let { g ->
+                if ("group" !in hidden) list.groups.firstOrNull { it.id == i.group }?.let { g ->
                     Text(g.name, style = MaterialTheme.typography.labelSmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -638,6 +661,7 @@ private fun IssueEditor(
     issue: Issue?,
     list: IssueList,
     byTaskId: Map<String, TaskItem>,
+    actions: IssueActions,
     simple: Boolean,
     offline: Boolean,
     onDismiss: () -> Unit,
@@ -657,9 +681,19 @@ private fun IssueEditor(
     var labels by remember { mutableStateOf((issue?.labels ?: defaults?.labels).orEmpty().toSet()) }
     var due by remember { mutableStateOf(issue?.due) }
     var remind by remember { mutableStateOf(issue?.remind.orEmpty().toSet()) }
-    val from = issue?.taskId?.let(byTaskId::get)
-    // The agent's task while it is live (in the list, not archived).
-    val agent = issue?.agentTask?.let(byTaskId::get)?.takeIf { it.status != "archived" }
+    val from = issue?.taskId
+    // Archived tasks may be absent from the active list.
+    val agent = issue?.agentTask
+    var newGroup by remember { mutableStateOf(false) }
+    var newTag by remember { mutableStateOf(false) }
+    if (newGroup) NewGroupDialog(tr("Name"), onDismiss = { newGroup = false }) { name ->
+        newGroup = false
+        actions.newGroup(name) { group = it }
+    }
+    if (newTag) NameColorDialog(tr("Make the tag"), "", null, { newTag = false }, null, withColor = false) { name, _ ->
+        labels = labels + (list.labels.find { it.name.equals(name, true) }?.name ?: name)
+        newTag = false
+    }
 
     fun save() {
         if (issue == null) {
@@ -677,7 +711,8 @@ private fun IssueEditor(
             put("due", due)
             put("remind", TodoRules.remindBody(due, remind))
         }
-        onSave(fields)
+        val previous = IssueRules.previousFields(issue, fields.keys)
+        onSave(fields.filter { (key, value) -> previous[key] != value })
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -718,17 +753,18 @@ private fun IssueEditor(
                     Picker(tr("Who does it"), IssueRules.assigneeName(assignee, list.me, list.people), null, who)
                 }
                 Picker(tr("Group"), list.groups.firstOrNull { it.id == group }?.name ?: tr("None"), null,
-                    listOf(Choice(tr("None")) { group = null }) + list.groups.map { g -> Choice(g.name, { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) }) { group = g.id } })
+                    listOf(Choice(tr("None")) { group = null }) + list.groups.map { g -> Choice(g.name, { Box(Modifier.size(8.dp).background(groupColor(g.color, p.inkFaint), CircleShape)) }) { group = g.id } } + Choice(tr("New group…")) { newGroup = true })
                 DueAndReminders(due, { due = it }, remind) { remind = it }
 
                 val allLabels = (list.labels.map { it.name } + labels).distinct()
-                if (!simple && allLabels.isNotEmpty()) {
+                if (!simple) {
                     Text(tr("Tags"), style = MaterialTheme.typography.labelLarge, color = p.inkMuted)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = false, enabled = !offline && labels.size < 12, onClick = { newTag = true }, label = { Text(tr("New tag")) })
                         allLabels.forEach { l ->
                             val on = l in labels
                             FilterChip(
-                                selected = on, onClick = { labels = if (on) labels - l else labels + l }, label = { Text(l) },
+                                selected = on, enabled = on || labels.size < 12, onClick = { labels = if (on) labels - l else labels + l }, label = { Text(l) },
                                 leadingIcon = { Box(Modifier.size(8.dp).background(groupColor(list.labels.firstOrNull { it.name == l }?.color.orEmpty(), p.inkFaint), CircleShape)) },
                             )
                         }
@@ -737,7 +773,7 @@ private fun IssueEditor(
 
                 if (issue != null && agent != null) {
                     HorizontalDivider(color = p.line)
-                    TextButton(onClick = { onOpenTask(agent.id) }) { Text(tr("Open the agent's chat")) }
+                    TextButton(onClick = { onOpenTask(agent) }) { Text(tr("Open the agent's chat")) }
                 } else if (issue != null && !IssueRules.closed(issue)) {
                     HorizontalDivider(color = p.line)
                     TextButton(enabled = onHandOff != null && !offline, onClick = { onHandOff?.invoke(notes.takeIf { it.trim() != issue.notes.orEmpty().trim() && it.isNotBlank() }) }) {
@@ -746,9 +782,25 @@ private fun IssueEditor(
                     }
                     Text(tr("A new chat does this to-do and ticks it when done."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 }
-                if (issue != null && from != null && from.id != agent?.id) {
+                if (issue != null && from != null && from != agent) {
                     HorizontalDivider(color = p.line)
-                    TextButton(onClick = { onOpenTask(from.id) }) { Text(tr("Open the chat it came from")) }
+                    TextButton(onClick = { onOpenTask(from) }) { Text(tr("Open the chat it came from")) }
+                }
+                if (issue != null) {
+                    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+                    val source = issue.ext
+                    source?.url?.takeIf { it.startsWith("https://") }?.let { url ->
+                        TextButton(onClick = { runCatching { uri.openUri(url) } }) {
+                            Text(if (source.github != null) tr("Open on GitHub") else if (source.linear != null) tr("Open in Linear") else tr("Open where it came from"))
+                        }
+                    }
+                    if (issue.activity.isNotEmpty()) Text(tr("Activity"), style = MaterialTheme.typography.titleSmall)
+                    issue.activity.asReversed().forEach { item ->
+                        val who = list.people.find { it.id == item.by }?.name ?: item.by
+                        val whenText = java.text.DateFormat.getDateTimeInstance(3, 3).format(java.util.Date(item.at.toLong()))
+                        Text("$who · $whenText\n${item.text}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(enabled = !offline, onClick = { onDismiss(); actions.delete(issue) }) { Text(tr("Delete"), color = p.danger) }
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -777,6 +829,157 @@ private fun Picker(label: String, value: String, icon: (@Composable () -> Unit)?
             choices.forEach { c ->
                 DropdownMenuItem(text = { Text(c.label) }, leadingIcon = c.icon, onClick = { open = false; c.pick() })
             }
+        }
+    }
+}
+
+
+@Composable
+internal fun NameColorDialog(title: String, initial: String, initialColor: String?, dismiss: () -> Unit,
+                             remove: (() -> Unit)?, withColor: Boolean = true, save: (String, String?) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    var color by remember { mutableStateOf(initialColor) }
+    val p = LocalPalette.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it.take(30) }, singleLine = true, label = { Text(tr("Name")) })
+                if (withColor) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("#64748b", "#3b82f6", "#8b5cf6", "#ec4899", "#ef4444", "#f59e0b", "#16a34a", "#0d9488").forEach { c ->
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(groupColor(c, p.inkFaint)).clickable { color = c },
+                            contentAlignment = Alignment.Center) {
+                            if (color == c) Icon(Icons.Filled.Check, tr("Colour"), tint = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
+                if (remove != null) TextButton(onClick = remove) { Text(tr("Remove"), color = p.danger) }
+            }
+        },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { save(name.trim(), color) }) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(tr("Cancel")) } },
+    )
+}
+
+@Composable
+private fun TagsDialog(tags: List<IssueLabel>, dismiss: () -> Unit, change: (IssueLabel?, String?, String?) -> Unit) {
+    var editing by remember { mutableStateOf<IssueLabel?>(null) }
+    val current = editing
+    if (current != null) {
+        val before = current.takeIf { it.name.isNotEmpty() }
+        NameColorDialog(tr("Tags"), current.name, before?.color, { editing = null },
+            before?.let { { change(it, null, null); dismiss() } }) { name, color -> change(before, name, color); dismiss() }
+        return
+    }
+    androidx.compose.material3.AlertDialog(onDismissRequest = dismiss, title = { Text(tr("Manage tags")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                tags.forEach { tag ->
+                    TextButton(onClick = { editing = tag }) {
+                        Box(Modifier.size(10.dp).background(groupColor(tag.color, LocalPalette.current.inkFaint), CircleShape))
+                        Spacer(Modifier.width(8.dp))
+                        Text(tag.name)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { editing = IssueLabel() }) { Text(tr("New tag")) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(tr("Close")) } })
+}
+
+private data class IssueColumn(val key: String, val name: String, val rows: List<Issue>)
+private data class IssueDrag(val id: String, val from: String)
+
+@Composable
+private fun Modifier.issueDrop(enabled: Boolean, move: (IssueDrag) -> Unit): Modifier {
+    if (!enabled) return this
+    val current by rememberUpdatedState(move)
+    var over by remember { mutableStateOf(false) }
+    val target = remember {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) { over = true }
+            override fun onExited(event: DragAndDropEvent) { over = false }
+            override fun onEnded(event: DragAndDropEvent) { over = false }
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                val drag = event.toAndroidDragEvent().localState as? IssueDrag ?: return false
+                current(drag)
+                return true
+            }
+        }
+    }
+    return then(if (over) Modifier.border(2.dp, LocalPalette.current.live, RoundedCornerShape(12.dp)) else Modifier)
+        .dragAndDropTarget({ it.toAndroidDragEvent().localState is IssueDrag }, target)
+}
+
+@Composable
+private fun AdvancedIssues(columns: List<IssueColumn>, list: IssueList, view: Store.IssueView, offline: Boolean,
+                           doneMs: Double, older: Boolean, toggleOlder: () -> Unit, open: (Issue) -> Unit,
+                           actions: IssueActions, add: (IssueColumn) -> Unit) {
+    val by = view.groupBy
+    val p = LocalPalette.current
+    var folded by remember(view.board, by) {
+        mutableStateOf(if (view.board) emptySet() else when (by) {
+            IssueRules.GroupBy.WHO -> setOf("DONE")
+            IssueRules.GroupBy.STATUS -> setOf("done", "canceled")
+            else -> emptySet()
+        })
+    }
+    val visible = columns.map { col -> col.copy(rows = col.rows.filter { older || IssueRules.recentEnough(it, windowMs = doneMs) }) }
+    val missing = columns.sumOf { it.rows.size } - visible.sumOf { it.rows.size }
+    val hasOlder = columns.any { col -> col.rows.any { !IssueRules.recentEnough(it, windowMs = doneMs) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun move(drag: IssueDrag, col: IssueColumn, before: String?) {
+        val issue = list.issues.find { it.id == drag.id } ?: return
+        if (issue.id == before || offline) return
+        if (drag.from == col.key && view.order != IssueRules.OrderBy.MANUAL) {
+            android.widget.Toast.makeText(context, tr("To drag into your own order, pick Display › Ordering › Manual"), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val fields = IssueRules.moveFields(issue, by, drag.from, col.key, col.name, list.me, col.rows, before, view.order)
+        if (fields.isNotEmpty()) actions.edit(issue, fields)
+    }
+    fun androidx.compose.foundation.lazy.LazyListScope.section(col: IssueColumn) {
+        val key = col.key
+        if (by != IssueRules.GroupBy.NONE) item("header/$key") {
+            Row(Modifier.fillMaxWidth().issueDrop(!offline) { move(it, col, null) }
+                .clickable { folded = if (key in folded) folded - key else folded + key }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (key in folded) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, null, Modifier.size(16.dp))
+                GroupGlyph(by, key, list)
+                Text(col.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(col.rows.size.toString(), color = p.inkFaint, style = MaterialTheme.typography.labelLarge)
+                if (!offline) IconButton(onClick = { add(col) }) { Icon(Icons.Filled.Add, tr("Add to {name}", "name" to col.name)) }
+            }
+        }
+        if (key !in folded) {
+            items(col.rows, key = { "row/$key/${it.id}" }) { issue ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                    .issueDrop(!offline) { move(it, col, issue.id) }.clip(RoundedCornerShape(12.dp))
+                    .background(p.surface).border(0.5.dp, p.line, RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically) {
+                    if (!offline) Icon(Icons.AutoMirrored.Filled.List, tr("Drag to move"), Modifier
+                        .dragAndDropSource { DragAndDropTransferData(ClipData.newPlainText("", ""), localState = IssueDrag(issue.id, key)) }
+                        .padding(8.dp).size(18.dp), tint = p.inkFaint)
+                    IssueSwipeRow(issue, list, view.hidden, !offline, { actions.done(issue) },
+                        { actions.edit(issue, mapOf("status" to "todo")) },
+                        onStatus = { s -> if (s == "done") actions.done(issue) else actions.edit(issue, mapOf("status" to s)) }) { open(issue) }
+                }
+            }
+            item("end/$key") { Spacer(Modifier.fillMaxWidth().height(22.dp).issueDrop(!offline) { move(it, col, null) }) }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (hasOlder) TextButton(onClick = toggleOlder) { Text(if (older) tr("Hide older") else tr("Show {n} older", "n" to missing)) }
+        if (visible.isEmpty()) Empty(tr("Nothing to do."))
+        else if (view.board) {
+            Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                visible.forEach { col ->
+                    LazyColumn(Modifier.width(326.dp)) { section(col); item { Spacer(Modifier.height(88.dp)) } }
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize()) {
+            visible.forEach { section(it) }
+            item { Spacer(Modifier.height(88.dp)) }
         }
     }
 }

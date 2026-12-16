@@ -268,9 +268,49 @@ object IssueRules {
         return i.assignee == me || (simple && i.assignee.isNullOrEmpty())
     }
 
+    /** web/issues.ts dropInto / dropFields and web/Issues.tsx dropInCol. */
+    fun moveFields(i: Issue, by: GroupBy, from: String, to: String, name: String, me: String,
+                   rows: List<Issue>, before: String?, order: OrderBy): Map<String, Any?> = buildMap {
+        if (from != to) when (by) {
+            GroupBy.STATUS -> put("status", to)
+            GroupBy.PRIORITY -> put("priority", to.toInt())
+            GroupBy.GROUP -> put("group", to.ifEmpty { null })
+            GroupBy.LABEL -> put("labels", if (to == NO_LABEL) emptyList() else i.labels.filterNot {
+                it.equals(from, true) || it.equals(to, true)
+            } + name)
+            GroupBy.WHO -> when (Lane.valueOf(to)) {
+                Lane.DONE -> put("status", "done")
+                Lane.BACKLOG -> { put("status", "backlog"); put("assignee", null) }
+                Lane.PEOPLE -> {
+                    put("status", if (closed(i) || i.status == "backlog") "todo" else i.status)
+                    put("assignee", i.assignee?.takeUnless { it.isEmpty() || it == "agent" } ?: me)
+                }
+            }
+            GroupBy.NONE -> Unit
+        }
+        if (from == to && by == GroupBy.WHO && to == "DONE") return@buildMap
+        if (order != OrderBy.MANUAL && (by != GroupBy.WHO || from == to)) return@buildMap
+        val others = rows.filterNot { it.id == i.id }
+        val at = others.indexOfFirst { it.id == before }.takeIf { it >= 0 } ?: others.size
+        val prev = others.getOrNull(at - 1)?.order
+        val next = others.getOrNull(at)?.order
+        put("order", when {
+            prev == null -> next?.minus(1) ?: i.order
+            next == null -> prev + 1
+            else -> (prev + next) / 2
+        })
+    }
+
+    /** Only undo fields that changed. Clearing a due date also removes its reminders. */
+    fun previousFields(i: Issue, keys: Set<String>): Map<String, Any?> = mapOf(
+        "title" to i.text, "notes" to i.notes.orEmpty(), "priority" to i.priority, "labels" to i.labels,
+        "group" to i.group, "assignee" to i.assignee, "status" to i.status, "order" to i.order,
+        "due" to i.due, "remind" to i.remind.orEmpty(),
+    ).filterKeys { it in keys || (it == "remind" && "due" in keys) }
+
     /** What shows: the who filter, the group chip (null: all) and the search. */
     fun filter(issues: List<Issue>, who: Who, group: String?, query: String, me: String, team: Boolean = true, simple: Boolean = false): List<Issue> = issues.filter { i ->
-        (group == null || i.group == group) && shownFor(i, who, me, team, simple) && matches(i, query)
+        (group == null || (i.group?.ifEmpty { null } ?: "none") == group) && shownFor(i, who, me, team, simple) && matches(i, query)
     }
 
     /** The To-dos tab's style (the person's `todoStyle`, web/issues.ts todoStyleOf): simple unless "advanced". */

@@ -102,6 +102,18 @@ final class IssueRulesTests: XCTestCase {
                   order: (r["order"] as! NSNumber).doubleValue, doneAt: nil, at: (r["at"] as! NSNumber).doubleValue, updatedAt: (r["updatedAt"] as! NSNumber).doubleValue)
         } }
         let rows = try rowsOf(root["rows"])
+        for c in try XCTUnwrap(root["moves"] as? [[String: Any]]) {
+            let by = try XCTUnwrap(IssueRules.GroupBy(rawValue: c["by"] as! String))
+            let to = c["to"] as! String
+            let fields = IssueRules.moveFields(rows[0], by: by, from: c["from"] as! String, to: to, name: c["name"] as? String ?? to,
+                                               me: "me", rows: [], before: nil, order: .priority)
+            XCTAssertEqual(fields as NSDictionary, c["expect"] as! NSDictionary)
+        }
+        let move = IssueRules.moveFields(rows[0], by: .none, from: "", to: "", name: "", me: "me",
+                                         rows: [rows[2], rows[4]], before: "e", order: .manual)
+        XCTAssertEqual(move["order"] as? Double, 2.5)
+        XCTAssertEqual(IssueRules.previousFields(rows[0], keys: Set(move.keys))["order"] as? Double, 2.0)
+        XCTAssertEqual(Set(IssueRules.previousFields(rows[0], keys: ["due"]).keys), ["due", "remind"])
         for c in try XCTUnwrap(root["ordering"] as? [[String: Any]]) {
             let o = try XCTUnwrap(IssueRules.OrderBy(rawValue: c["order"] as! String))
             XCTAssertEqual(rows.sorted(by: IssueRules.sorter(o, desc: c["dir"] as? String == "desc")).map(\.id).joined(), c["expect"] as? String, "\(c)")

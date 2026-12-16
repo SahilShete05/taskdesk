@@ -1,6 +1,9 @@
 // German for the todos area of the UI (see web/i18n/de.ts). Keys are the English source strings.
 // To-dos, the To-dos page, the Inbox, Later, a Bot's work list and the date pickers. Keys another area has already are left out.
 export const DE_TODOS: Record<string, string> = {
+  "Manage tags": "Tags verwalten",
+  "New tag": "Neuer Tag",
+  "This tag already exists.": "Diesen Tag gibt es schon.",
   "15 min": "15 Min.",
   "1 hour": "1 Stunde",
   "3 hours": "3 Stunden",
