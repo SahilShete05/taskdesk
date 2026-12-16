@@ -842,6 +842,12 @@ struct AppView: View {
                 Button { showTour = true } label: { Label(tr(A.welcomeTour), systemImage: "hand.wave") }
                 Link(destination: Privacy.url) { Label(tr(A.privacy), systemImage: "hand.raised") }
             } header: { Text(tr(A.help)) }
+            if let api = store.api, !api.pairing.isDemo {
+                Section(tr(A.advanced)) {
+                    FeatureSwitch(id: "inbox")
+                    if store.inboxOn { UndoSendPicker(api: api) }
+                }
+            }
         }
         .navigationTitle(tr(SettingsTree.entry("app").key))
         .navigationBarTitleDisplayMode(.inline)

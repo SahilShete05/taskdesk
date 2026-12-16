@@ -406,6 +406,31 @@ export function isRevealPath(parts: string[]): boolean {
 /** Which API calls the phone may make. Everything else (terminals, commands, settings, place setup) stays on the computer. */
 export function allowed(method: string, parts: string[]): boolean {
   if (parts[0] !== 'api') return false;
+  // The Inbox on the person's own phone. The normal inbox and outbox routes select the store by
+  // ctx.person. Sends go through the keyed outbox, including New mail. No ingestion, agent reports,
+  // immediate send endpoints or thread deletion.
+  if (parts[1] === 'inbox') {
+    const [, , section, id, action] = parts;
+    if (parts.length === 2) return method === 'GET';
+    if (parts.length === 3) {
+      if (method === 'GET') return ['search', 'calendar', 'connectors', 'outbox'].includes(section);
+      return method === 'POST' && ['open', 'rules', 'auto', 'sync', 'sources', 'outbox'].includes(section);
+    }
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) return false;
+    if (parts.length === 4) {
+      if (section === 'threads') return method === 'GET' || method === 'POST';
+      if (section === 'sources') return method === 'POST' || method === 'DELETE';
+      return section === 'outbox' && id === 'settings' && method === 'POST';
+    }
+    if (parts.length !== 5) return false;
+    if (section === 'sources') return method === 'POST' && action === 'study';
+    if (section === 'outbox') return method === 'POST' && action === 'cancel';
+    if (section === 'threads') {
+      if (method === 'GET') return ['mail', 'labels', 'slack'].includes(action);
+      return method === 'POST' && ['session', 'research', 'gmail', 'slack'].includes(action);
+    }
+    return false;
+  }
   if (parts[1] === 'folders' && parts.length === 2) return method === 'GET';
   // A task's chat as a Markdown file (Export as Markdown; the route checks that the person may read the task).
   if (parts[1] === 'tasks' && parts.length === 4 && parts[3] === 'export.md') return method === 'GET';

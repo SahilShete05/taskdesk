@@ -13,7 +13,7 @@
       "refreshTasks("
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / list.refresh",
-    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture."
+    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture. InboxView adds touch pull-to-refresh on iOS; the web still reloads over its live connection without a pull gesture."
   },
   "interface.row.swipe": {
     "on": [
@@ -43,7 +43,8 @@
       ".keyboardShortcut(",
       "Key.MetaLeft"
     ],
-    "decision": "Main interface review 2026-12-16, exc-palette / search.palette"
+    "decision": "Main interface review 2026-12-16, exc-palette / search.palette",
+    "review": "2026-12-16: TaskListView adds a hardware-keyboard tab shortcut for Inbox; the phones still have no command palette and expose Inbox actions directly in the UI."
   },
   "interface.chat.share": {
     "on": [

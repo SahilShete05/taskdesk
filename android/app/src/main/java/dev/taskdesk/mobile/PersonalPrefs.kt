@@ -28,8 +28,11 @@ data class PersonalPrefs(
     /** Settings › To-dos › Show done ones (web/issues.ts doneWindowOf): "1d", "7d", "14d" (the default) or "all". */
     val doneWindow: String? = null,
     val fullContext: Boolean = false,
+    val inboxUsed: Boolean = false,
 ) {
     /** The To-dos tab shows the simple checklist (also before the settings are read, and on an older server). */
+    val inboxOn: Boolean get() = features?.get("inbox") ?: inboxUsed
+
     val todoSimple: Boolean get() = IssueRules.simpleStyle(todoStyle)
 
     /** How long done to-dos stay in the To-dos tab. */
@@ -60,6 +63,7 @@ data class PersonalPrefs(
                 fullContext = b("fullContext") ?: false,
                 features = feats ?: if (o.containsKey("gitSeen")) emptyMap() else null,
                 gitSeen = b("gitSeen") ?: false,
+                inboxUsed = b("inboxUsed") ?: false,
                 todoStyle = (o["todoStyle"] as? JsonPrimitive)?.contentOrNull,
                 doneWindow = (o["doneWindow"] as? JsonPrimitive)?.contentOrNull,
             )

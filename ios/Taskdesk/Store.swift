@@ -144,6 +144,7 @@ final class Store: ObservableObject {
     var showsWho: Bool { ListSettings.showsWho(multiplayer: multiplayer, onlyMine: personal?.onlyMine == true) }
     /// Optional features › Developer is on for the person.
     var developer: Bool { ListSettings.developer(personal) }
+    var inboxOn: Bool { personal?.features?["inbox"] ?? (personal?.inboxUsed == true) }
     /// The refusal of an action (e.g. "Only Alice can archive this task."), shown once as an alert.
     @Published var notice: String?
     /// The to-do list's own to-dos and groups (server/todos.ts), loaded with the task list.

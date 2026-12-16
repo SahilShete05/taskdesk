@@ -114,7 +114,7 @@
         { "label": "Welcome tour" },
         { "label": "Privacy policy", "on": ["web", "ios", "android"] }
       ] },
-      { "title": "Advanced", "on": ["web"], "why": "the Inbox is on the computer only", "rows": [
+      { "title": "Advanced", "rows": [
         { "label": "Inbox" },
         { "label": "Undo send" }
       ] }

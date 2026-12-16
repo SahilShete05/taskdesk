@@ -39,7 +39,7 @@ class WideTest {
         assertEquals(Shortcuts.Key.Archive, Shortcuts.of(KeyEvent.KEYCODE_A, ctrl = true, shift = true))
         assertEquals(Shortcuts.Key.Tab(0), Shortcuts.of(KeyEvent.KEYCODE_1, ctrl = true, shift = false))
         assertEquals(Shortcuts.Key.Tab(3), Shortcuts.of(KeyEvent.KEYCODE_4, ctrl = true, shift = false))
-        assertNull(Shortcuts.of(KeyEvent.KEYCODE_5, ctrl = true, shift = false))
+        assertEquals(Shortcuts.Key.Tab(4), Shortcuts.of(KeyEvent.KEYCODE_5, ctrl = true, shift = false))
         assertNull(Shortcuts.of(KeyEvent.KEYCODE_N, ctrl = false, shift = false))
         assertNull(Shortcuts.of(KeyEvent.KEYCODE_N, ctrl = true, shift = false, alt = true))
         assertNull(Shortcuts.of(KeyEvent.KEYCODE_S, ctrl = true, shift = false))

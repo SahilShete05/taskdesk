@@ -204,10 +204,10 @@ private fun ColumnPage(title: String, onBack: () -> Unit, actions: @Composable (
 
 // ---- Module switches (web/features.ts), each on top of its own domain ----
 
-/** The modules (web/features.ts FEATURES): id, label (the spec's row), what it does. Inbox is the computer's only (the
- *  web's App › Advanced); the others sit on top of their page: Developer tools in App, Personal assistant in Chat
+/** The modules (web/features.ts FEATURES): id, label (the spec's row), what it does. Inbox is under App › Advanced, the others sit on top of their page: Developer tools in App, Personal assistant in Chat
  *  apps, Passwords in Passwords and keys, Computer use in Your computer. */
 private val FEATURES = mapOf(
+    "inbox" to (SettingsTree.App.INBOX to "Experimental beta. Not ready to use. Agents sort incoming mail and chats and draft replies."), // i18n-ignore: translated where shown
     "developer" to (SettingsTree.App.DEVELOPER to "Folders and branches on New chat, the terminal, code changes, places, the machine list and model details"), // i18n-ignore: translated where shown
     "assistant" to (SettingsTree.Chats.ASSISTANT to "Talk to your agent from WhatsApp, Telegram, Slack, Discord or email"), // i18n-ignore: translated where shown
     "passwords" to (SettingsTree.Passwords.MODULE to "Taskdesk's own vaults: logins, cards and passkeys for agents and your phone"), // i18n-ignore: translated where shown
@@ -220,6 +220,7 @@ private fun assistantInUse(wa: WhatsAppSummary?, chat: ChatSummary?): Boolean =
 
 /** Whether a module is in use without the person's own switch (the web's `featureUse`). */
 private suspend fun featureInUse(call: SettingsCall, id: String, s: FeatureSettingsView): Boolean = when (id) {
+    "inbox" -> s.inboxUsed == true
     "developer" -> s.gitSeen == true
     "computerUse" -> true
     "passwords" -> {

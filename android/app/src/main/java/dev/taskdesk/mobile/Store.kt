@@ -201,7 +201,13 @@ class Store(app: Application) : AndroidViewModel(app) {
     /** Who the phone acts as, for the team rules (single-user until /api/me answers). */
     val viewer: Viewer get() = Viewer.of(me.value)
 
-    enum class Tab { TASKS, BOTS, TODOS, ISSUES, SETTINGS }
+    enum class Tab { TASKS, BOTS, TODOS, ISSUES, INBOX, SETTINGS }
+    val inboxChannels = MutableStateFlow(false)
+    fun openInboxChannels() {
+        if (!personal.value.inboxOn) return
+        inboxChannels.value = true
+        setTab(Tab.INBOX)
+    }
     data class LoginReturn(val name: String, val ok: Boolean, val error: String?, val at: Long = System.currentTimeMillis())
     /** Display (web/issues.ts): Mine · Everyone, Ordering with its direction and the Grouping of the list's sections. */
     data class IssueView(
@@ -223,7 +229,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             Tab.ISSUES -> loadIssues()
             Tab.SETTINGS -> { loadMe(); loadUsage(); loadBugReports(); loadTeam() }
             Tab.BOTS -> loadBots()
-            Tab.TASKS -> Unit
+            Tab.INBOX, Tab.TASKS -> Unit
         }
     }
 
@@ -460,7 +466,8 @@ class Store(app: Application) : AndroidViewModel(app) {
         SavedServers.setCurrent(ctx, id)
         servers.value = SavedServers.list(ctx)
         currentServer.value = id
-        browserChecked = false; hasBrowser.value = false; issuesChecked = false; issues.value = null; if (tab.value == Tab.BOTS || tab.value == Tab.ISSUES) tab.value = Tab.TASKS
+        browserChecked = false; hasBrowser.value = false; issuesChecked = false; issues.value = null; if (tab.value in setOf(Tab.BOTS, Tab.ISSUES, Tab.INBOX)) tab.value = Tab.TASKS
+        inboxChannels.value = false
         openTask.value = null
         pairing.value = next
         tasks.value = if (next != null) cache.tasks() else emptyList()

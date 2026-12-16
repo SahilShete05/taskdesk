@@ -560,3 +560,19 @@ test('Settings parity: Settings › GitHub on the phone reads and changes the Gi
     ['POST', '/api/github/logout/x'],
   ] as const) assert.equal(ok(m, p), false, `${m} ${p}`);
 });
+
+test('Inbox on a phone uses only the person’s actions and the keyed outbox', () => {
+  const cases: Record<string, string[]> = {
+    GET: ['', '/search', '/connectors', '/calendar', '/threads/a', '/threads/a/mail', '/threads/a/labels', '/threads/a/slack', '/outbox'],
+    POST: ['/open', '/auto', '/rules', '/sync', '/sources', '/sources/a', '/sources/a/study', '/threads/a',
+      '/threads/a/research', '/threads/a/session', '/threads/a/gmail', '/threads/a/slack', '/outbox', '/outbox/settings', '/outbox/send-123/cancel'],
+    DELETE: ['/sources/a'],
+  };
+  const denied = ['/threads', '/threads/a/send', '/threads/a/sent', '/compose', '/sources/a/style',
+    '/threads/a/session/extra', '/threads/a%2Fb', '/outbox/send-123/restore', '/unknown'];
+  for (const suffix of [...Object.values(cases).flat(), ...denied]) {
+    for (const method of [...Object.keys(cases), 'PUT', 'PATCH']) {
+      assert.equal(ok(method, '/api/inbox' + suffix), cases[method]?.includes(suffix) ?? false, method + ' ' + suffix);
+    }
+  }
+});

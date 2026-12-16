@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Navigation sections the person can hide on this device (Settings › App › Sidebar, matching web/sidehide.ts and
- * ios/Taskdesk/SideHide.swift). Inbox is computer-only, so the phone apps configure Later, Scheduled, To-dos and Bots.
+ * ios/Taskdesk/SideHide.swift). Inbox has its own switch under App › Advanced, so the phone apps configure Later, Scheduled, To-dos and Bots.
  */
 enum class SideRow(val id: String, val label: String) {
     LATER("later", SettingsTree.App.LATER),

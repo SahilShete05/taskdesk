@@ -311,6 +311,8 @@ class MainActivity : ComponentActivity() {
                 // Bots for the person (Show Bots and the server's flag): the Bots tab shows unless hidden on this device.
                 val botsOn = personal.botsOn(me?.caps?.bots)
                 val hiddenSections by SideHide.hidden.collectAsState()
+                val showInbox = personal.inboxOn && pairing?.isDemo == false
+                LaunchedEffect(showInbox, tab) { if (!showInbox && tab == Store.Tab.INBOX) store.setTab(Store.Tab.TASKS) }
                 val showBotsTab = botsOn && SideHide.isShown(hiddenSections, SideRow.BOTS)
                 val showTodosTab = SideHide.isShown(hiddenSections, SideRow.TODOS)
                 val showLaterTile = SideHide.isShown(hiddenSections, SideRow.LATER)
@@ -329,6 +331,7 @@ class MainActivity : ComponentActivity() {
                     // The plain list counts its open to-dos (the iPhone's badge); the board has none.
                     if (showTodosTab) NavTab(tr("To-dos"), dev.taskdesk.mobile.ui.Glyphs.TodosTab, tab == Store.Tab.TODOS || tab == Store.Tab.ISSUES,
                         if (issues != null) 0 else TodoRules.entries(todos.todos, tasks, me?.person).size) { store.setTab(todosTab) } else null,
+                    if (showInbox) NavTab(tr("Inbox"), dev.taskdesk.mobile.ui.Glyphs.InboxTab, tab == Store.Tab.INBOX, 0) { store.setTab(Store.Tab.INBOX) } else null,
                     NavTab(tr("Settings"), dev.taskdesk.mobile.ui.Glyphs.SettingsTab, tab == Store.Tab.SETTINGS, alert = brokenLogins > 0) { store.setTab(Store.Tab.SETTINGS) },
                 )
                 // A hardware keyboard (Wide.kt `Shortcuts`; the iPad's keys with Ctrl for ⌘).
@@ -667,6 +670,12 @@ class MainActivity : ComponentActivity() {
                                 when (if (tab == Store.Tab.TODOS && issues != null) Store.Tab.ISSUES else tab) {
                                     // Wide: the list is in its column; the right one waits for a task.
                                     Store.Tab.TASKS -> if (frame) dev.taskdesk.mobile.ui.NoTaskOpen() else taskList()
+                                    Store.Tab.INBOX -> if (showInbox) androidx.compose.runtime.key(pairing) {
+                                        dev.taskdesk.mobile.ui.InboxScreen(remember(pairing) { Api(pairing!!) }, store.inboxChannels, offline) { id ->
+                                            store.setTab(Store.Tab.TASKS)
+                                            store.open(id)
+                                        }
+                                    }
                                     Store.Tab.TODOS -> TodosScreen(
                                         TodoRules.entries(todos.todos, tasks, me?.person), todos.groups, offline, error,
                                         TodoActions(

@@ -322,6 +322,10 @@ internal fun AppPage(offline: Boolean, demo: Boolean, actions: SettingsActions, 
             // The server's welcome tour again (its name, use, model and GitHub steps, then the setup); not in the demo.
             if (!demo) actions.tour?.let { t -> item { SettingsRow(tr(a.WELCOME_TOUR), value = tr("Start##verb"), chevron = false, onClick = t) } }
             item { SettingsRow(tr(a.PRIVACY), chevron = false, onClick = { openPrivacy(ctx) }) }
+            actions.call?.let { c ->
+                item { Head(tr(a.ADVANCED)) }
+                item { InboxSettings(c, offline) }
+            }
             item { Spacer8() }
         }
     }
