@@ -75,6 +75,7 @@ export const DE_TODOS: Record<string, string> = {
   "+ Group": "+ Gruppe",
   "All done.": "Alles erledigt.",
   "Nothing open in this group.": "Nichts offen in dieser Gruppe.",
+  "Could not load your to-dos.": "Deine To-dos konnten nicht geladen werden.",
   "The to-dos you ticked; untick one to bring it back": "Die abgehakten To-dos; entferne einen Haken, um es zurückzuholen",
   "Group name": "Gruppenname",
   "To-do": "To-do",

@@ -16,7 +16,7 @@ import { getCaps } from "./caps.ts";
 import { BUCKETS, GROUP_COLORS, PRIO_BUCKETS, REMIND_STEPS, bucketOf, byDue, cleanGrouping, dueLabel, hasTime, prioBucketOf, remindLabel, type TodoGrouping } from "./todos.ts";
 import { PriorityIcon } from "./PriorityIcon.tsx";
 import { CloseButton, Surface } from "./surface.tsx";
-import { Button, Chip, Count, Empty, IconButton, Segmented, Select, SidebarRow } from "./ui.tsx";
+import { Button, Chip, Count, Empty, IconButton, Segmented, Select, SidebarRow, SkeletonRows } from "./ui.tsx";
 
 /** The group dropdown's last item: makes a new group (a name field takes the dropdown's place). */
 const NEW_GROUP = "\u0001new";
@@ -92,6 +92,8 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
   const [showDone, setShowDone] = useState(false);
   const [own, setOwn] = useState<OwnTodo[]>([]);
   const [groups, setGroups] = useState<TodoGroup[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>(() => store.get("todos:group") ?? "all");
   /** By due date (default) or by priority; this device. */
   const [by, setBy] = useState<TodoGrouping>(() => cleanGrouping(store.get("todos:by")));
@@ -113,14 +115,19 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
     });
 
   const load = useCallback(() => {
+    setLoadError(null);
     api
       .todos(true)
       .then((r) => {
         setOwn(r.todos);
         setGroups(r.groups);
         setFlipped(new Map());
+        setLoaded(true);
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        const message = e instanceof Error && typeof e.message === "string" ? e.message : "";
+        setLoadError(message.trim() ? message : "");
+      });
   }, []);
   useEffect(() => {
     load();
@@ -304,8 +311,14 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
               {tr("New to-do")}
             </Button>
           </div>
-          {openRows.length === 0 && <Empty size="sm" className="todos-empty">{filter === "all" ? tr("All done.") : tr("Nothing open in this group.")}</Empty>}
-          {openRows.length > 0 && (
+          {!loaded && loadError === null && <SkeletonRows rows={3} meta={false} leading="check" label={tr("Loading…")} />}
+          {loadError !== null && (
+            <p className="muted" role="alert">
+              {loadError || tr("Could not load your to-dos.")} <Button size="sm" variant="ghost" onClick={load}>{tr("Retry")}</Button>
+            </p>
+          )}
+          {loaded && openRows.length === 0 && <Empty size="sm" className="todos-empty">{filter === "all" ? tr("All done.") : tr("Nothing open in this group.")}</Empty>}
+          {loaded && openRows.length > 0 && (
             <Segmented
               className="todos-by"
               label={tr("Group the to-dos")}
