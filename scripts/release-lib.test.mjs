@@ -128,6 +128,12 @@ test('CI state: own checks first, then the pull request it was merged from', () 
   assert.equal(ciState([...all('success'), run('Server mode (Linux)', 'failure', 'completed', '2026-12-08T00:00:00Z')]), 'green')
   // A skipped push run on master (after merge_group already passed on the same SHA) never hides the passing check run.
   assert.equal(ciState([...all('success'), ...all('skipped').map((r) => ({ ...r, started_at: '2026-12-08T02:00:00Z' }))]), 'green')
+  // Current required checks use the aggregate `CI passed` job plus `Private data scan`.
+  const agg = (conclusion) => ['CI passed', 'Private data scan'].map((n) => run(n, conclusion))
+  assert.equal(ciState(agg('success')), 'green')
+  assert.equal(ciState([run('CI passed', 'failure'), run('Private data scan', 'success')]), 'red')
+  assert.equal(ciState([], agg('success')), 'green-pr')
+  assert.equal(ciState([run('CI passed', null, 'in_progress')], null), 'pending')
   assert.ok(isGreen('green') && isGreen('green-pr') && !isGreen('pending'))
 })
 
@@ -408,7 +414,7 @@ test('after a stable from an older beta, the newest beta is tagged again as the 
   assert.ok(retagAfterStable({ betas, version: '0.4.0', sha: 'a'.repeat(40), names }).blocked, 'an unknown version never gets a tag')
   // Its commit says 0.4.1: tagged again as 0.4.1-beta.1.
   assert.deepEqual(retagAfterStable({ betas, version: '0.4.0', sha: 'a'.repeat(40), names, versionAt: () => '0.4.1' }), { tag: 'v0.4.1-beta.1', sha: 'c'.repeat(40), from: 'v0.4.0-beta.7' })
-  assert.equal(retagAfterStable({ betas, version: '0.4.0', sha: 'a'.repeat(40), names: [...names, 'v0.4.1-beta.1'], versionAt: () => '0.4.1' }).tag, 'v0.4.1-beta.2')
+  assert.deepEqual(retagAfterStable({ betas, version: '0.4.0', sha: 'a'.repeat(40), names: [...names, 'v0.4.1-beta.1'], versionAt: () => '0.4.1' }).tag, 'v0.4.1-beta.2')
   assert.equal(retagAfterStable({ betas, version: '0.4.0', sha: 'c'.repeat(40), names }), null)
   // A newer version's beta sorts after the stable already: nothing to do.
   assert.equal(retagAfterStable({ betas: [{ tag: 'v0.5.0-beta.1', version: '0.5.0', beta: 1, sha: 'd'.repeat(40) }, ...betas], version: '0.4.0', sha: 'a'.repeat(40), names }), null)

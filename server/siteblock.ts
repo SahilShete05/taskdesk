@@ -149,13 +149,17 @@ export function siteBlocked(taskId: string, url: string, how: BlockHow, env: Nod
 /** The person's tick on a blocked-site card (on by default). */
 export const reportTicked = (e: { tick?: { on: boolean } }): boolean => e.tick?.on !== false;
 
-/** "Try it through the home IP": the site on it until TRIAL_MS from now (unless it already was on it for good). */
+/** "Try it through the home IP": the site on it until TRIAL_MS from now (unless it already was on it for good). The
+ *  exit it had before (a named exit such as a VPN, `trialFrom`) is kept, so the trial's end puts it back there. */
 export function startTrial(site: string, env: NodeJS.ProcessEnv = process.env, now = Date.now()) {
   const f = loadHomeIp(env);
   if (carefulSites(env).includes(site) && !f.trials?.[site]) return;
+  const from = loadSiteRoutes(env)[site];
   saveSiteRoute(site, 'careful', env);
   for (const h of HARD_HELPERS) if (!carefulSites(env).includes(h)) saveSiteRoute(h, 'careful', env);
-  saveHomeIp({ ...f, trials: { ...(f.trials ?? {}), [site]: now + TRIAL_MS } }, env);
+  const trialFrom = { ...(f.trialFrom ?? {}) };
+  if (from && from !== 'careful') trialFrom[site] = from;
+  saveHomeIp({ ...f, trials: { ...(f.trials ?? {}), [site]: now + TRIAL_MS }, trialFrom }, env);
 }
 
 /** "Always use the home IP": the site stays on it (a trial of it ends without going back). */
@@ -163,20 +167,28 @@ export function keepOnHomeIp(site: string, env: NodeJS.ProcessEnv = process.env)
   saveSiteRoute(site, 'careful', env);
   for (const h of HARD_HELPERS) if (!carefulSites(env).includes(h)) saveSiteRoute(h, 'careful', env);
   const f = loadHomeIp(env);
-  if (f.trials?.[site]) {
-    const { [site]: _, ...rest } = f.trials;
-    saveHomeIp({ ...f, trials: rest }, env);
+  if (f.trials?.[site] || f.trialFrom?.[site]) {
+    const { [site]: _, ...rest } = f.trials ?? {};
+    const { [site]: __, ...from } = f.trialFrom ?? {};
+    saveHomeIp({ ...f, trials: rest, trialFrom: from }, env);
   }
 }
 
-/** Ends the trials that ran out: their sites go back to their old exit. Returns the sites it ended. */
+/** Ends the trials that ran out: their sites go back to their old exit (the named exit they had before, while this
+ *  server still has it; else the default one). A route an admin set during the trial stays. Returns the sites it ended. */
 export function endTrials(env: NodeJS.ProcessEnv = process.env, now = Date.now()): string[] {
   const f = loadHomeIp(env);
   const over = Object.entries(f.trials ?? {}).filter(([, until]) => until <= now).map(([s]) => s);
   if (!over.length) return [];
-  for (const s of over) if (loadSiteRoutes(env)[s] === 'careful') saveSiteRoute(s, null, env);
+  const exits = browserExits(env);
+  for (const s of over) {
+    if (loadSiteRoutes(env)[s] !== 'careful') continue;
+    const from = f.trialFrom?.[s];
+    saveSiteRoute(s, from && exits[from] ? from : null, env);
+  }
   const rest = Object.fromEntries(Object.entries(f.trials ?? {}).filter(([s]) => !over.includes(s)));
-  saveHomeIp({ ...f, trials: rest }, env);
+  const from = Object.fromEntries(Object.entries(f.trialFrom ?? {}).filter(([s]) => !over.includes(s)));
+  saveHomeIp({ ...f, trials: rest, trialFrom: from }, env);
   return over;
 }
 

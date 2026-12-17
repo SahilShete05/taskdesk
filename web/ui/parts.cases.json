@@ -54,12 +54,12 @@
     ]
   },
   "count": {
-    "height": 16, "minWidth": 16, "radius": 8, "font": "fs-2xs", "weight": 600,
+    "height": 16, "compactHeight": 14, "stepHeight": 20, "minWidth": 16, "radius": 8, "font": "fs-2xs", "weight": 600,
     "tones": {
       "neutral": { "fill": "surface-strong", "text": "ink-muted" },
       "strong": { "fill": "action", "text": "on-action" }
     },
-    "why": "Inside the app a count is never red; only the system's own badges (the iOS tab bar, Android's NavigationBar, the Mac dock) keep their red."
+    "why": "Counts are neutral or strong. Overdue to-dos and navigation notifications keep their alert colour."
   },
   "statusMark": {
     "sizes": { "md": 16, "lg": 20 },

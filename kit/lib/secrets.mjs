@@ -125,7 +125,7 @@ export const _setCall = (fn) => {
 /** The link Taskdesk wrote, or null (none: the kit works on its own store as before). */
 export function vaultLink() {
   if (localOnly) return null
-  if (linkCache === undefined) linkCache = parseLink(keychainRead(SERVICE, LINK_NAME))
+  if (!linkCache) linkCache = parseLink(keychainRead(SERVICE, LINK_NAME))
   return linkCache
 }
 /** `taskdesk secret link --stdin`: Taskdesk hands over the link (only it knows the key's hash). */
@@ -135,9 +135,18 @@ export function setLink(raw) {
   resetVaultCache()
 }
 const cacheKey = (service, name) => `${service}/${name}`
+const sameLink = (a, b) => a?.url === b?.url && a?.key === b?.key
 const call = (path, opts) => {
   const link = vaultLink()
-  return link ? callImpl(link, path, opts) : { status: 0, body: null }
+  if (!link) return { status: 0, body: null }
+  const r = callImpl(link, path, opts)
+  if (r.status === 401 || !fromKitApi(r)) {
+    const fresh = parseLink(keychainRead(SERVICE, LINK_NAME))
+    if (!sameLink(fresh, link)) resetVaultCache()
+    linkCache = fresh
+    if (fresh && !sameLink(fresh, link)) return callImpl(fresh, path, opts)
+  }
+  return r
 }
 /** An answer of Taskdesk's kit API (server/kitlink.ts marks each one). Anything else (no answer, an older Taskdesk
  *  without it after a rollback, another program on the port) means: not linked right now. */

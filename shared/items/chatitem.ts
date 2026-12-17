@@ -8,7 +8,7 @@
 import type { Action, ChatItem, ItemStatus, Origin, OriginKind, Part, Phase, RequestStatus, Tone } from '../contracts/chatitem.gen.ts';
 import { ACTION_KEY_VALUES, ITEM_STATUS_VALUES, ORIGIN_KIND_VALUES, PHASE_VALUES, TONE_VALUES } from '../contracts/chatitem.gen.ts';
 import { parseInput, splitMcp, toolArgs, toolItem, type ToolItem } from './toolitem.ts';
-import { noteDef, noteItem, type NotePart } from './noteitem.ts';
+import { noteDef, noteItem, pickNoteVars, type NotePart } from './noteitem.ts';
 import { stepNote } from './stepnote.ts';
 import { actIcon, activityItem } from './activityitem.ts';
 import { foldTurns, type FoldRow } from '../feed/turnfold.ts';
@@ -223,12 +223,15 @@ function noteLabel(ev: ItemEvent) {
   const isErr = ev.kind === 'error';
   if (typeof ev.labelKey === 'string') {
     const def = noteDef(ev.labelKey);
-    const vars = strMap(ev.vars) ?? strMap(ev.labelVars);
-    const subs = partMap(ev.subs) ?? partMap(ev.labelSubs);
+    const labelKey = def?.displayKey ?? ev.labelKey;
+    const rawVars = strMap(ev.vars) ?? strMap(ev.labelVars);
+    const rawSubs = partMap(ev.subs) ?? partMap(ev.labelSubs);
+    const vars = def?.displayKey ? pickNoteVars(labelKey, rawVars) : rawVars;
+    const subs = def?.displayKey ? pickNoteVars(labelKey, rawSubs) : rawSubs;
     const tone: Tone = valid(TONE_VALUES, ev.tone) ?? (isErr ? 'danger' : def?.tone ?? 'info');
     const rawIcon = str(ev.icon) ?? def?.icon ?? (isErr ? 'danger' : 'info');
     const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
-    return { tone, label: clean({ labelKey: ev.labelKey, vars: vars && Object.keys(vars).length ? vars : undefined, subs, label: text || undefined, icon }) };
+    return { tone, label: clean({ labelKey, vars: vars && Object.keys(vars).length ? vars : undefined, subs, label: text || undefined, icon }) };
   }
   const n = noteItem({ kind: String(ev.kind), text, by: str(ev.by) });
   const tone: Tone = valid(TONE_VALUES, ev.tone) ?? (isErr ? 'danger' : n.tone);
@@ -318,7 +321,8 @@ function itemOf(ev: ItemEvent, o: ToItemOptions): ChatItem | null {
     }
     case 'status': {
       const n = noteLabel(ev);
-      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '', action: actionOf(ev.action) });
+      const action = actionOf(ev.action) ?? (n.label.labelKey === 'Waiting for room: {reason}.' ? { key: 'prioritize' as const } : undefined);
+      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '', action });
     }
     case 'error': {
       const n = noteLabel(ev);
@@ -394,6 +398,10 @@ export type WithItemsOptions = ToItemOptions & {
   live?: boolean;
   /** Whether the task is archived (any still-open ask/done/stack card is `closed`). */
   archived?: boolean;
+  /** Whether the task is currently showing the login-expired limit banner (hides duplicate login-expired status/error rows). */
+  limitLogin?: boolean;
+  /** Whether the task is currently showing any limit banner (hides duplicate limit status/error rows). */
+  limitBanner?: boolean;
 };
 
 const isVoiceEmpty = (ev: ItemEvent) => isObj(ev.voice) && ev.voice.state === 'empty';
@@ -559,7 +567,7 @@ function applyKeep(list: ItemEvent[], items: (ChatItem | null)[], o: WithItemsOp
  *  `requestStatus` on cards and server-computed `keep` on finished turns. Rows the chat leaves out (hiddenrows.ts:
  *  Codex's hook-trust warning, the agent's note that echoes a usage-limit move) are not in the result. */
 export function withItems<E extends object>(all: E[], o: WithItemsOptions = {}): (E & { item?: ChatItem })[] {
-  const list = shownRows(all);
+  const list = shownRows(all, { limitLogin: o.limitLogin, limitBanner: o.limitBanner });
   const evs = list as ItemEvent[];
   const items = evs.map((ev) => toItem(ev, o));
   applyRequestStatus(evs, items, o.archived === true);
@@ -640,13 +648,15 @@ export function liveSinceOf(task: { busy?: boolean; status?: string; turnStarted
 }
 
 /** WithItemsOptions derived from a task. */
-export function itemOptsOf(task: { busy?: boolean; status?: string; turnStartedAt?: number | null } | null | undefined, extra: Partial<WithItemsOptions> = {}): WithItemsOptions {
+export function itemOptsOf(task: { busy?: boolean; status?: string; pending?: string | null; limitLogin?: boolean | null; turnStartedAt?: number | null } | null | undefined, extra: Partial<WithItemsOptions> = {}): WithItemsOptions {
   if (!task) return extra;
   const live = !!(task.busy || task.status === 'working');
   return {
     live,
     liveSince: live && typeof task.turnStartedAt === 'number' ? task.turnStartedAt : undefined,
     archived: task.status === 'archived',
+    limitLogin: task.pending === 'limit' && task.status === 'input' && !!task.limitLogin,
+    limitBanner: task.pending === 'limit' && task.status === 'input',
     ...extra,
   };
 }

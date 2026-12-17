@@ -13,7 +13,7 @@ import { frameSrc, isFilePreview } from "./framehost.ts";
 import { Omnibox } from "./Omnibox.tsx";
 import { addressOrSearch, matches } from "./omnibox.ts";
 import { forgetPreview, previewHistory } from "./Artifact.tsx";
-import { Button, Dot, Empty, IconButton, Shimmer, SkeletonRows } from "./ui.tsx";
+import { Count, Button, Dot, Empty, IconButton, Shimmer, SkeletonRows } from "./ui.tsx";
 
 export type LocalBrowserLink = { url: string; label: string };
 
@@ -102,7 +102,7 @@ export function LocalBrowserList({ task, current, onOpen, onBack }: { task: Task
             <section className="pl-sec" aria-label={tr("Pages")}>
               <h3>
                 {tr("Pages")}
-                <span className="pl-count">{pages.length}</span>
+                <Count>{pages.length}</Count>
               </h3>
               <div className="pl-group">
                 {shown.map((p) => {
@@ -124,7 +124,7 @@ export function LocalBrowserList({ task, current, onOpen, onBack }: { task: Task
                 })}
                 {pages.length > count && (
                   <Button variant="ghost" size="sm" className="pl-more" onClick={() => setCount((c) => c + PAGE_STEP)}>
-                    {tr("Show more")} <span className="pl-count">{pages.length - count}</span>
+                    {tr("Show more")} <Count>{pages.length - count}</Count>
                   </Button>
                 )}
               </div>
@@ -134,7 +134,7 @@ export function LocalBrowserList({ task, current, onOpen, onBack }: { task: Task
             <section className="pl-sec" aria-label={tr("Dev servers")}>
               <h3>
                 {tr("Dev servers")}
-                {servers.length > 0 && <span className="pl-count">{servers.length}</span>}
+                {servers.length > 0 && <Count>{servers.length}</Count>}
               </h3>
               {servers.length > 0 && (
                 <div className="pl-group">

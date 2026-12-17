@@ -16,7 +16,15 @@ test('Antigravity: Google’s page, and that it waits for the code Google shows;
   assert.equal(r.url, 'https://accounts.google.com/o/oauth2/auth?state=demo');
   assert.equal(r.code, null);
   assert.equal(r.pasteCode, true);
+  assert.equal(r.verify, undefined);
   assert.equal(providerSignInOf('antigravity', AGY, 0).pasteCode, false, 'nothing waits once it ended');
+});
+
+test('Antigravity verification: non-zero exit keeps the verification URL without a raw URL error', () => {
+  const url = 'https://accounts.google.com/v3/signin/continue?plt=demo&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini';
+  const out = `Please verify your account in your browser to continue:\r\n${url}\r\n\r\n[exited with code 1]\r\n`;
+  assert.deepEqual(providerSignInOf('antigravity', out, 1), { url, code: null, pasteCode: false, verify: true, done: true, ok: false });
+  assert.equal(providerSignInOf('antigravity', out + 'Signed in to Antigravity.\r\n', 0).verify, undefined);
 });
 
 test('a failure says its last line; a link of another host is never the page', () => {

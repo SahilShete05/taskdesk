@@ -63,12 +63,10 @@
 .cc-on, .cc-connect { min-width: 96px; justify-content: center; }
 
 /* Dark: the page is the darkest, the boxes one step lighter (as in the system settings) */
-@media (prefers-color-scheme: dark) {
-  .settings .settings-nav { background: var(--sidebar); }
-  .settings .settings-pane { background: var(--bg); }
-  .settings .mgroup { background: var(--surface-hover); box-shadow: none; }
-  .settings .set-adv-groups > .set-adv-head { background: var(--surface-hover); }
-}
+:where([data-theme="dark"]) .settings .settings-nav { background: var(--sidebar); }
+:where([data-theme="dark"]) .settings .settings-pane { background: var(--bg); }
+:where([data-theme="dark"]) .settings .mgroup { background: var(--surface-hover); box-shadow: none; }
+:where([data-theme="dark"]) .settings .set-adv-groups > .set-adv-head { background: var(--surface-hover); }
 
 /* The list moves the pick and the focus together (↑ ↓): a focus left on an unpicked row after a click elsewhere draws no ring */
 .settings .settings-item:not(.sel):focus-visible { box-shadow: none; }
@@ -97,7 +95,7 @@
 .settings .pcard.on, .settings .mcards > .pcard.on { background-color: var(--set-box); }
 .settings .pcard.current { border: 0; }
 .settings .pcard.current .acct-email { font-weight: 600; }
-@media (prefers-color-scheme: dark) { .settings .pcard { --set-box: var(--surface-hover); } }
+:where([data-theme="dark"]) .settings .pcard { --set-box: var(--surface-hover); }
 .settings .pcard .pcard-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); align-items: center; gap: 1px 20px; padding: 9px 44px 9px 16px; }
 .settings .pcard .pcard-pick > .acct-head { grid-column: 1; grid-row: 1; padding-right: 0; }
 .settings .pcard .acct-head > * { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -134,7 +132,7 @@
 .settings .mem-desc { flex: 1; color: var(--ink-faint); }
 .settings .mem-note.open .mem-text { flex-direction: column; gap: 2px; }
 .settings .mem-note.open .mem-name { max-width: none; }
-.settings .mem-type { width: 84px; overflow: visible; min-width: 0; justify-content: flex-start; padding: 0; height: auto; border: 0; background: none; color: var(--ink-faint); font-size: var(--fs-xs); font-weight: 400; }
+.settings .mem-type { width: 84px; overflow: hidden; text-overflow: ellipsis; min-width: 0; justify-content: flex-start; padding: 0; height: auto; border: 0; background: none; color: var(--ink-faint); font-size: var(--fs-xs); font-weight: 400; }
 .settings .mem-type.t-user, .settings .mem-type.t-feedback { background: none; }
 .settings .mem-type::before { content: ""; flex: none; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--tile-gray); }
 .settings .mem-type.t-user::before { background: var(--tile-blue); }
@@ -161,8 +159,6 @@
 /* A switch stays on the right of its label, also when a long label wraps (narrow windows, phones) */
 .settings .set-row:has(> button[role="switch"]) { flex-wrap: nowrap; }
 .settings .set-row:has(> button[role="switch"]) > .set-label { flex: 1 1 0; min-width: 0; }
-/* Dark: a fold of whole groups gets its box like the groups (it vanished into the page) */
-@media (prefers-color-scheme: dark) { .settings .set-adv-groups > .set-adv-head { background: var(--surface-hover); } }
 
 /* A line under a box that always shows (SetFoot, SetGroup's foot in web/Settings.tsx): what people must read, outside
    the box like a group footer. */

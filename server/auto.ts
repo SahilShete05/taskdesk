@@ -6,6 +6,7 @@ import { listTasks } from './store.ts';
 import { userName } from './settings.ts';
 import { MAC, isRemote, listPlaces, placeStatus, type Place } from './places.ts';
 import { askSmall } from './runner.ts';
+import { clip } from '../web/imagerefs.ts';
 import { hubName, isServer } from './mode.ts';
 import { isMultiplayer } from './people.ts';
 
@@ -54,7 +55,7 @@ export async function choosePlace(prompt: string, cwd: string): Promise<{ place:
   ].join('\n');
   if (!g.origin) return { place: MAC, reason: 'the folder is not a git repository with an origin' };
   try {
-    const out = await askSmall(RULES(userName()), `${facts}\n\nThe request as ${userName()} wrote it:\n${prompt.slice(0, 4000)}`);
+    const out = await askSmall(RULES(userName()), `${facts}\n\nThe request as ${userName()} wrote it:\n${clip(prompt, 4000)}`);
     const j = JSON.parse(/\{[\s\S]*\}/.exec(out)?.[0] ?? '{}') as { place?: string; reason?: string };
     const reason = String(j.reason ?? '').trim().replace(/\.$/, '').slice(0, 120) || 'best fit';
     if (j.place === 'mac') return { place: MAC, reason };

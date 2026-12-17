@@ -44,6 +44,10 @@ test('a sender counts only when the provider confirmed the From domain', () => {
   assert.equal(senderVerified(['mx.google.com; dmarc=pass'], from, G), false, 'dmarc without the domain');
   assert.equal(senderVerified(['mx.google.com; dkim=pass header.d=com'], from, G), false, 'a top-level domain alone');
   assert.equal(senderVerified(['mx.google.com; dmarc=pass header.from=example.com'], from, []), false, 'no trusted provider');
+  for (const h of ['spf=pass smtp.mailfrom="x@example.com"@evil.test', 'dmarc=pass header.from="example.com".evil.test', 'dkim=pass header.d="example.com".evil.test', 'dkim=pass header.d="example.com"evil.test'])
+    assert.equal(senderVerified([`mx.google.com; ${h}`], from, G), false, `quoted value with trailing text: ${h}`);
+  assert.equal(senderVerified(['mx.google.com; spf=pass smtp.mailfrom=x@evil.test'], 'ada@com', G), false, 'a single-label From domain');
+  assert.equal(senderVerified(['mx.google.com; dkim=pass header.d=attacker.test'], 'ada@test', G), false, 'a single-label From domain with DKIM');
   
   // forged pass below the provider's own fail
   assert.equal(senderVerified([

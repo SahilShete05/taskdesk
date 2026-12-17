@@ -78,6 +78,7 @@ export function TourSignIn({ provider, spec, tab, terminal, openAutomatically = 
     remoteAsked.current = false;
     if (!spec.id) return;
     let output = '';
+    let lastUrl = '';
     let opened = false;
     let finished = false;
     let deviceStarted = false;
@@ -92,6 +93,11 @@ export function TourSignIn({ provider, spec, tab, terminal, openAutomatically = 
         output = (output + msg.data).slice(-20_000);
         const signin = tourSignIn(output, provider);
         if (signin) {
+          if (lastUrl && signin.url !== lastUrl) {
+            setRemote(null);
+            remoteAsked.current = false;
+          }
+          lastUrl = signin.url;
           setLink(signin);
           if (signin.startDevicePrompt && !deviceStarted && !preferTerminal.current) {
             deviceStarted = true;
@@ -172,12 +178,12 @@ export function TourSignIn({ provider, spec, tab, terminal, openAutomatically = 
     <>
       {exit === 0 ? (
         <Shimmer className="tm-note">{tr('Sign-in complete. Checking your connection…')}</Shimmer>
-      ) : exit !== null || disconnected ? (
+      ) : (exit !== null || disconnected) && !link?.verify ? (
         <div className="tm-actions">
           <p className="tm-note" role="alert">{tr('Sign-in didn’t finish. You can try again.')}</p>
           <Button size="sm" onClick={onRetry}>{tr('Try again')}</Button>
         </div>
-      ) : confirming ? (
+      ) : confirming && !link?.verify ? (
         <div className="tm-actions">
           <Shimmer className="tm-note">{tr('Checking authorization code…')}</Shimmer>
         </div>
@@ -209,9 +215,22 @@ export function TourSignIn({ provider, spec, tab, terminal, openAutomatically = 
             )}
             <CopySignInLink key={link.url} url={link.url} />
             {link.code && !(remote?.state === 'open' && remoteCode) && <CopySignInLink key={link.code} code={link.code} />}
+            {link.verify && exit !== null && (
+              <Button size="sm" onClick={onRetry}>{tr('Check again')}</Button>
+            )}
           </div>
-          {!(remote?.state === 'open') && (
-            <p className="tm-note">{provider === 'antigravity' && showPasteCode ? tr('Sign in with Google, then paste the code here.') : link.code ? tr('Enter this one-time code on the sign-in page.') : tr('Finish signing in in your browser. Taskdesk checks the connection automatically.')}</p>
+          {(link.verify || !(remote?.state === 'open')) && (
+            <p className="tm-note">
+              {link.verify
+                ? tr('Verify your Google account in your browser (Google may ask you to scan a QR code with your phone), then check again.')
+                : provider === 'antigravity' && showPasteCode
+                  ? tr('Sign in with Google, then paste the code here.')
+                  : provider === 'github' && link.code
+                    ? tr('Finish signing in on GitHub. Taskdesk continues automatically.')
+                    : link.code
+                      ? tr('Enter this one-time code on the sign-in page.')
+                      : tr('Finish signing in in your browser. Taskdesk checks the connection automatically.')}
+            </p>
           )}
           {showPasteCode && (provider === 'antigravity' ? codeForm : (
             <TourMore summary={tr('Use a sign-in code instead')}>
@@ -220,7 +239,7 @@ export function TourSignIn({ provider, spec, tab, terminal, openAutomatically = 
           ))}
         </>
       ) : (
-        <p className="tm-note" role="status">{tr('Getting your sign-in link…')}</p>
+        <Shimmer className="tm-note">{tr('Getting your sign-in link…')}</Shimmer>
       )}
       {terminal && spec.id && (
         <div className="tm-term"><TerminalPane key={spec.id} spec={spec} onClose={onHideTerminal ?? (() => {})} /></div>

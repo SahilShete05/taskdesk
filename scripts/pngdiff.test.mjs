@@ -65,8 +65,8 @@ test('the demo tasks are written as the server reads them', () => {
     for (const t of tasks) {
       const evs = fs.readFileSync(path.join(dir, 'events', `${t.id}.jsonl`), 'utf8').trim().split('\n').map(l => JSON.parse(l))
       const last = evs.at(-1)
-      // The open card is the last event, of the task's pending kind; asks carry what the server always writes.
-      assert.equal(last.kind, t.pending)
+      // When a task has an open card, it is the last event, of the task's pending kind; asks carry what the server always writes.
+      if (t.pending) assert.equal(last.kind, t.pending)
       if (last.kind === 'ask') assert.ok(Array.isArray(last.commands) && Array.isArray(last.links) && last.options.length)
       if (last.kind === 'done') assert.ok(Array.isArray(last.links) && last.nextSteps.length)
       assert.equal(new Set(evs.map(e => e.id)).size, evs.length)

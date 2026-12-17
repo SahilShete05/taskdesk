@@ -209,7 +209,8 @@ export class Store {
 
   file(name) {
     const f = name.endsWith('.md') ? name : `${name}.md`
-    if (!NOTE_FILE.test(f) || f === INDEX) throw new Error(`Not a note name: ${name}`)
+    // Also in lower case: on a case-insensitive disk (macOS's default) memory.md is the index.
+    if (!NOTE_FILE.test(f) || f.toLowerCase() === INDEX.toLowerCase()) throw new Error(`Not a note name: ${name}`)
     return path.join(this.dir, f)
   }
 
@@ -671,8 +672,10 @@ const sectionOf = (text, heading) => {
   return m ? m[1].trim() : ''
 }
 
-/** Codex: one note per "# Task Group" of MEMORY.md, and the profile and preferences of memory_summary.md / MEMORY.md. */
-export function codexItems(dir) {
+/** Codex: one note per "# Task Group" of MEMORY.md, and the profile and preferences of memory_summary.md / MEMORY.md.
+ * A group's folder (applies_to: cwd=…) is kept as ~/… under the home, as Claude Code's project notes are, so the note
+ * fits the same project on another computer or the server after memory sync. */
+export function codexItems(dir, home = os.homedir()) {
   const items = []
   const read = (f) => {
     try {
@@ -693,7 +696,7 @@ export function codexItems(dir) {
       const body = block.replace(/^# Task Group:.*\n?/, '').replace(/^### rollout_summary_files[\s\S]*?(?=^#{1,3} |(?![\s\S]))/gm, '').trim()
       const sub = noteName(title)
       if (!sub) continue
-      items.push({ key: `${mem.src}#${title}`, name: `codex-${sub}`, ...(sub === slugOf(title) ? {} : { title }), type: 'project', description: scope || title, body, mtime: mem.mtime, project: cwd && path.isAbsolute(cwd) ? cwd : null })
+      items.push({ key: `${mem.src}#${title}`, name: `codex-${sub}`, ...(sub === slugOf(title) ? {} : { title }), type: 'project', description: scope || title, body, mtime: mem.mtime, project: cwd && path.isAbsolute(cwd) ? homeRelative(cwd, home) : null })
     }
   }
   const profile = [sum && sectionOf(sum.text, 'User Profile'), mem && sectionOf(mem.text, 'User Profile')].filter(Boolean).join('\n')
@@ -747,7 +750,7 @@ export function antigravityItems(dir) {
  */
 export function importOthers({ home = os.homedir(), store = new Store(storeDir(home), home), env = process.env, now = Date.now(), tz = null } = {}) {
   const sources = [
-    ...codexFolders(home, env).map((d) => ({ from: d, source: 'codex', items: () => codexItems(d) })),
+    ...codexFolders(home, env).map((d) => ({ from: d, source: 'codex', items: () => codexItems(d, home) })),
     ...antigravityFolders(home).map((d) => ({ from: d, source: 'antigravity', items: () => antigravityItems(d) })),
   ]
   const res = { imported: [], updated: [], skipped: 0, secrets: [], renamed: [], from: sources.map((s) => s.from) }
@@ -822,18 +825,24 @@ export function importAll({ home = os.homedir(), store = new Store(storeDir(home
 }
 
 /**
- * The folder of a Claude Code project from its folder name in ~/.claude/projects (the path with every "/" and "." made
- * "-"): walks the disk from / and takes the parts that exist. null when no folder fits (then the note stays for all).
+ * The folder of a Claude Code project from its folder name in ~/.claude/projects (the path with every character but
+ * letters and digits made "-"): walks the disk from / and takes the parts that exist. null when no folder fits (then the note stays for all).
  */
 export function projectPath(encoded, home = os.homedir()) {
   if (!/^-/.test(encoded)) return null
   const parts = encoded.slice(1).split('-')
   const walk = (dir, i) => {
     if (i === parts.length) return dir
+    // Claude Code writes every character but letters and digits as "-" (a space, "_", "@"): the folders here that read so.
+    let here = []
+    try {
+      here = fs.readdirSync(dir)
+    } catch {}
     for (let j = parts.length; j > i; j--) {
       const seg = parts.slice(i, j)
       // A part with "-" or "." inside (a hidden folder "-.x" shows as "--x"): try both joins.
-      for (const name of new Set([seg.join('-'), seg.join('.'), seg[0] === '' ? `.${seg.slice(1).join('-')}` : null].filter(Boolean))) {
+      const same = here.filter((x) => x.replace(/[^A-Za-z0-9]/g, '-') === seg.join('-'))
+      for (const name of new Set([seg.join('-'), seg.join('.'), seg[0] === '' ? `.${seg.slice(1).join('-')}` : null, ...same].filter(Boolean))) {
         const next = path.join(dir, name)
         try {
           if (fs.statSync(next).isDirectory()) {
@@ -846,9 +855,10 @@ export function projectPath(encoded, home = os.homedir()) {
     return null
   }
   const found = walk('/', 0)
-  if (!found) return null
-  return found === home || found.startsWith(`${home}/`) ? found.replace(home, '~') : found
+  return found ? homeRelative(found, home) : null
 }
+/** A folder under the home as ~/…; others as they are. */
+const homeRelative = (p, home) => (p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p)
 const firstLine = (body) => oneLine(body.split('\n').find((l) => l.trim()) ?? '').replace(/^[#>*-]+\s*/, '').slice(0, 150)
 
 /**

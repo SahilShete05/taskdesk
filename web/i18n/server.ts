@@ -12,10 +12,32 @@ import { DE_SERVER } from './de/server.ts';
 type Lang = 'en' | 'de';
 
 /** The placeholders whose value is itself a server text (or a list of them, "a, b"), translated again. A place can be
- *  the server's default name ("Alex's server", server/servername.ts). */
+ *  the server's or a device's default name ("Alex's server", "Alex's MacBook Pro"): ownedPlace below. */
 const DEEP = new Set(['place', 'reason', 'why', 'text', 'what', 'scopes', 'status', 'priority', 'connector', 'effort']);
 
 type Template = { key: string; re: RegExp; names: string[] };
+
+/** "<name>'s" in English; German "<name>s", or "<name>'" after s, ß, x, z ("Max' Server", never "Maxs"). The one copy
+ *  of the rule: the server's name (server/servername.ts), the devices' names (server/devicename.ts) and an English
+ *  "Max's server" or "Alex's MacBook Pro" in a server text (below) all use it, so a row and the label say the same. */
+export const possessive = (name: string, lang: Lang = 'en') => (lang === 'de' ? `${name}${/[sßxz]$/i.test(name) ? "'" : 's'}` : `${name}'s`);
+
+/** The words server/devicename.ts names a device with when its own name says no model. */
+export const DEVICE_WORDS: Record<Lang, { computer: string; windows: string; linux: string; android: string; iphone: string; ipad: string; your: string }> = {
+  en: { computer: 'computer', windows: 'Windows PC', linux: 'Linux computer', android: 'Android phone', iphone: 'iPhone', ipad: 'iPad', your: 'Your' },
+  de: { computer: 'Computer', windows: 'Windows-PC', linux: 'Linux-Computer', android: 'Android-Handy', iphone: 'iPhone', ipad: 'iPad', your: 'Dein' },
+};
+
+/** A place named for its owner in English ("Max's server", "Alex's MacBook Pro", "Bea's Windows PC (2)") in German
+ *  ("Max' Server", "Alex' MacBook Pro", "Beas Windows-PC (2)"); null for any other text. */
+function ownedPlace(s: string): string | null {
+  const m = /^(.+?)'s (.+?)( \(\d+\))?$/s.exec(s);
+  if (!m) return null;
+  const word = (Object.keys(DEVICE_WORDS.en) as (keyof (typeof DEVICE_WORDS)['en'])[]).find((k) => DEVICE_WORDS.en[k] === m[2]);
+  const model = m[2] === 'server' ? 'Server' : word ? DEVICE_WORDS.de[word] : m[2];
+  return `${possessive(m[1], 'de')} ${model}${m[3] ?? ''}`;
+}
+const SERVER_NAME_KEY = "{name}'s server";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -73,7 +95,8 @@ function translateIn(dict: Record<string, string>, s: string, depth: number, nes
     const m = tpl.re.exec(s);
     if (!m) continue;
     const vars: Record<string, string> = {};
-    tpl.names.forEach((n, i) => (vars[n] = DEEP.has(n) ? deep(dict, m[i + 1], depth) : m[i + 1]));
+    if (tpl.key === SERVER_NAME_KEY) return ownedPlace(s);
+    tpl.names.forEach((n, i) => (vars[n] = (n === 'place' && ownedPlace(m[i + 1])) || (DEEP.has(n) ? deep(dict, m[i + 1], depth) : m[i + 1])));
     return fill(dict[tpl.key] ?? tpl.key, vars);
   }
   return null;
@@ -96,8 +119,8 @@ export function serverTextIn(lang: Lang, s: string): string {
  *  a var as it came. Null when the table does not know the text (an agent's own words, an error message). */
 export function serverPart(s: string, depth = 0): { key: string; vars?: Record<string, string>; subs?: Record<string, { key: string; vars?: Record<string, string>; subs?: Record<string, unknown> }> } | null {
   if (!s || s.length > 4000) return null;
-  if (Object.hasOwn(DE_SERVER, s)) return { key: s };
-  if (depth > 0 && Object.hasOwn(DE, s)) return { key: s };
+  if (!s.includes('##') && Object.hasOwn(DE_SERVER, s)) return { key: s };
+  if (depth > 0 && !s.includes('##') && Object.hasOwn(DE, s)) return { key: s };
   if (depth > 3) return null;
   for (const tpl of allTemplates()) {
     const m = tpl.re.exec(s);

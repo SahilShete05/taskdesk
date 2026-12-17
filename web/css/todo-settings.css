@@ -30,8 +30,7 @@
 .tds-add { gap: 8px; color: var(--ink-muted); flex-wrap: nowrap; }
 .tds-add input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; padding-left: 0; }
 
-.tds-filter { gap: 8px; color: var(--ink-faint); }
-.tds-filter input { border: 0; background: none; box-shadow: none; padding-left: 0; }
+.tds-filter .search-field { width: 100%; }
 .tds-picks { max-height: 340px; overflow: auto; }
 .tds-pick { gap: 10px; justify-content: flex-start; cursor: pointer; font-weight: 400; }
 .tds-pick .set-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

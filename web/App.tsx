@@ -28,7 +28,8 @@ import { chatOf as storedChat, hasChat, liveEvent, loadedChats, olderOf, partSta
 import { applyDelta, chatLoadError, chatsToTrim, newerVersion, openChatToLoad, prependPage, reloadOnReconnect, trimChat } from "./chatload.ts";
 import { CHAT_CAP, CHAT_PAGE, CHAT_TAIL } from "./chattail.ts";
 import { reportError } from "./errors.ts";
-import { OPEN_FIND, fold } from "./find.ts";
+import { OPEN_FIND } from "./find.ts";
+import { terms } from "./search.ts";
 import { TO_NEWEST } from "./ChatScroll.tsx";
 import { hasPr, prQuery } from "./prs.ts";
 import { askArchive, foundInArchive, taskMatches, type ArchiveFound } from "./tasksearch.ts";
@@ -55,7 +56,7 @@ import { cancelableVoice, retryableVoice, type Recording } from "./voice.ts";
 import { joinSaid, type Dictated } from "./voicetext.ts";
 import { I } from "./icons.tsx";
 import { ROW_WORD_TEXT, rowKind, rowMark, rowMarkText, rowWord } from "./rowstatus.ts";
-import { BotFace, followBotPointer, startBotRowHover, stopBotPointer, stopBotRowHover } from "./BotFace.tsx";
+import { BotFace, followBotPointer, startBotRowHover, stopBotPointer, stopBotRowHover, type BotAlert } from "./BotFace.tsx";
 import { ago, duration, folderName } from "./md.tsx";
 import { agoText } from "./ago.ts";
 import { splitIssueKey } from "./issuekey.ts";
@@ -101,6 +102,7 @@ import { HANDOVER_EVENT, OFFER_HEAD, handoverShown, offeredToMe, withOffers } fr
 import { Avatar } from "./Team.tsx";
 import { AccountRow } from "./AccountRow.tsx";
 import { getLang, langOf, serverText, setLang, t as tr, useLang, type Lang, uiLocale, whenAt } from "./i18n.ts";
+import { setThemePref, themeOf, useThemePref } from "./theme.ts";
 import { LOAD_MACHINE, LoadPage } from "./Load.tsx";
 import { Logins, SIGNIN_CHANNEL, SIGNIN_POPUP, popupFor } from "./Logins.tsx";
 import { CHROME_BRIDGE_EVENT, MAC_EVENT, MacDialog, ComputerPlacement, YourChrome, PendingComputerNotice, SITE_LOGINS_EVENT, closingText, openMacLog, SiteLoginRequests, useApprovalPrompts, MAC_TASKS, USE_MAC, refreshMac, useMac } from "./Mac.tsx";
@@ -146,14 +148,14 @@ import { LaterPage, SCHEDULED_ACT, ScheduledPage, type ScheduledAct } from "./Ta
 import { SidePane } from "./Side.tsx";
 import { clampShare, openTodoCount, readSide } from "./side.ts";
 import { WORK_EVENT, type WorkEvent, type WorkTab } from "./WorkList.tsx";
-import { BotSettings, BotsSide, BotTiles, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
+import { BotSettings, BotTiles, companiesOf, unitsOf, TEMPLATES, type BotTemplate } from "./Bots.tsx";
 import { archivedBots, botsBehind } from "./botlist.ts";
 import type { BuildExtra } from "./HireBot.tsx";
-import { Badge, Button, CloseX, Count, Dot, Empty, IconButton, Notice, Segmented, Select, SetRowsSkeleton, SidebarRow, StatusMark, Kbd } from "./ui.tsx";
+import { Badge, Button, CloseX, Count, Dot, Empty, Highlight, IconButton, Notice, SearchEmpty, SearchField, Segmented, Select, SetRowsSkeleton, Shimmer, Skeleton, SidebarRow, StatusMark, Kbd } from "./ui.tsx";
 import { ChatSkeleton, SidebarDrawersSkeleton, SidebarTasksSkeleton } from "./skeletons.tsx";
 import { CHAT_STEPS, chatStepsMode, chatStepsOf, type ChatSteps } from "./turnfold.ts";
 import { Input } from "./components/ui/input.tsx";
-import { FolderHead, MAX_FOLDER_DEPTH, NewBotFolderPopover } from "./BotFolders.tsx";
+import { FolderHead, MAX_FOLDER_DEPTH, NewBotFolderPopover, NewFolderButton } from "./BotFolders.tsx";
 import { builderPrompt } from "./botdir.ts";
 import { emptyNav, visit as navVisit, step as navStep, canBack as navCanBack, canForward as navCanForward, type NavStack } from "./navstack.ts";
 import { parseRoute, routeHash, sameRoute, settingsSection, type Route } from "./route.ts";
@@ -406,6 +408,8 @@ export function App() {
   const [serverTasks, setTasks] = useState<Task[]>([]);
   // Every action shows at once; the service gets it in the background (web/optimistic.ts).
   const { tasks: tasksAll, mutate, add: addNow, pending: pendingTasks } = useOptimisticTasks(serverTasks);
+  const pendingTasksRef = useRef(pendingTasks);
+  pendingTasksRef.current = pendingTasks;
   // The newest mutate for undo steps that run long after the click (undo.ts).
   const mutateRef = useRef(mutate);
   mutateRef.current = mutate;
@@ -510,6 +514,8 @@ export function App() {
   const versionsRef = useRef(new Map<string, string>());
   const syncChatRef = useRef<(id: string) => void>(() => {});
   const loadEvents = useCallback((id: string, first = false, again = false, ahead = false) => {
+    // A newly started task whose POST /api/tasks is still in flight is not on the server yet: no 404 before creation.
+    if (pendingTasksRef.current.has(id)) return;
     const q = evLoads.current;
     if (!ahead) q.ahead.delete(id);
     if (q.busy.has(id)) {
@@ -558,7 +564,7 @@ export function App() {
           })
           .catch((e: unknown) => {
             // A chat that has nothing to show yet: the error instead of placeholders, and the error log (#1322).
-            if (!hasChat(next)) {
+            if (!hasChat(next) && !pendingTasksRef.current.has(next)) {
               const msg = e instanceof Error ? e.message : String(e);
               setEvErrors((m) => (m[next] === msg ? m : { ...m, [next]: msg }));
               reportError("error", new Error(chatLoadError(next, msg)));
@@ -818,6 +824,7 @@ export function App() {
   const [setupForced, setSetupForced] = useState(false);
   // The UI language (web/i18n.ts): English or German, each person's own.
   const [lang] = useLang();
+  const themeChoice = useThemePref();
   const changeLanguage = useCallback((next: Lang) => {
     const was = getLang();
     if (was !== next) record(tr("Language {name}", { name: tr(next === "de" ? "German" : "English") }), () => changeLanguageRef.current(was));
@@ -854,6 +861,7 @@ export function App() {
   const [awakeFor, setAwakeFor] = useState({ awakeServer: true, awakeComputerUse: true });
   // Server mode (TASKDESK_MODE=server on Linux): no keep awake, no Electron menu.
   const [server, setServer] = useState(false);
+  const [setupLoaded, setSetupLoaded] = useState(false);
   // The server's own name (/api/setup `hub` on a server): the saved servers keep it (ServerSwitch.tsx).
   const [hubName, setHubName] = useState("");
   const servers = useServers(hubName);
@@ -878,6 +886,7 @@ export function App() {
       .then((s) => {
         setMode(s.mode, s.hub);
         setServer(s.mode === "server");
+        setSetupLoaded(true);
         setHubName(s.mode === "server" ? s.hub ?? "" : "");
         setCaps({ incognito: s.mode === "server", ...(s.incognito !== undefined ? { incognito: s.incognito } : {}), ...s.caps });
         setSrvCaps(getCaps());
@@ -1226,7 +1235,8 @@ export function App() {
   // task's chat with a back chevron. `phoneChat`: the chat (or New task) is the page on screen.
   const phone = useMedia(PHONE_QUERY);
   const [phoneChat, setPhoneChat] = useState(() => openedTaskUrl.current);
-  const [phoneTab, setPhoneTab] = useState<"tasks" | "todos" | "bots">("tasks");
+  const [selectedPhoneTab, setPhoneTab] = useState<"tasks" | "todos" | "bots">("tasks");
+  const phoneTab = selectedPhoneTab === "bots" && !srvCaps.bots ? "tasks" : selectedPhoneTab;
   const [sideMode, setSideModeState] = useState<"chats" | "bots">(() => {
     try {
       return localStorage.getItem("side-mode") === "bots" ? "bots" : "chats";
@@ -1665,9 +1675,15 @@ export function App() {
   const [srvUpdate, setSrvUpdate] = useState<ServerUpdate | null>(null);
   const srvUpdateRef = useRef<ServerUpdate | null>(null);
   srvUpdateRef.current = srvUpdate;
+  // Whether the server's update state was read at least once: before that (or when it can't be read) the Updates row
+  // claims nothing, instead of "Up to date".
+  const [srvUpdateRead, setSrvUpdateRead] = useState<"loading" | "ok" | "failed">("loading");
   const loadSrvUpdate = useCallback(() => {
     if (!server) return;
-    api.serverUpdate().then(setSrvUpdate).catch(() => setSrvUpdate(null));
+    api
+      .serverUpdate()
+      .then((s) => (setSrvUpdate(s), setSrvUpdateRead("ok")))
+      .catch(() => (setSrvUpdate(null), setSrvUpdateRead("failed")));
   }, [server]);
   useEffect(() => {
     if (!server) return;
@@ -2595,7 +2611,7 @@ export function App() {
     (t) => t.pending === "limit" && t.status === "input",
   );
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !setupLoaded) return;
     const ids = new Set(limited.map((t) => t.id));
     const seen = limitSeen.current;
     limitSeen.current = ids;
@@ -2606,7 +2622,7 @@ export function App() {
     else if (server) flash(ids.size === 1 ? tr("A chat waits for a usage limit; Taskdesk moves it to an account with room · ⇧A accounts") : tr("{n} chats wait for a usage limit; Taskdesk moves them to an account with room · ⇧A accounts", { n: ids.size }));
     // Never over the welcome tour: it would replace the tour's page; the footer and Needs you still show the limit.
     else if (!tourRef.current && !firstStart.current) setAccounts(true);
-  }, [loaded, limited.map((t) => t.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loaded, setupLoaded, server, limited.map((t) => t.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new UI build: never reload under the person's hands. It loads when the window is in the background, after
   // 15 seconds without input (a banner top right counts down; any input starts it again), or at once with ⇧U or a
@@ -2785,9 +2801,9 @@ export function App() {
         // Events may have come while offline: load the chats again, but keep showing the old ones meanwhile.
         // Also the open chat and chats whose load failed, which have no events yet (#1322). The open chat only while the
         // task list has it: the first connect comes before the list, whose arrival then loads it (chatload.ts).
-        const open = openChatToLoad(selectedRef.current, (id) => tasksRef.current.some((t) => t.id === id));
+        const open = openChatToLoad(selectedRef.current, (id) => tasksRef.current.some((t) => t.id === id), pendingTasksRef.current);
         // A loaded chat asks only for what changed since its version (syncChat).
-        for (const id of reloadOnReconnect(loadedChats(), open, Object.keys(evErrorsRef.current))) {
+        for (const id of reloadOnReconnect(loadedChats(), open, Object.keys(evErrorsRef.current), pendingTasksRef.current)) {
           if (hasChat(id) && !evErrorsRef.current[id]) syncChatRef.current(id);
           else loadEvents(id, id === selectedRef.current, true, partialRef.current.has(id));
         }
@@ -2994,12 +3010,12 @@ export function App() {
   // What the service found in the archive for the search box's text (below).
   const [archiveFound, setArchiveFound] = useState<ArchiveFound>({ q: "", ids: new Set() });
   const byTab = useMemo(() => {
-    const q = fold(query.trim()); // a Turkish İ or ı counts as i, as in ⌘F (find.ts)
+    const searching = terms(query).length > 0;
     const pr = prQuery(query.trim().toLowerCase()); // "#123", "repo#123", a PR link (web/prs.ts)
     const match = (t: Task) =>
-      !q ||
+      !searching ||
       foundInArchive(t, query, archiveFound) ||
-      taskMatches(t, q) ||
+      taskMatches(t, query) ||
       (!!pr && hasPr(t.prs, pr));
     // Newest in its list on top; a task keeps its place while it stays in a list (viewAt, server store.ts).
     const sort = (a: Task, b: Task) => (b.viewAt ?? b.updatedAt) - (a.viewAt ?? a.updatedAt);
@@ -3016,9 +3032,9 @@ export function App() {
       // A Bot lives in the Bots section; between its wake-ups it leaves Workflows. Whenever it needs the person (a card,
       // a result, a problem) it shows in Needs you like every task (web/Bots.tsx).
       // A Bot handed over to me stays listed: it waits on top until I take it over (web/takeover.ts).
-      if (!q && botAway(t, v, !!getCaps().bots) && !offeredToMe(t, myId())) continue;
+      if (!searching && botAway(t, v, !!getCaps().bots) && !offeredToMe(t, myId())) continue;
       // The nightly care task has no row in Needs you or Working while it has nothing for the person (Scheduled keeps it).
-      if (!q && quietAway(t, v)) continue;
+      if (!searching && quietAway(t, v)) continue;
       out[v].push(t);
     }
     for (const v of Object.keys(out) as View[]) out[v].sort(sort);
@@ -3123,8 +3139,23 @@ export function App() {
   // scrolls to its end (`ArchiveMore`), and a search there asks the server, which knows the whole archive.
   // `archiveNext`: undefined until the first page, then the cursor of the next one (null at the end).
   const [archiveNext, setArchiveNext] = useState<string | null | undefined>(undefined);
-  // Draft: how many tasks the archive holds (the first page's `total`), for the folded Archive section's number.
-  const [archiveTotal, setArchiveTotal] = useState(0);
+  // Refresh the tile independently of paging. Only a change to the archive membership needs another count.
+  const archiveMembership = useMemo(() => tasks
+    .filter((t) => t.status === "archived")
+    .map((t) => [t.id, t.owner, viewFor(t, mp ? myId() : null), !!t.bot].join(":"))
+    .sort().join(","), [tasks, mp]);
+  const [archiveCounts, setArchiveCounts] = useState<Awaited<ReturnType<typeof api.archiveCounts>> | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    let live = true;
+    setArchiveCounts(null);
+    api.archiveCounts().then((c) => live && setArchiveCounts(c), () => live && setArchiveCounts({}));
+    return () => { live = false; };
+  }, [loaded, archiveMembership]);
+  const readingArchive = archiveCounts === null;
+  const onlyMyArchive = mp && who === "mine";
+  const archiveTotal = (onlyMyArchive ? archiveCounts?.mine : archiveCounts?.total) ?? null;
+  const archivedChats = (onlyMyArchive ? archiveCounts?.myChats : archiveCounts?.chats) ?? null;
   const archiveBusy = useRef(false);
   const loadArchive = useCallback((before: string | null) => {
     if (archiveBusy.current) return;
@@ -3134,7 +3165,6 @@ export function App() {
       .then((page) => {
         setTasks((live) => mergeSome(live, page.tasks));
         setArchiveNext(page.next);
-        if (before === null && typeof page.total === "number") setArchiveTotal(page.total);
       })
       .catch(() => {})
       .finally(() => {
@@ -3237,12 +3267,17 @@ export function App() {
   // chat counts too (a person with only the Personal Assistant).
   const botKey = !botsShown ? "" : tasksAll.filter((t) => t.bot || t.channel).map((t) => `${t.id}:${t.status}:${t.pending ?? ""}:${t.asking ? 1 : 0}:${t.busy ? 1 : 0}:${t.bot?.metric?.at ?? 0}:${t.bot?.face ?? ""}:${t.bot?.name ?? ""}`).join(",");
   // A Bot unarchived, archived or hired is read at once: until then All Bots would miss it (#1365).
+  const [botsRead, setBotsRead] = useState<string | null>(null);
+  const statsOf = (id: string) => bots.find((b) => b.id === id) ?? (!botKey || botsRead === botKey ? null : undefined);
   const botsLag = useRef(false);
   botsLag.current = botsBehind(tasksAll, bots, mp ? myBot : undefined);
   useEffect(() => {
     if (!botKey) return setBots([]);
     let live = true;
-    const load = () => api.bots().then((b) => live && setBots(b), () => {});
+    const load = () => api.bots().then(
+      (b) => { if (live) { setBots(b); setBotsRead(botKey); } },
+      () => { if (live) setBotsRead(botKey); },
+    );
     const soon = window.setTimeout(load, botsLag.current ? 0 : 1500);
     const iv = window.setInterval(load, 60_000);
     return () => {
@@ -3283,7 +3318,8 @@ export function App() {
     [tasks, botPool, mp, who],
   );
   const botsNeedCount = activeBotTasks.filter((t) => needsYou(t)).length;
-  const botsMode = phone ? phoneTab === "bots" : sideMode === "bots";
+  // Bots off for the person (Settings › Chats › Show Bots, or the server's flag): the lists are chats only.
+  const botsMode = botsShown && (phone ? phoneTab === "bots" : sideMode === "bots");
   // The logo: the New task view (also closes any page).
   const goHome = () => {
     go({ page: "home" });
@@ -3378,6 +3414,7 @@ export function App() {
       await api.action(t.id, "stop").catch(() => {});
       await api.action(t.id, "delete");
     });
+    setCreating(false);
     go({ page: "home" }, true);
     setSideMode("bots");
     // The new task is not in the list yet: put it in now, so its tab opens and the selection does not move on to
@@ -3719,7 +3756,7 @@ export function App() {
     const want: string[] = [];
     // The open task only while the list has it: the one saved at the last start can be gone by now (chatload.ts).
     // Load the open chat as soon as the list arrives without waiting for the live socket; ws.onopen syncs any delta.
-    const open = openChatToLoad(selected, (id) => tasksAll.some((t) => t.id === id));
+    const open = openChatToLoad(selected, (id) => tasksAll.some((t) => t.id === id), pendingTasks);
     if (open) want.push(open);
     // The open Inbox thread's own session (its chat shows beside the thread).
     if (task && task.id !== selected) want.unshift(task.id);
@@ -3732,12 +3769,13 @@ export function App() {
       for (const t of list.slice(0, PREFETCH_TOP)) want.push(t.id);
     }
     for (const id of want) {
+      if (pendingTasks.has(id)) continue;
       const open = id === selected || id === task?.id || id === sideChatId;
       if (!hasChat(id)) loadEvents(id, open, false, !open);
       // Loaded ahead with only its end: opening it loads the whole chat (the end shows at once meanwhile).
       else if (open && partialRef.current.has(id)) loadEvents(id, true, true);
     }
-  }, [connected, loaded, selected, task?.id, sideChatId, tasks, list, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [connected, loaded, selected, task?.id, sideChatId, tasks, list, who, pendingTasks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Git info of the open task: on open, and each time its agent starts or stops.
   const busy = task?.busy;
@@ -3778,25 +3816,6 @@ export function App() {
     },
     [visibleRows, rowSel, tab, workingTab, now, chatOf, leftId],
   );
-  // The next task that needs the person, for the "Next" button: below the open one first, then above it.
-  const nextInput = useMemo(() => {
-    const others = byTab.input.filter((t) => t.id !== selected);
-    if (!others.length) return null;
-    if (tab !== "input")
-      return { task: others[0], keys: "⌘1", left: others.length };
-    const i = visibleRows.findIndex((t) => t.id === selected);
-    const isInput = (t: Task) =>
-      t.id !== selected && viewFor(t, isMultiplayer() ? myId() : null, now) === "input";
-    const after = visibleRows.slice(i + 1).find(isInput);
-    const before = visibleRows.slice(0, Math.max(i, 0)).reverse().find(isInput);
-    const t = after ?? before;
-    return t ? { task: t, keys: after ? "J" : "K", left: others.length } : null;
-  }, [byTab, visibleRows, selected, tab, now]);
-  const goNextInput = useCallback(() => {
-    if (!nextInput) return;
-    if (tab !== "input") setTab("input");
-    setSelected(nextInput.task.id);
-  }, [nextInput, tab]);
   const switchTab = useCallback(
     (to: View) => {
       // Without a Working tab, G W and ⌘2 go to Active (Working is its lower part).
@@ -5453,7 +5472,6 @@ export function App() {
         id: "memory",
         label: tr("Memory: what agents remember about you…"),
         group: "Taskdesk",
-        keys: "⇧ J",
         hint: undefined,
         run: () => setSettings("memory"),
       },
@@ -6654,8 +6672,6 @@ export function App() {
         else if (placesOpen) setPlacesOpen(false);
         else if (LIST_PAGES.has(routeRef.current.page) && !document.querySelector(".scrim")) closePage(routeRef.current.page);
         else if (taskModel) setTaskModel(false);
-        else if (document.activeElement === searchRef.current && query)
-          setQuery("");
         // The side chat in the side panel has the input (chatowner.ts): Esc acts on its own reply box.
         else if (sideOwns() && sideComposingRef.current && !window.dispatchEvent(new Event(DROP_QUOTE, { cancelable: true })))
           return;
@@ -7084,7 +7100,9 @@ export function App() {
                 const versions = [running && (server ? tr("Server {version}", { version: running }) : tr("Taskdesk {version}", { version: running })), app && tr("Desktop app {version}", { version: app })].filter(Boolean).join(" · ");
                 const srv = server && srvUpdate ? updateLabel(srvUpdate) : null;
                 const line = care ? updateLine(care.update) : null;
-                const badge = updateReady ? { tone: "now" as const, text: tr("New version ready") } : updBusy ? { tone: "now" as const, text: tr("Updating…") } : appUpdate ? { tone: "now" as const, text: tr("Update ready") } : srv ? srv : line?.warn ? { tone: "warn" as const, text: line.text.split(/[;:]/)[0] } : { tone: "ok" as const, text: tr("Up to date") };
+                // A server whose update state isn't read yet (or can't be read) is not "Up to date": that is unknown.
+                const unread = server && !srvUpdate && !line?.warn ? srvUpdateRead : null;
+                const badge = updateReady ? { tone: "now" as const, text: tr("New version ready") } : updBusy ? { tone: "now" as const, text: tr("Updating…") } : appUpdate ? { tone: "now" as const, text: tr("Update ready") } : srv ? srv : line?.warn ? { tone: "warn" as const, text: line.text.split(/[;:]/)[0] } : unread ? null : { tone: "ok" as const, text: tr("Up to date") };
                 const canUpdate = updateReady || appUpdate || updBusy || macUpdater() || !!(server && srvUpdate?.installed);
                 const waiting = srvUpdate?.state === "waiting";
                 // Says in words that nobody has to update by hand (a new person saw "Update now" and thought they had
@@ -7094,9 +7112,9 @@ export function App() {
                 const lastUpdate = server && srvUpdate?.updatedAt ? agoText(srvUpdate.updatedAt, Date.now()) : null;
                 const autoLine = selfUpdates ? (lastUpdate ? tr("Updates itself · last update {t}", { t: lastUpdate }) : tr("Updates itself")) : undefined;
                 return (
-                  <SetRow label={tr("Updates")} status={line?.warn && badge.text === line.text.split(/[;:]/)[0] ? line.text.slice(badge.text.length + 1).trim().replace(/^./, (c) => c.toUpperCase()) || undefined : line?.warn ? line.text : autoLine} tip={[versions, server ? tr("This server updates itself every 5 minutes on its channel") : macUpdater() ? tr("This computer looks for a new version of its channel every 5 minutes") : tr("Taskdesk loads a new version by itself")].filter(Boolean).join("\n")}>
+                  <SetRow label={tr("Updates")} status={line?.warn && badge?.text === line.text.split(/[;:]/)[0] ? line.text.slice((badge?.text.length ?? 0) + 1).trim().replace(/^./, (c) => c.toUpperCase()) || undefined : line?.warn ? line.text : autoLine} tip={[versions, server ? tr("This server updates itself every 5 minutes on its channel") : macUpdater() ? tr("This computer looks for a new version of its channel every 5 minutes") : tr("Taskdesk loads a new version by itself")].filter(Boolean).join("\n")}>
                     {running && <code className="set-upd-ver">{running}</code>}
-                    <Badge tone={badge.tone}>{badge.text}</Badge>
+                    {badge ? <Badge tone={badge.tone}>{badge.text}</Badge> : unread === "loading" ? <Shimmer>{tr("Checking…")}</Shimmer> : <Badge tone="neutral" tip={tr("The server's update state can't be read right now.")}>{tr("Unknown")}</Badge>}
                     {canUpdate && (
                       <Button size="sm" variant={updateReady || waiting || (appUpdate && !updBusy) ? "primary" : "outline"} onClick={server && srvUpdate?.installed && !updateReady && !appUpdate ? updateServerNow : updateNow} tip={updBusy ? tr("Show the update's progress · ⇧U") : appUpdate && !updateReady ? tr("Restart the desktop app into the new version · ⇧U") : selfUpdates ? tr("Not needed: it updates itself. Update now skips the wait · ⇧U") : tr("Update now · ⇧U")}>
                         {updateReady ? tr("Load it now") : updBusy ? tr("Show progress") : appUpdate ? tr("Restart to update") : tr("Update now")}
@@ -7255,6 +7273,9 @@ export function App() {
             <SetGroup>
               <SetRow label={tr("Language")}>
                 <Segmented as="span" label={tr("Language")} value={lang} options={[{ value: "en", label: "English" }, { value: "de", label: "Deutsch" }]} onChange={(v) => changeLanguage(v as Lang)} /> {/* i18n-ignore: each language names itself */}
+              </SetRow>
+              <SetRow label={tr("Appearance")} tip={tr("Light, dark, or the look of your system; this device")}>
+                <Segmented as="span" label={tr("Appearance")} value={themeChoice} options={[{ value: "system", label: tr("System") }, { value: "light", label: tr("Light") }, { value: "dark", label: tr("Dark") }]} onChange={(v) => setThemePref(themeOf(v))} />
               </SetRow>
               {featureSwitch("developer")}
               <SetSwitch label={tr("Agents may use the clipboard")} tip={tr("An agent puts text you will paste (a command, a draft, an address) into the clipboard of the device you use: at once in the desktop app and the phone app, with a Copy button (⌥⇧C) in a browser; never passwords or codes; all your devices")} on={clipboardOn} onChange={toggleClipboard} />
@@ -7741,17 +7762,7 @@ export function App() {
       onTogglePanel={togglePanel}
       sidePanelOpen={!!panelOpen}
       onToggleSidePanel={toggleSidePanel}
-      onOpenDiff={devOn && !task.incognito && canDo(task, "terminal") ? (filePath) => { focusChangeFile(task.id, filePath); openTool(instanceOf(task.id, "changes")); } : undefined}
       onServerBrowser={server ? () => setBrowserOpen({ url: task && isMine(task) ? openBrowserAsk(task, events) : undefined }) : undefined}
-      next={
-        nextInput
-          ? {
-              keys: nextInput.keys,
-              left: nextInput.left,
-              run: goNextInput,
-            }
-          : undefined
-      }
       onSwitchAccount={() => setAccounts(true)}
       onMoveTask={placesShown && !task.incognito && canDo(task, "place") ? () => setPlacesOpen(true) : undefined}
       top={() => {
@@ -7803,7 +7814,7 @@ export function App() {
         const botTop = botId && !wideDetails && !detailsHere ? (
           <BotTopBento
             task={task}
-            stats={bots.find((x) => x.id === task.id)}
+            stats={statsOf(task.id)}
             onExpand={(view, param) => {
               setBotInitialView(view ? { view, param, nonce: Date.now() } : null);
               setPanel(true);
@@ -8212,10 +8223,15 @@ export function App() {
           }}
         >
           {isCurrentChat && <span className="srow-selection" aria-hidden="true" />}
-          {botDrag && <span className="srow-grip" aria-hidden="true"><I.grip /></span>}
           {t.bot ? (
             <span className="srow-face" aria-hidden="true">
-              <BotFace state={expression(t)} face={face || "🤖"} size={32} rowHover />
+              <BotFace
+                state={expression(t)}
+                alert={(mark === "question" || mark === "error" || mark === "limit" || mark === "passkey" ? mark : null) as BotAlert}
+                face={face || "🤖"}
+                size={28}
+                rowHover
+              />
             </span>
           ) : offeredToMe(t, myId()) ? <span className="srow-offer-mark" aria-hidden="true"><I.handover /></span> : <StatusMark className="row-mark" state={mark} label={markText} title={markText} />}
           <span className="srow-text">
@@ -8225,7 +8241,7 @@ export function App() {
                   <I.zap />
                 </span>
               )}
-              {title}
+              <Highlight text={title} query={query} />
               {isPriority(t, now) && priorityLeft(t, now) && <span className="srow-prio-left">{priorityLeft(t, now)}</span>}
             </span>
             {(() => {
@@ -8246,7 +8262,6 @@ export function App() {
             </span>
           )}
           {((t.bot && anyTimerRow) || (t.busy && t.turnStartedAt && !t.placeWait)) && <span className="srow-col srow-tm">{t.busy && t.turnStartedAt && !t.placeWait && <RowTimer since={t.turnStartedAt} />}</span>}
-          {t.bot && (mark === "question" || mark === "error" || mark === "limit" || mark === "passkey") && <StatusMark className="row-mark" state={mark} label={markText} title={markText} />}
           {t.channel === "inbox" && inboxSourceOf.get(t.id) && (
             <span className="srow-col srow-chan">
               <InboxBadge channel={inboxSourceOf.get(t.id)!.channel} connector={inboxSourceOf.get(t.id)!.connector} account={inboxSourceOf.get(t.id)!.account} small />
@@ -8475,36 +8490,15 @@ export function App() {
               aria-keyshortcuts={ariaKeys("C")}
             />
           )}
-          {/* A click anywhere on the row (the icon, the key) puts the cursor in the field, as the old <label> did. */}
-          <div className={`side-item search ${query ? "on" : ""}`} onMouseDown={(e) => e.target === e.currentTarget || !(e.target as Element).closest("button, input") ? (e.preventDefault(), searchRef.current?.focus()) : undefined}>
-            <I.search />
-            <Input
-              bare
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={tr("Search")}
-              aria-label={tr("Search chats")}
-              aria-keyshortcuts={ariaKeys("/")}
-              spellCheck={false}
-            />
-            {query ? (
-              <IconButton
-                size="sm"
-                className="close-x search-clear"
-                label={tr("Clear search")}
-                tip={tr("Clear search · esc")}
-                onClick={() => {
-                  setQuery("");
-                  searchRef.current?.focus();
-                }}
-              >
-                <I.close />
-              </IconButton>
-            ) : (
-              <Kbd hint>/</Kbd>
-            )}
-          </div>
+          <SearchField
+            className="side-search"
+            size="sm"
+            ref={searchRef}
+            value={query}
+            onChange={setQuery}
+            placeholder={tr(phone && tab === "archived" ? "Search archived chats" : "Search chats")}
+            shortcut="/"
+          />
           {TABS.map((t, i) => {
             // Later and Workflows show only when they hold a task (or are open); G R / G F reach them always.
             const rows = !phone && t.id === "workflows" ? flowTasks : byTab[t.id];
@@ -8562,22 +8556,6 @@ export function App() {
             listen={(!todosPage || (phone && phoneTab === "todos")) && !sideSplit}
           />}
         </div>
-        {false && !phone && botsShown && sideShown("bots") && (
-          <BotsSide
-            bots={myBots}
-            selected={selected}
-            board={botsBoard && !creating}
-            onBoard={showBoard}
-            onOpen={openBot}
-            onHire={() => setHire({})}
-            needMe={(b) => {
-              if (!(b.needsYou || b.stuck)) return false;
-              const t = tasks.find((x) => x.id === b.id);
-              const me = myId();
-              return !mp || !t || !me || needsPerson(t, me);
-            }}
-          />
-        )}
         {!phone && (
           <div className="seg-row">
             <Segmented
@@ -8594,24 +8572,26 @@ export function App() {
                     <>
                       <I.message />
                       {tr("Chats")}
-                      {loaded && byTab.input.length > 0 && <span className="count strong">{byTab.input.length}</span>}
+                      {loaded && byTab.input.length > 0 && <Count tone="strong">{byTab.input.length}</Count>}
                     </>
                   ),
                 },
-                {
-                  value: "bots" as const,
-                  tip: `${tr("Bots")} · G B`,
-                  onPointerEnter: followBotPointer,
-                  onPointerMove: followBotPointer,
-                  onPointerLeave: stopBotPointer,
-                  onPointerCancel: stopBotPointer,
-                  label: (
-                    <>
-                      <BotFace face="g:smile" size={19} rowHover />
-                      {tr("Bots")}
-                    </>
-                  ),
-                },
+                ...(botsShown
+                  ? [{
+                      value: "bots" as const,
+                      tip: `${tr("Bots")} · G B`,
+                      onPointerEnter: followBotPointer,
+                      onPointerMove: followBotPointer,
+                      onPointerLeave: stopBotPointer,
+                      onPointerCancel: stopBotPointer,
+                      label: (
+                        <>
+                          <BotFace face="g:smile" size={21} mascot rowHover />
+                          {tr("Bots")}
+                        </>
+                      ),
+                    }]
+                  : []),
               ]}
             />
             {botsMode ? <SideSort sidebar={{ ...sidebarSort, sort: botSort }} onChange={(x) => setBotSort(x.sort)} who={who} onWho={setWho} showWho={mp && !onlyMine} bots /> : <SideSort sidebar={sidebarSort} onChange={saveSidebar} who={who} onWho={setWho} showWho={mp && !onlyMine} />}
@@ -8827,7 +8807,7 @@ export function App() {
                             <span className="side-drawer-chev"><I.chevron /></span>
                           </button>
                         </FolderHead>
-                      <div className="side-drawer-body" aria-hidden={!open}>
+                      <div className="side-drawer-body" aria-hidden={!open} inert={!open}>
                         <div className="side-drawer-inner">
                           <div className="side-bot-group-list">
                             {n.rows.map((t) => rowFor(t, null, false, n.path))}
@@ -8854,9 +8834,12 @@ export function App() {
               })()
             )
           ) : sidebarRows.length === 0 ? (
-            <Empty className="side-empty">
-              {query ? tr("No chat here matches “{q}”.", { q: query.trim() }) : tr(EMPTY[listTab][0])}
-            </Empty>
+            query.trim() ? (
+              <SearchEmpty className="side-empty" query={query} things={tr("chats")} onClear={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }} />
+            ) : <Empty className="side-empty">{tr(EMPTY[listTab][0])}</Empty>
           ) : folderSort && !query.trim() ? (
             // Projects: a folder heading per project (the groups are projects too), folded per device like the Bots'.
             (() => {
@@ -8915,6 +8898,18 @@ export function App() {
             sections.map(({ t, head }) => rowFor(t, head, !phone && !!query.trim()))
           )}
           {loaded && phone && !botsMode && tab === "archived" && archiveNext && !query.trim() && <ArchiveMore key={archiveNext} onMore={() => loadArchive(archiveNext)} />}
+          {loaded && !query.trim() && botsMode && botSort === "folders" && (
+            <NewFolderButton size={phone ? "md" : "sm"} onCreate={(name) => addBotFolder("", name)} />
+          )}
+          {loaded && !query.trim() && !botsMode && projSide.sort === "folders" && (!phone || (phoneTab === "tasks" && (tab === "input" || tab === "working"))) && (
+            <NewFolderButton
+              size={phone ? "md" : "sm"}
+              onCreate={(name) => {
+                const next = addFolder(sidebarRef.current, name);
+                if (next !== sidebarRef.current) saveSidebar({ ...next, sort: "folders" });
+              }}
+            />
+          )}
         </div>
         {phone && phoneTab === "tasks" && loaded && !query.trim() && (tab === "input" || tab === "working") && (
           // The phone's Chats: Later, Scheduled and Archived as one row of tiles under the list; each opens its list.
@@ -8922,7 +8917,7 @@ export function App() {
             {([
               ["reminders", "Later", "clock", byTab.reminders.length], // i18n-ignore
               ["workflows", "Scheduled", "calendar", byTab.workflows.length], // i18n-ignore
-              ["archived", "Archived", "archive", Math.max(archiveTotal, byTab.archived.length)], // i18n-ignore
+              ["archived", "Archived", "archive", archiveTotal], // i18n-ignore
             ] as const).map(([id, label, icon, n]) => {
               const Ic = I[icon];
               return (
@@ -8931,38 +8926,24 @@ export function App() {
                   <Ic />
                   <span className="phone-tile-text">
                     <span className="phone-tile-label">{tr(label)}</span>
-                    {n > 0 && <span className="phone-tile-n">{n}</span>}
+                    {n === null && readingArchive ? <Skeleton className="sk-archive-count" /> : n !== null && n > 0 && <span className="phone-tile-n">{n}</span>}
                   </span>
                 </button>
               );
             })}
           </nav>
         )}
-        {botsMode && !query.trim() && (
-          <div className="side-bots-bar">
-            <Button
-              variant="ghost"
-              size={phone ? "md" : "sm"}
-              className="side-bots-btn"
-              onClick={() => setHire({})}
-              tip={`${tr("New Bot")} · ⇧N`}
-            >
-              <I.plus />
-              <span>{tr("New Bot")}</span>
-            </Button>
-          </div>
-        )}
         {!loaded && (botsMode || !phone) && <SidebarDrawersSkeleton botsMode={botsMode} />}
         {loaded && !query.trim() && (botsMode || !phone) && (() => {
           const nonBotArchived = byTab.archived.filter((t) => !t.bot);
-          const groups: { id: string; label: string; rows: Task[]; keys?: string; more?: boolean; count?: number; thin?: boolean }[] = botsMode
+          const groups: { id: string; label: string; rows: Task[]; keys?: string; more?: boolean; /** null: not known yet */ count?: number | null; thin?: boolean }[] = botsMode
             ? [
                 { id: "archived-bots", label: "Ended Bots", rows: archivedBotTasks, count: archivedBotTasks.length, thin: true }, // i18n-ignore
               ]
             : [
                 { id: "reminders", label: "Later", rows: byTab.reminders, keys: "G R" }, // i18n-ignore
                 { id: "workflows", label: "Scheduled", rows: flowTasks, keys: "G F" }, // i18n-ignore
-                { id: "archived", label: "Archived", rows: nonBotArchived, keys: "G A", more: true, count: Math.max(archiveTotal - archivedBotTasks.length, nonBotArchived.length), thin: true }, // i18n-ignore
+                { id: "archived", label: "Archived", rows: nonBotArchived, keys: "G A", more: true, count: archivedChats, thin: true }, // i18n-ignore
               ];
           return (
             <div className={`side-drawers${listCutBottom ? " cut" : ""}`}>
@@ -8978,7 +8959,7 @@ export function App() {
                       kbd={g.keys}
                       trailing={
                         g.thin ? (
-                          <span className="side-drawer-n">{g.count ?? g.rows.length}</span>
+                          g.count === null && readingArchive ? <Skeleton className="sk-archive-count" /> : g.count !== null && <span className="side-drawer-n">{g.count ?? g.rows.length}</span>
                         ) : (
                           g.rows.length > 0 && <span className="side-drawer-n">{g.rows.length}</span>
                         )
@@ -8986,7 +8967,7 @@ export function App() {
                     >
                       {tr(g.label)}
                     </SidebarRow>
-                    <div className="side-drawer-body" aria-hidden={!open}>
+                    <div className="side-drawer-body" aria-hidden={!open} inert={!open}>
                       <div className="side-drawer-inner">
                         <div className="side-drawer-list">
                           {g.rows.length === 0 ? <div className="side-drawer-empty">{tr("Nothing here")}</div> : g.rows.map((t) => rowFor(t, null, true, undefined, g.id))}
@@ -9110,32 +9091,34 @@ export function App() {
             <button type="button" className={phoneTab === "tasks" ? "on" : ""} onClick={() => setPhoneTab("tasks")}>
               <span className="pt-icon">
                 <I.message />
-                {byTab.input.length > 0 && <span className="pt-badge">{byTab.input.length}</span>}
+                {byTab.input.length > 0 && <Count className="pt-badge">{byTab.input.length}</Count>}
               </span>
               {tr("Chats")}
             </button>
-            <button
-              type="button"
-              className={phoneTab === "bots" ? "on" : ""}
-              onClick={() => setPhoneTab("bots")}
-              onPointerEnter={followBotPointer}
-              onPointerMove={followBotPointer}
-              onPointerLeave={stopBotPointer}
-              onPointerCancel={stopBotPointer}
-            >
-              <span className="pt-icon">
-                <BotFace face="g:smile" size={19} rowHover />
-                {loaded && botsNeedCount > 0 && <span className="pt-badge">{botsNeedCount}</span>}
-              </span>
-              {tr("Bots")}
-            </button>
+            {botsShown && (
+              <button
+                type="button"
+                className={phoneTab === "bots" ? "on" : ""}
+                onClick={() => setPhoneTab("bots")}
+                onPointerEnter={followBotPointer}
+                onPointerMove={followBotPointer}
+                onPointerLeave={stopBotPointer}
+                onPointerCancel={stopBotPointer}
+              >
+                <span className="pt-icon">
+                  <BotFace face="g:smile" size={21} mascot rowHover />
+                  {loaded && botsNeedCount > 0 && <Count className="pt-badge">{botsNeedCount}</Count>}
+                </span>
+                {tr("Bots")}
+              </button>
+            )}
             <button type="button" className="pt-new" onClick={() => setCreating(true)} aria-label={tr("New chat")}>
               <span><I.plus /></span>
             </button>
             <button type="button" className={phoneTab === "todos" ? "on" : ""} onClick={() => setPhoneTab("todos")}>
               <span className="pt-icon">
                 <I.check />
-                {todoCount > 0 && <span className="pt-badge">{todoCount}</span>}
+                {todoCount > 0 && <Count className="pt-badge">{todoCount}</Count>}
               </span>
               To-dos
             </button>
@@ -9173,6 +9156,8 @@ export function App() {
             developer={devOn}
             projects={sidebarSort.projects}
             initialProject={newTaskProject}
+            initialMode={botsMode ? "bot" : "task"}
+            botBuilder={botsShown ? { companies: companyChoices, units: unitsOf(myBots), onBuild: buildBot } : undefined}
             onStart={(n) => {
               if (n.voice) setNewVoiceOutbox((l) => l.filter((item) => item.task.id !== n.task.id));
               const project = n.project;
@@ -9335,7 +9320,7 @@ export function App() {
         <BotDetails
           key={task.id}
           task={task}
-          stats={bots.find((b) => b.id === task.id)}
+          stats={statsOf(task.id)}
           sheet={!wideDetails}
           initialView={botInitialView}
           onClose={() => {
@@ -9637,7 +9622,7 @@ function sidebarHosts(places: Place[], mac: MacPage | null): Place[] {
       mac: true,
       default: m.primary,
       tasks: 0,
-      status: { ok: m.online, ...(m.online ? {} : { error: "not connected" }), memTotalMb: i?.memTotalMb, memAvailableMb: i?.memAvailableMb, cpus: i?.cpus, cpuPct: i?.cpuPct, diskFree: i?.diskFree, diskTotal: i?.diskTotal, checkedAt: Date.now() },
+      status: { ok: m.online, ...(m.online ? {} : { error: "not connected" }), memTotalMb: i?.memTotalMb, memAvailableMb: i?.memAvailableMb, cpus: i?.cpus, cpuPct: i?.cpuPct, diskFree: i?.diskFree, diskTotal: i?.diskTotal, checkedAt: i?.statsAt ?? 0 },
     };
   });
   return [...places.filter((p) => !p.mac), ...rows];
@@ -9648,16 +9633,18 @@ function sidebarHosts(places: Place[], mac: MacPage | null): Place[] {
 function HostLine({ host }: { host: Place }) {
   const s = host.status;
   const mb = 1024 ** 2;
-  const memPct = s.memTotalMb ? Math.round((100 * (s.memTotalMb - (s.memAvailableMb ?? 0))) / s.memTotalMb) : null;
+  // Without the free memory (an older computer's stats) its use is not known: no "RAM 100%".
+  const memPct = s.memTotalMb && s.memAvailableMb != null ? Math.round((100 * (s.memTotalMb - s.memAvailableMb)) / s.memTotalMb) : null;
   const unreachable = !s.memTotalMb;
   const tip = unreachable
     ? s.error ? tr("{name}: not reachable ({error})", { name: host.name, error: s.error }) : tr("{name}: not reachable", { name: host.name })
     : [
         host.name,
         s.cpuPct != null ? (s.cpus ? tr("CPU {pct}% of {n} cores", { pct: s.cpuPct, n: s.cpus }) : `CPU ${s.cpuPct}%`) : "",
-        tr("Memory {used} of {total} used", { used: gb((s.memTotalMb! - (s.memAvailableMb ?? 0)) * mb), total: gb(s.memTotalMb! * mb) }),
+        s.memAvailableMb != null ? tr("Memory {used} of {total} used", { used: gb((s.memTotalMb! - s.memAvailableMb) * mb), total: gb(s.memTotalMb! * mb) }) : "",
         s.diskFree != null && s.diskTotal ? tr("Disk {free} free of {total}", { free: gb(s.diskFree), total: gb(s.diskTotal) }) : "",
-        tr("checked {time}", { time: new Date(s.checkedAt).toLocaleTimeString(uiLocale() ?? [], { hour: "2-digit", minute: "2-digit" }) }),
+        // 0: a computer (older version) that doesn't say when its numbers came: no time is made up for them.
+        s.checkedAt ? tr("checked {time}", { time: new Date(s.checkedAt).toLocaleTimeString(uiLocale() ?? [], { hour: "2-digit", minute: "2-digit" }) }) : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -9738,7 +9725,7 @@ function ServerUpdates({ s, onAsk, onNow, busy, desktop, onMatch }: { s: ServerU
         {s.checkedAt && <span className="muted">{tr("checked {t} ago", { t: ago(s.checkedAt) })}</span>}
       </SetRow>
       {s.state === "waiting" && (
-        <SetRow label={tr("Why it waits")} tip={tr("The new version restarts the service. While chats work, restarts are bundled: at most one every 45 minutes. The chats resume after the restart")}>
+        <SetRow label={tr("Why it waits")} tip={tr("The new version restarts the service. While chats work, restarts are bundled: at most one every 15 minutes. The chats resume after the restart")}>
           {s.working ? tr(s.working === 1 ? "{n} chat working: it updates when they are done" : "{n} chats working: it updates when they are done", { n: s.working }) : tr("It updates when no chat works")}
           {s.waitUntil ? tr(", by {time} at the latest", { time: clockAt(s.waitUntil) }) : ""}
         </SetRow>
@@ -9764,7 +9751,7 @@ function ServerUpdates({ s, onAsk, onNow, busy, desktop, onMatch }: { s: ServerU
         <>
           <SetSwitch
             label={tr("Update automatically")}
-            tip={tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 45 minutes")}
+            tip={tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 15 minutes")}
             on={s.auto !== false}
             onChange={(on) => onAsk({ auto: on }, on ? tr("Automatic updates on") : tr("Automatic updates paused (Update now still works)"))}
           />

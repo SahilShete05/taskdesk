@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api.ts";
 import { keycaps } from "./dialogs.tsx";
-import { fold, hasFolded } from "./find.ts";
+import { matches } from "./search.ts";
 import { I } from "./icons.tsx";
 import { useT } from "./i18n.ts";
 import { keyText } from "./keys.ts";
@@ -14,23 +14,20 @@ import {
   KEYMAP,
   KEY_GROUPS,
   changeable,
-  clashes,
   customKeys,
   keysOf,
-  normKeys,
   onKeysChange,
+  reassignKeys,
   recordingKeys,
   seqText,
   setCustomKeys,
   stepOf,
-  withKeys,
   type CustomKeys,
   type KeyAction,
   type Step,
 } from "./keymap.ts";
 import { SetGroup, SetRow, SetTitle } from "./Settings.tsx";
-import { Button, IconButton } from "./ui.tsx";
-import { Input } from "./components/ui/input.tsx";
+import { Button, IconButton, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { record } from "./undo.ts";
 import { here, linkTarget } from "./mode.ts";
 
@@ -67,23 +64,17 @@ export function KeybindingsPage({ shown, flash, hints }: { shown: (a: KeyAction)
   // A few labels name a place ("Open a link in {where}"): filled in here.
   const label = (a: KeyAction) =>
     tr(a.label, a.params ? Object.fromEntries(Object.entries(a.params).map(([k, v]) => [k, tr(v === "linkTarget" ? linkTarget() : here())])) : undefined);
-  const words = fold(q).split(/\s+/).filter(Boolean);
   const hit = (a: KeyAction) => {
     const keys = keysOf(a, map).join(" ");
-    const hay = `${a.label} ${label(a)} ${a.note ?? ""} ${a.note ? tr(a.note) : ""} ${tr(a.group)} ${keys} ${keyText(keys)} ${a.fixed ?? ""}`;
-    return words.every((w) => hasFolded(hay, w));
+    return matches([label(a), a.label, a.note, a.note && tr(a.note), tr(a.group), keys, keyText(keys), a.fixed], q);
   };
   const rows = useMemo(() => KEYMAP.filter((a) => shown(a) && hit(a)), [map, q, shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = Object.keys(map).length;
 
-  const apply = async (a: KeyAction, keys: string | null, taken: KeyAction[] = []) => {
+  const apply = async (a: KeyAction, keys: string | null, confirmed?: KeyAction[]) => {
     const was = customKeys();
-    let next = withKeys(a, keys, was);
-    // The actions that used the key give it up: another key of theirs stays, else they have none.
-    for (const b of taken) {
-      const rest = keysOf(b, next).filter((k) => normKeys(k) !== normKeys(keys ?? ""));
-      next = withKeys(b, rest[0] ?? "", next);
-    }
+    const { ask, next } = reassignKeys(a, keys, was, confirmed);
+    if (ask) return setAsk(ask);
     try {
       await saveMap(next, was);
       const now = keysOf(a, next);
@@ -103,9 +94,7 @@ export function KeybindingsPage({ shown, flash, hints }: { shown: (a: KeyAction)
   };
   const done = (a: KeyAction, keys: string) => {
     stop();
-    const taken = clashes(a, keys, customKeys());
-    if (taken.length) setAsk({ action: a, keys, taken });
-    else void apply(a, keys);
+    void apply(a, keys);
   };
 
   // While one row records, every key goes here (keymap.ts lets no shortcut run meanwhile).
@@ -194,8 +183,8 @@ export function KeybindingsPage({ shown, flash, hints }: { shown: (a: KeyAction)
         )}
       </SetTitle>
       {hints && <SetGroup>{hints}</SetGroup>}
-      <Input className="kb-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Search keys")} aria-label={tr("Search keys")} spellCheck={false} />
-      {rows.length === 0 && <p className="dialog-lede">{tr("No key matches “{q}”.", { q })}</p>}
+      <SearchField size="sm" className="kb-filter" value={q} onChange={setQ} placeholder={tr("Search keys")} />
+      {rows.length === 0 && q.trim() && <SearchEmpty query={q} things={tr("keys")} onClear={() => setQ("")} />}
       {KEY_GROUPS.map((g) => {
         const list = rows.filter((a) => a.group === g);
         if (!list.length) return null;
@@ -206,7 +195,7 @@ export function KeybindingsPage({ shown, flash, hints }: { shown: (a: KeyAction)
                 <SetRow
                   label={
                     <>
-                      {label(a)}
+                      <Highlight text={label(a)} query={q} />
                       {a.note && <span className="muted kb-note"> · {tr(a.note)}</span>}
                     </>
                   }

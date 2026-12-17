@@ -364,7 +364,7 @@ private fun GithubScreen(api: Api, onDone: () -> Unit, onSkip: () -> Unit) {
                     OutlinedButton(onClick = { clip.setText(AnnotatedString(code)) }) { Text(tr("Copy")) }
                     Button(onClick = { openUrl(ctx, url.ifEmpty { "https://github.com/login/device" }) }) { Text(tr("Open github.com/login/device")) }
                 }
-                ShimmerText(tr("Waiting for GitHub…"), style = MaterialTheme.typography.bodySmall)
+                Text(tr("Finish signing in on GitHub. Taskdesk continues automatically."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
             }
             TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth()) { Text(tr("Skip for now")) }
         }

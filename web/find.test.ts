@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findCount, fold, hasFolded, matchesIn, stepMatch } from "./find.ts";
+import { findCount, fold, hasFolded, matchRanges, matchesIn, stepMatch } from "./find.ts";
 
 test("matchesIn: case-insensitive, no overlaps, empty finds nothing", () => {
   assert.deepEqual(matchesIn("Deploy the deploy script", "deploy"), [0, 11]);
@@ -35,4 +35,11 @@ test("hasFolded: the sidebar's task search finds a title with a Turkish İ or ı
   for (const typed of ["istanbul", "İstanbul", "ISTANBUL", "ıstanbul"]) assert.ok(hasFolded("İstanbul meeting", fold(typed)), typed);
   assert.ok(hasFolded("Kırmızı button", fold("kirmizi")));
   assert.ok(!hasFolded("İzmir", fold("ankara")));
+});
+
+test("matchRanges: accents and ß fold, the range covers the original letters", () => {
+  assert.deepEqual(matchRanges("Die Straße", "strasse"), [[4, 10]]);
+  assert.deepEqual(matchRanges("ßs", "s"), [[0, 1], [1, 2]]);
+  assert.deepEqual(matchRanges("Café, cafe", "cafe"), [[0, 4], [6, 10]]);
+  assert.deepEqual(matchesIn("Café, cafe", "cafe"), [0, 6]);
 });

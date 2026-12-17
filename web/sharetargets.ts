@@ -5,21 +5,16 @@
 // The phone apps port it (iPhone `ShareTargets` in ios/Taskdesk/SharePicker.swift, Android `ShareTargets.kt`) and all
 // three run web/sharetargets.cases.json: change them together.
 
+import { matches } from "./search.ts";
+
 export type ShareTask = {
   id: string;
   title: string;
   cwd?: string;
 };
 
-const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const folderOf = (cwd?: string) => (cwd ?? "").split("/").filter(Boolean).pop() ?? "";
 
 export function shareTargets(tasks: ShareTask[], query = ""): string[] {
-  const want = words(query);
-  return tasks
-    .filter((t) => {
-      const hay = `${t.title} ${folderOf(t.cwd)}`.toLowerCase();
-      return want.every((w) => hay.includes(w));
-    })
-    .map((t) => t.id);
+  return tasks.filter((t) => matches([t.title, folderOf(t.cwd)], query)).map((t) => t.id);
 }

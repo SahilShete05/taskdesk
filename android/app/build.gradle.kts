@@ -81,10 +81,11 @@ android {
 }
 
 /**
- * The demo's sample tasks (Demo.kt): the one file every app shares, web/demo.json, copied alone into generated assets
+ * The demo tasks and the phone element picker, copied into generated assets
  * (the rest of web/ stays out of the APK). Unit tests read it from the test resources (web/ above).
  */
 abstract class DemoAssets : DefaultTask() {
+    @get:InputFile abstract val picker: RegularFileProperty
     @get:InputFile abstract val source: RegularFileProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
     @TaskAction fun copy() {
@@ -92,10 +93,12 @@ abstract class DemoAssets : DefaultTask() {
         out.deleteRecursively()
         out.mkdirs()
         source.get().asFile.copyTo(out.resolve("demo.json"), overwrite = true)
+        picker.get().asFile.copyTo(out.resolve("mobile-pick.js"), overwrite = true)
     }
 }
 val demoAssets = tasks.register<DemoAssets>("demoAssets") {
     source.set(layout.projectDirectory.file("../../web/demo.json"))
+    picker.set(layout.projectDirectory.file("../../web/mobile-pick.js"))
 }
 androidComponents {
     onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(demoAssets, DemoAssets::outputDir) }

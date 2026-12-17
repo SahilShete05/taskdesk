@@ -6,6 +6,8 @@ export const DE_SNIPPETS: Record<string, string> = {
   "New snippet": "Neuer Textbaustein",
   "Manage snippets": "Textbausteine verwalten",
   "Open a reply (R) or a new mail (C) first.": "Öffne zuerst eine Antwort (R) oder eine neue Mail (C).",
+  "snippets": "Textbausteine",
+  "↵ insert · Esc clear": "↵ einfügen · Esc leeren",
   "Search snippets": "Textbausteine suchen",
   "No snippets yet. Make one with Save as snippet, or on the Snippets page.": "Noch keine Textbausteine. Leg einen mit „Als Textbaustein speichern“ an oder auf der Seite Textbausteine.",
   "No snippet fits “{q}”.": "Kein Textbaustein passt zu „{q}“.",

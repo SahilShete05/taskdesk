@@ -12,7 +12,8 @@ import path from "node:path";
 
 mock.method(os, 'hostname', () => 'anns-mac');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "td-codex-computer-"));
+// A short folder: the turn's sockets below it must fit a unix socket path (104 bytes on macOS, whose os.tmpdir() is long).
+const dir = fs.mkdtempSync(path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", "td-codex-computer-"));
 const data = path.join(dir, "data");
 const log = path.join(dir, "log");
 for (const d of [
@@ -28,7 +29,11 @@ process.env.TASKDESK_MOBILE = "0";
 process.env.TASKDESK_ACCOUNT_USAGE = "off";
 process.env.TASKDESK_PEOPLE_HOME = path.join(dir, "homes");
 process.env.TASKDESK_MAC_FAILOVER = "0";
-process.env.SHELL = "/bin/sh";
+// The computer runs commands in the person's login shell (`$SHELL -lc`, macagent.ts). A real login shell reads the
+// machine's profile, and macOS's path_helper there puts /usr/local/bin first: a Codex installed on the Mac would answer
+// instead of the fake one below ("Not logged in"). This shell runs the same command without the profile.
+fs.writeFileSync(path.join(dir, "sh"), '#!/bin/sh\n[ "$1" = "-lc" ] && shift\nexec /bin/sh -c "$@"\n', { mode: 0o755 });
+process.env.SHELL = path.join(dir, "sh");
 process.env.PATH = `${path.join(dir, ".local", "bin")}:${path.dirname(process.execPath)}:${process.env.PATH}`;
 fs.writeFileSync(
   path.join(data, "people.json"),

@@ -12,6 +12,7 @@ import '@fontsource/geist-mono/500.css';
 import './tailwind.css';
 import './tokens.css';
 import './styles.css';
+import './theme.ts';
 import './featurestyles.ts';
 import { App } from './App.tsx';
 import { reportError, watchErrors } from './errors.ts';

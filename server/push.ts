@@ -241,18 +241,19 @@ export async function registerPhone(input: Parameters<typeof registerDevice>[0] 
 
 /** A notification can reach this phone from here. */
 export function canDeliver(d: Device): boolean {
-  if (d.relay) return !!keyOf(d.key);
+  if (d.relay) return !!relayUrl() && !!keyOf(d.key);
   return d.platform === 'fcm' ? fcm() !== null : config() !== null;
 }
 
-/** The phone was unpaired (or Apple says the token is gone). A relay phone is signed off there too. */
+/** The phone was unpaired (or Apple says the token is gone). A relay phone is signed off there too, while the relay is
+ *  on (TASKDESK_PUSH_RELAY=off or 0: no request to it). */
 export function removeDevice(token: string) {
   const list = loadDevices();
   const hash = tokenHash(token);
   const gone = list.filter((d) => d.token === token || d.token === token.toLowerCase() || d.token === hash);
   if (!gone.length) return;
   saveDevices(list.filter((d) => !gone.includes(d)));
-  for (const d of gone) if (d.relay) void relayUnregister(d.relay.url, d.relay);
+  if (relayUrl()) for (const d of gone) if (d.relay) void relayUnregister(d.relay.url, d.relay);
 }
 
 /** The phones of the person a task belongs to. Single-user: every phone. */
@@ -390,7 +391,7 @@ function fcm(): FcmConfig | null {
 }
 
 /** Some transport is set up (an iPhone build needs APNs or the relay, an Android build FCM). */
-export const pushConfigured = () => config() !== null || fcm() !== null || loadDevices().some((d) => d.relay);
+export const pushConfigured = () => config() !== null || fcm() !== null || (!!relayUrl() && loadDevices().some((d) => d.relay));
 
 function readOrNull(file: string): string | null {
   try {
@@ -472,7 +473,9 @@ async function sendTo(d: Device, payload: object, collapseId: string, type: 'ale
   // A phone that sums its servers' badges gets the count inside the payload (forDevice).
   ({ payload, type } = forDevice(d, payload as Payload, type));
   collapseId = groupId(d.sid, collapseId);
-  if (d.relay) return sendViaRelay(d, d.relay, payload, collapseId, type);
+  // The relay turned off here (TASKDESK_PUSH_RELAY=off or 0) after this phone signed up there: nothing goes that way
+  // (its sign-up stays for when the relay is on again).
+  if (d.relay) return relayUrl() ? sendViaRelay(d, d.relay, payload, collapseId, type) : false;
   if (d.platform === 'fcm') {
     const f = fcm();
     if (!f) return false;

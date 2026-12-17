@@ -195,9 +195,7 @@ struct PwImportView: View {
     /// The apps in the web's order, the one used last time first; a search keeps those whose name or id matches.
     private var shown: [PwApp] {
         let apps = PwApps.all.sorted { ($0.id == last ? 0 : 1) < ($1.id == last ? 0 : 1) }
-        let needle = q.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        guard !needle.isEmpty else { return apps }
-        return apps.filter { tr($0.name).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(needle) || $0.name.lowercased().contains(needle) || $0.id.contains(needle) }
+        return SearchMatch.rank(apps, q) { [tr($0.name), $0.name, $0.id] }
     }
 
     var body: some View {
@@ -226,7 +224,7 @@ struct PwImportView: View {
                     Button { choose(a) } label: {
                         HStack(spacing: 12) {
                             PwAppLogo(app: a)
-                            Text(tr(a.name)).foregroundStyle(.primary)
+                            Text(tr(a.name), highlighting: q).foregroundStyle(.primary)
                             Spacer()
                             if a.id == last && q.isEmpty { Text(tr("last time")).font(.caption).foregroundStyle(.secondary) }
                         }
@@ -235,8 +233,9 @@ struct PwImportView: View {
                 if shown.isEmpty { Text(tr("No match. Pick Other (CSV) when your app exports a CSV file.")).font(.subheadline).foregroundStyle(.secondary) }
             } header: { Text(tr("Which password manager do you use?")) }
         }
-        .resettableSearchable(text: $q, prompt: tr("Search password managers"))
-        .onSubmit(of: .search) { if let first = shown.first { choose(first) } }
+        .pinnedSearch($q, prompt: tr("Search password managers")) {
+            if let first = shown.first { choose(first) }
+        }
     }
 
     private func steps(_ app: PwApp) -> some View {

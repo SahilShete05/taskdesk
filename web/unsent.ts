@@ -57,6 +57,16 @@ export function isLost(e: unknown): boolean {
   return /^HTTP (0|502|503|504)$/.test(e.message);
 }
 
+/** The time of the newest event the chat had when a message was sent: the service adds its copy later (event times are
+ *  the service's clock, store.ts addEvent). An older page of the chat (scrolling up, Show earlier items, ⌘F, a quote)
+ *  brings events that were never in `seen`, all older than that: an earlier message of mine with the same text, or any
+ *  earlier voice message, is not the copy. */
+function sentAfter(evs: ChatEvent[], seen: Set<string>): number {
+  let at = -Infinity;
+  for (const e of evs) if (seen.has(e.id) && e.at > at) at = e.at;
+  return at;
+}
+
 /**
  * The local messages that still show, given the service's events of the task. `synced`: when the last full load of
  * the chat finished (null: none since). Each service echo settles at most one local send, in send order. An echoed
@@ -66,7 +76,8 @@ export function isLost(e: unknown): boolean {
 export function settle(msgs: PendingMsg[], evs: ChatEvent[], now: number, synced: number | null, online: boolean): PendingMsg[] {
   const consumed = new Set<string>();
   const remaining = msgs.filter((m) => {
-    const echo = evs.find((e) => !consumed.has(e.id) && isEcho(e, m));
+    const after = sentAfter(evs, m.seen);
+    const echo = evs.find((e) => !consumed.has(e.id) && e.at >= after && isEcho(e, m));
     if (echo) {
       consumed.add(echo.id);
       return false;

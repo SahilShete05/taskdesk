@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One side product's own switch, on the page of its domain (as the web's, web/features.ts): Developer tools on
 /// Settings › App, the Personal assistant on Messenger apps, Passwords on Passwords and keys, Computer use on Your computer
-/// (the Inbox is the computer's, on the web's Sessions). Each is off until it is in use (the personal assistant: a
+/// and Inbox in Settings › App › Advanced. Each is off until it is in use (the personal assistant: a
 /// linked messenger; Passwords: a vault; Developer tools: a task ran in a git folder) and the person's own switch wins
 /// either way. Computer use is on until the person says no. Saved through GET/POST /api/settings/personal. Rows only:
 /// it sits in its page's first block. `changed` hears the new facts (a page that shows more while it is on).
@@ -81,8 +81,8 @@ struct FeatureFacts: Equatable {
     /// The web's FEATURES, in its order (the labels are the spec's rows on their pages).
     static let all: [Feature] = [
         Feature(id: "developer", label: SettingsTree.App.developer, about: "Folders and branches on New chat, the terminal, code changes, places, the machine list and model details"), // i18n-ignore: tr() where shown
-        // EXPERIMENTAL BETA — NOT READY TO USE: Inbox is hidden by default. Opt in only in Settings › App › Advanced (web).
-        Feature(id: "inbox", label: "Inbox", about: "Experimental beta (not ready to use): mail and chats other people send you, sorted and drafted by agents (G M)"), // i18n-ignore: tr() where shown
+        // EXPERIMENTAL BETA — NOT READY TO USE: Inbox is hidden by default. Opt in only in Settings › App › Advanced.
+        Feature(id: "inbox", label: SettingsTree.App.inbox, about: "Experimental beta. Not ready to use. Agents sort incoming mail and chats and draft replies."), // i18n-ignore: tr() where shown
         Feature(id: "assistant", label: SettingsTree.Chats.assistant, about: "Talk to your agent from WhatsApp, Telegram, Slack, Discord or email"), // i18n-ignore: tr() where shown
         Feature(id: "passwords", label: SettingsTree.Passwords.passwords, about: "Taskdesk's own vaults: logins, cards and passkeys for agents and your phone"), // i18n-ignore: tr() where shown
         Feature(id: "computerUse", label: SettingsTree.Mac.computerUse, about: "Agents use apps on your computer in the background (Cua Driver); the computer asks for its permissions once"), // i18n-ignore: tr() where shown

@@ -42,6 +42,11 @@ test('exit 1 or a TASKDESK_SKIP line skips; exit 0 runs with the output; other e
   assert.equal(gateDecision(r(0, 'no TASKDESK_SKIP here')).run, true);
 });
 
+test('a timed-out gate whose shell exited 1 counts as a timeout, as it starts the run', () => {
+  assert.equal(gateDecision(r(1, '', '', true)).run, true);
+  assert.equal(gateFailure(r(1, '', '', true)), 'gate-timeout');
+});
+
 test('runGate runs the command in a shell with its exit code and output', async () => {
   assert.deepEqual(await runGate('echo hi; exit 0', dir, null, 't1'), { code: 0, out: 'hi\n', err: '', timedOut: false });
   assert.equal((await runGate('test -n "$TASKDESK_TASK" && exit 1', dir, null, 't1')).code, 1);

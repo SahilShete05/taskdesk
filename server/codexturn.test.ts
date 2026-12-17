@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { until } from './testuntil.ts';
-import { AppServerMapper, AppServerUnavailable, appServerThread, appServerVersion, codexTransport, sdkItem, serverRequestAnswer, versionAtLeast, type CodexTurnEvent } from './codexturn.ts';
+import { AppServerMapper, AppServerUnavailable, appServerThread, appServerVersion, codexTransport, isPermanentCodexSteerError, sdkItem, serverRequestAnswer, versionAtLeast, type CodexTurnEvent } from './codexturn.ts';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/codex-appserver');
 const FAKE = path.join(FIX, 'fake-app-server.mjs');
@@ -249,4 +249,104 @@ test('appServerThread: Taskdesk\'s hooks and the folder\'s are trusted by hash, 
   const r = await collect((await untrusted.runStreamed('hi')).events);
   assert.ok(r.error instanceof AppServerUnavailable, 'a turn without Taskdesk\'s hooks runs through exec instead');
   assert.ok(!g.sent().some((m) => m.method === 'turn/start'));
+});
+
+test('isPermanentCodexSteerError distinguishes permanent vs transient steer rejections', () => {
+  assert.equal(isPermanentCodexSteerError(-32601, 'Method not found'), true);
+  assert.equal(isPermanentCodexSteerError(-32000, 'ActiveTurnNotSteerable: compact turn'), true);
+  assert.equal(isPermanentCodexSteerError(-32000, 'NoActiveTurn'), false);
+  assert.equal(isPermanentCodexSteerError(-32000, 'ExpectedTurnMismatch'), false);
+});
+
+test('appServerThread: turn/steer injects into an active turn and nextTurn reuses the same process', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-cas-steer-'));
+  const script = path.join(dir, 'server.mjs');
+  const sentLog = path.join(dir, 'sent.jsonl');
+  fs.writeFileSync(
+    script,
+    `import fs from 'node:fs';
+import readline from 'node:readline';
+const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
+let turnNum = 0;
+let activeTurn = null;
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const m = JSON.parse(line);
+  fs.appendFileSync(${JSON.stringify(sentLog)}, line + '\\n');
+  if (m.method === 'initialize') {
+    out({ id: m.id, result: { userAgent: 'codex_cli_rs/0.177.1 (Linux; x86_64)' } });
+  } else if (m.method === 'thread/start') {
+    out({ id: m.id, result: { thread: { id: 'thr-1' } } });
+  } else if (m.method === 'turn/start') {
+    turnNum++;
+    activeTurn = 'turn-' + turnNum;
+    out({ id: m.id, result: { turn: { id: activeTurn } } });
+    out({ method: 'turn/started', params: { threadId: 'thr-1', turn: { id: activeTurn } } });
+    if (turnNum === 1) {
+      // Wait for turn/steer before completing turn 1.
+      out({ method: 'item/started', params: { threadId: 'thr-1', turnId: activeTurn, item: { id: 'cmd-1', type: 'commandExecution', command: 'echo hi', status: 'inProgress' } } });
+    } else {
+      out({ method: 'item/completed', params: { threadId: 'thr-1', turnId: activeTurn, item: { id: 'msg-2', type: 'agentMessage', text: 'Reused turn 2', phase: 'final_answer' } } });
+      out({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: activeTurn, status: 'completed' } } });
+    }
+  } else if (m.method === 'turn/steer') {
+    if (m.params.expectedTurnId !== activeTurn) {
+      out({ id: m.id, error: { code: -32000, message: 'ExpectedTurnMismatch' } });
+      return;
+    }
+    out({ id: m.id, result: { turnId: activeTurn } });
+    out({ method: 'item/completed', params: { threadId: 'thr-1', turnId: activeTurn, item: { id: 'cmd-1', type: 'commandExecution', command: 'echo hi', aggregatedOutput: 'hi', exitCode: 0, status: 'completed' } } });
+    out({ method: 'item/completed', params: { threadId: 'thr-1', turnId: activeTurn, item: { id: 'msg-1', type: 'agentMessage', text: 'Steered: ' + m.params.input[0].text, phase: 'final_answer' } } });
+    out({ method: 'turn/completed', params: { threadId: 'thr-1', turn: { id: activeTurn, status: 'completed' } } });
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+`,
+  );
+  let spawns = 0;
+  let followUps = 1;
+  let steerRes: unknown = null;
+  const thread = appServerThread(
+    () => {
+      spawns++;
+      return spawn(process.execPath, [script], { stdio: ['pipe', 'pipe', 'pipe'] });
+    },
+    {
+      ...opts,
+      nextTurn: async () => (followUps-- > 0 ? { input: 'follow-up turn' } : null),
+    },
+  );
+  const { out, error } = await collect((await thread.runStreamed('first turn')).events, (e) => {
+    if (e.type === 'item.started' && e.item.type === 'command_execution') {
+      void thread.steer('nudge mid-turn', 'ev-steer-1').then((r) => (steerRes = r));
+    }
+  });
+  assert.equal(error, null);
+  assert.equal(spawns, 1, 'reused the single app-server process for turn 2');
+  assert.deepEqual(steerRes, { ok: true, turnId: 'turn-1' });
+  const texts = out.filter((e) => e.type === 'item.completed' && e.item.type === 'agent_message').map((e) => (e as { item: { text: string } }).item.text);
+  assert.deepEqual(texts, ['Steered: nudge mid-turn', 'Reused turn 2']);
+  const sent = fs.readFileSync(sentLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const steerReq = sent.find((m: { method?: string }) => m.method === 'turn/steer');
+  assert.equal(steerReq.params.expectedTurnId, 'turn-1');
+  assert.equal(steerReq.params.clientUserMessageId, 'ev-steer-1');
+  assert.equal(sent.filter((m: { method?: string }) => m.method === 'turn/start').length, 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('AppServerMapper replays consecutive turns on the same thread cleanly', () => {
+  const m = new AppServerMapper();
+  m.feed({ id: 1, result: { thread: { id: 't1' } } });
+  m.feed({ id: 2, result: { turn: { id: 'u1' } } });
+  m.feed({ method: 'turn/started', params: { threadId: 't1', turn: { id: 'u1' } } });
+  m.feed({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'u1', status: 'completed' } } });
+  assert.equal(m.ended, 'completed');
+  const nextStart = m.feed({ method: 'turn/started', params: { threadId: 't1', turn: { id: 'u2' } } });
+  assert.deepEqual(nextStart, [{ type: 'turn.started' }]);
+  assert.equal(m.turnId, 'u2');
+  assert.equal(m.ended, null);
+  const userStart = m.feed({ method: 'item/started', params: { threadId: 't1', turnId: 'u2', item: { id: 'steer-uuid-1', type: 'userMessage' } } });
+  assert.deepEqual(userStart, [{ type: 'user_message.started', id: 'steer-uuid-1' }]);
+  const done = m.feed({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'u2', status: 'completed' } } });
+  assert.equal(done[0].type, 'turn.completed');
+  assert.equal(m.ended, 'completed');
 });

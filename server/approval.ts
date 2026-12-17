@@ -46,7 +46,7 @@ const MAX_LIFE_MS = 7 * 86_400_000;
 function isLocalHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/\.$/, '');
   if (h === 'localhost' || h.endsWith('.localhost')) return true;
-  if (h === '0.0.0.0' || h.startsWith('127.')) return true;
+  if (h === "0.0.0.0" || /^127(\.\d{1,3}){3}$/.test(h)) return true;
   const ip6 = h.startsWith('[') && h.endsWith(']') ? h.slice(1, -1) : h;
   return ip6 === '::1' || ip6 === '::' || ip6 === '::ffff:0:0' || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(ip6);
 }

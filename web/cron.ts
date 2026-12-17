@@ -1,11 +1,14 @@
-// A cron line in plain words for the schedule pill, the Details panel and the work list (see cronText).
+// A cron line in plain words for the schedule pill, the Details panel and the work list (see cronText), and when a
+// job runs next (nextRunText).
 import { t, uiLocale } from './i18n.ts';
 
 /** A cron line in plain words: "Every day at 8:00", "Every weekday at 9:00", "Every 20 min", "Monthly on the 1st at 9:00".
  *  `brief`: no minute offset for runs more often than daily ("Every hour", not "Hourly at :20"): only a day time shows its time.
  *  Anything it cannot say plainly comes back as the cron line itself. */
 export function cronText(cron: string, brief = false) {
-  const [mi, h, dom, mon, dow] = cron.trim().split(/\s+/);
+  // An hour or day field with a step of 1 (`*/1`) is every value, as `*` is (crontab(5)): "Every hour", not "Every 1
+  // hours", and "Monthly", not "Every 1 months". The minute keeps its "Every 1 min".
+  const [mi, h, dom, mon, dow] = cron.trim().split(/\s+/).map((f, i) => (i > 0 && f === '*/1' ? '*' : f));
   if (!mi || dow === undefined) return cron;
   const list = (f: string) => {
     if (!/^[\d,-]+$/.test(f)) return null;
@@ -64,7 +67,8 @@ export function cronText(cron: string, brief = false) {
     return t('Every {n} min', { n: gap }) + tail;
   }
   const hStep = step(h, 24);
-  if (hStep && m?.length === 1) return t('Every {n} hours', { n: hStep }) + tail;
+  // Like "Hourly at :20", the full words keep the minute: 30 */2 runs at 0:30, 2:30, not on the hour.
+  if (hStep && m?.length === 1) return (m[0] === 0 || brief ? t('Every {n} hours', { n: hStep }) : t('Every {n} hours at :{min}', { n: hStep, min: String(m[0]).padStart(2, '0') })) + tail;
   if (/^\d+-\d+$/.test(h)) {
     // The last hour is inclusive, so */15 8-18 runs through 18:45.
     const [from, to] = h.split('-').map(Number);
@@ -78,4 +82,16 @@ export function cronText(cron: string, brief = false) {
     return t('{lead} at {times}', { lead, times: at });
   }
   return cron;
+}
+
+/** "now", "in 5 min", "at 14:30", "Tue 3 Feb 09:00": the next run of a scheduled job. Whole minutes left, as the
+ *  Scheduled row's own "in 25 min" (App.tsx): 59 min 40 s is "in 59 min", never "in 60 min". */
+export function nextRunText(at: number, now = Date.now()) {
+  const left = at - now;
+  if (left <= 60_000) return t('now');
+  if (left < 3600_000) return t('in {n} min', { n: Math.floor(left / 60_000) });
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(uiLocale() ?? [], { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (left < 12 * 3600_000) return t('at {time}', { time });
+  return `${d.toLocaleDateString(uiLocale() ?? [], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }

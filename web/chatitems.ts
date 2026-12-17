@@ -6,6 +6,7 @@
 // again on a click; the phone apps do the same (TurnFold.swift, TurnFold.kt).
 import type { ChatEvent } from './api.ts';
 import { answeredBelow } from './dock.ts';
+import { waitingCard } from './stack.ts';
 import { editedFilesOf, isRunningSubagent, type ItemEvent } from '../shared/items/chatitem.ts';
 import { liveThought } from '../shared/items/thinking.ts';
 import { foldTurns, turnEditedFiles, type ChatSteps, type FoldRow } from './turnfold.ts';
@@ -44,6 +45,7 @@ export function toItems(events: ChatEvent[], opts: { setupSession?: boolean } = 
       if (!liveSub && last?.type === 'tools' && !last.tools.some(isLiveSubagent)) last.tools.push(ev);
       else items.push({ type: 'tools', id: ev.id, tools: [ev] });
     } else if (ev.kind === 'ask' && (ev.answered || byMsg.has(ev.id)) && hasReplyAfter(i)) held.push({ type: 'event', ev });
+    else if (ev.kind === 'stack' && (ev.closed || !ev.cards.some(waitingCard))) held.push({ type: 'event', ev });
     else items.push({ type: 'event', ev });
   }
   return [...items, ...held];

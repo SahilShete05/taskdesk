@@ -260,10 +260,10 @@ export async function handleVaultMcp(taskId: string, connector: string, msg: Msg
     if (mode === 'write' && !account.write) {
       return toolError(msg.id, `${tool} changes data in ${accountLabel(account)}, which may only be read (writing was not allowed when it was added on the phone). Use read-only tools, or ask the person to add the account again on the phone with writing on.`);
     }
-    let g: Grant | undefined = activeGrant(taskId, account.id, mode);
+    let g: Grant | undefined = activeGrant(taskId, account.id, mode, personId);
     if (!g) {
       // Ask (unless this task asked already: parallel calls share that one request), then wait for the answer.
-      const open = pendingGrant(taskId, account.id, mode) ?? request({ person: personId, taskId, taskTitle: requestTitle(task, personId), account, mode, reason: callSummary(tool, msg.params?.arguments), minutes: 30 });
+      const open = pendingGrant(taskId, account.id, mode, personId) ?? request({ person: personId, taskId, taskTitle: requestTitle(task, personId), account, mode, reason: callSummary(tool, msg.params?.arguments), minutes: 30 });
       const after = await waitFor(open.id, WAIT_MS);
       if (after?.state === 'denied') return toolError(msg.id, `The person denied access to ${connector}. Accept it; do not try another way to reach ${account.kind === 'connector' ? 'it' : account.email}.`);
       if (after?.state === 'ended' && after.endedBy === 'error') return toolError(msg.id, `The person approved, but the phone could not make the access to ${connector}: ${after.error ?? 'unknown error'} This is not a denial: call the tool again to ask again.`);
@@ -294,8 +294,8 @@ export function askAhead(taskId: string, connectorOrEmail: string, reason: strin
   if (!v) throw new Error(`"${connectorOrEmail}" is not a connector of this chat that asks you. Those that ask you: ${taskVaults(task).map((c) => (c.account.kind === 'connector' ? c.name : `${c.name} (${c.account.email})`)).join(', ') || 'none'}.`);
   const { account, person: personId } = v;
   const mode: Mode = opts.write ? 'write' : 'read';
-  const have = activeGrant(taskId, account.id, mode);
+  const have = activeGrant(taskId, account.id, mode, personId);
   if (have) return { grant: have, account, vault: v, already: true };
-  const g = pendingGrant(taskId, account.id, mode) ?? request({ person: personId, taskId, taskTitle: requestTitle(task, personId), account, mode, reason, minutes: opts.minutes });
+  const g = pendingGrant(taskId, account.id, mode, personId) ?? request({ person: personId, taskId, taskTitle: requestTitle(task, personId), account, mode, reason, minutes: opts.minutes });
   return { grant: g, account, vault: v, already: false };
 }

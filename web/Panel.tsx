@@ -1,3 +1,4 @@
+import { PR_RE, URL_RE, LOCAL_RE } from './panellinks.ts';
 // Right-hand details panel: the task's summary (when it says more than the title), running subagents, everything the
 // session made (artifacts, links, media, files), the context and the environment (place, folder, branch, model). The
 // lower sections fold and move (panelorder.ts).
@@ -19,15 +20,12 @@ import { ArtifactsPanel } from './Artifacts.tsx';
 import { showPlan } from './plan.ts';
 import { StepsPanel } from './Steps.tsx';
 import { t, uiLocale, useT } from './i18n.ts';
-import { cronText } from './cron.ts';
-export { cronText };
+import { cronText, nextRunText } from './cron.ts';
+export { cronText, nextRunText };
 import { contextPct, loadFolded, loadOrder, moveBy, moveTo, saveFolded, saveOrder, type SectionId, toggleFold } from './panelorder.ts';
-import { Dot, Empty, Progress, Segmented, Badge, Button, IconButton, Skeleton } from "./ui.tsx";
+import { Count, Dot, Empty, Progress, Segmented, Badge, Button, IconButton, Skeleton } from "./ui.tsx";
 
-const URL_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s)<>"'`\]]+)/g;
 const MEDIA_RE = /\.(mp4|webm|mov|png|jpe?g|gif|webp)$/i;
-const PR_RE = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/;
-const LOCAL_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/;
 
 const safeDecode = (s: string) => {
   try {
@@ -124,7 +122,7 @@ function LinearRows({ issues }: { issues: LinearIssue[] }) {
   return (
     <section className="plinear">
       <h3>
-        Linear <span className="pcount">{issues.length}</span>
+        Linear <Count>{issues.length}</Count>
       </h3>
       {shown.map((i) => (
         <a key={i.identifier} className="lin-row" href={i.url} target="_blank" rel="noreferrer" title={`${i.identifier} ${i.title}${i.assignee ? ` · ${i.assignee}` : ''}`}>
@@ -356,7 +354,7 @@ function ContextSection({ task, fullContext }: { task: Task; fullContext: boolea
   return (
     <section className="ctx dev-only">
       <h3>
-        {tr('Context')} {pct !== null && <span className="pcount">{pct}%</span>}
+        {tr('Context')} {pct !== null && <Count n={`${pct}%`} />}
       </h3>
       <Progress meter label={tr('Context used')} value={pct ?? 0} tone={pct !== null && pct >= 80 ? 'warn' : 'muted'} />
       <div className="ctx-line">{used !== undefined ? tr('{used} of {total} used', { used: kTok(used), total: reported ? kTok(win) : win >= 1_000_000 ? '1M' : `${Math.round(win / 1000)}k` }) : tr('Nothing used yet')}</div>
@@ -563,7 +561,7 @@ export function Panel({ task, events, info, onConnectors, onPreview, fullContext
           outputs: outputs.length > 0 && (
             <section>
               <h3>
-                {tr('Outputs')} <span className="pcount">{outputs.length}</span>
+                {tr('Outputs')} <Count>{outputs.length}</Count>
               </h3>
               {/* Filters only when they can split the list: two or more kinds have something. */}
               {FILTERS.slice(1).filter((f) => outputs.some((o) => f.kinds.includes(o.kind))).length > 1 && <Segmented tabs className="out-filters" label={tr("Filter")} value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.id, label: tr(f.label), count: outputs.filter((o) => f.kinds.includes(o.kind)).length })).filter((o) => o.count)} />}
@@ -585,17 +583,6 @@ export function Panel({ task, events, info, onConnectors, onPreview, fullContext
   );
 }
 
-/** "in 5 min", "in 3h", "tomorrow 09:00": the next run of a scheduled job. */
-export function nextRunText(at: number, now = Date.now()) {
-  const left = at - now;
-  if (left <= 60_000) return t('now');
-  if (left < 3600_000) return t('in {n} min', { n: Math.round(left / 60_000) });
-  const d = new Date(at);
-  const time = d.toLocaleTimeString(uiLocale() ?? [], { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (left < 12 * 3600_000) return t('at {time}', { time });
-  return `${d.toLocaleDateString(uiLocale() ?? [], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
-}
-
 /** A short name for a job: its prompt up to the first "run." or sentence end. */
 export function schedTitle(prompt: string) {
   const t = prompt.trim().split(/\s+run\b|(?<=[.!?])\s/)[0] ?? prompt;
@@ -613,7 +600,7 @@ function Scheduled({ task }: { task: Task }) {
   return (
     <section>
       <h3>
-        {tr('Scheduled')} <span className="pcount">{shown.length}</span>
+        {tr('Scheduled')} <Count>{shown.length}</Count>
       </h3>
       {shown.map((j) => (
         <div key={j.id} className="sched-row">

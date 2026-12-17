@@ -85,6 +85,25 @@ test("Codex: a reasoning item is a thinking step, timed from its start", () => {
   assert.equal(evs[0].act, 'think');
 });
 
+test('Codex: a file change step runs until its item completes, then completes or fails', () => {
+  const t = store.createTask({ prompt: 'x', cwd: '/tmp', model: 'm' });
+  const ev = (type: string, item: unknown) => ({ type, item }) as never;
+  const row = (id: string) => (store.getEvents(t.id).find((e) => e.id === id) as Extract<ChatEvent, { kind: 'tool' }> | undefined)!;
+  const steps = new Map<string, string>();
+  const change = (id: string, status: string) => ({ id, type: 'file_change', status, changes: [{ path: 'a.ts', kind: 'update' }] });
+  // The app-server mapper gives a started fileChange the SDK's "completed" status; item.started is still running.
+  runner.handleCodexEvent(t.id, { id: 'codex' } as never, ev('item.started', change('fc1', 'completed')), {} as never, steps);
+  const first = store.getEvents(t.id).find((e) => e.kind === 'tool')!;
+  assert.deepEqual([row(first.id).status, row(first.id).isError], ['running', false]);
+  runner.handleCodexEvent(t.id, { id: 'codex' } as never, ev('item.completed', change('fc1', 'failed')), {} as never, steps);
+  assert.deepEqual([row(first.id).status, row(first.id).isError], ['failed', true]);
+  runner.handleCodexEvent(t.id, { id: 'codex' } as never, ev('item.started', change('fc2', 'completed')), {} as never, steps);
+  const second = store.getEvents(t.id).find((e) => e.kind === 'tool' && e.id !== first.id)!;
+  assert.equal(row(second.id).status, 'running');
+  runner.handleCodexEvent(t.id, { id: 'codex' } as never, ev('item.completed', change('fc2', 'completed')), {} as never, steps);
+  assert.deepEqual([row(second.id).status, row(second.id).isError], ['completed', false]);
+});
+
 test('ACP: thought chunks become one step before the text or step that follows', () => {
   const out: string[] = [];
   const u = new Updates({ text: (t) => out.push(`text ${t}`), tool: (_id, ev) => out.push(`tool ${ev.name}`), context: () => {}, thought: (t) => out.push(`thought ${t}`) });

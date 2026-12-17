@@ -11,11 +11,12 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { api, type InboxAuto, type InboxRemoteHit, type InboxSearchResult, type ProviderStatus } from "./api.ts";
 import { I } from "./icons.tsx";
 import { ROW_MARK_TEXT, type RowMark as RowMarkKind } from "./rowstatus.ts";
-import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, Count, type BadgeTone } from "./ui.tsx";
+import { Badge as UiBadge, Button, Chip, CloseX, Empty, IconButton, Notice, SearchEmpty, SearchField, Segmented, Select, Shimmer, StatusMark, Switch, Kbd, Count, type BadgeTone } from "./ui.tsx";
 import { InboxListSkeleton } from "./skeletons.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
+import { ChatComposer } from "./ChatComposer.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { ago, Md } from "./md.tsx";
@@ -363,6 +364,7 @@ export function InboxList(props: {
   const q = (query ?? "").trim();
   const searchBox = useRef<HTMLInputElement>(null);
   const [remote, setRemote] = useState<InboxSearchResult | null>(null);
+  const [remoteError, setRemoteError] = useState<{ q: string; message: string } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const [scur, setScur] = useState<string | null>(keptScur);
@@ -370,12 +372,15 @@ export function InboxList(props: {
   const askRemote = useCallback((text: string) => {
     window.clearTimeout(remoteTimer.current);
     if (!text) return;
+    setRemoteError(null);
     setAsking(text);
     api.inboxSearch(text).then(
       (r) => {
         if ((keptQuery ?? "").trim() === text) setRemote(r);
       },
-      () => {},
+      (e: Error) => {
+        if ((keptQuery ?? "").trim() === text) setRemoteError({ q: text, message: e.message });
+      },
     ).finally(() => setAsking((a) => (a === text ? null : a)));
   }, []);
   useEffect(() => {
@@ -533,6 +538,7 @@ export function InboxList(props: {
     keptScur = null;
     setQuery(null);
     setRemote(null);
+    setRemoteError(null);
     setScur(null);
   }, [setQuery]);
   /** J/K, ↑/↓ over the results: the Inbox's first, then the mailbox's. */
@@ -559,7 +565,7 @@ export function InboxList(props: {
   );
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const take = () => (e.preventDefault(), e.stopPropagation());
-    if (e.key === "Escape") return take(), closeSearch();
+    if (e.key === "Escape" && !query) return take(), closeSearch();
     if (e.key === "ArrowDown") return take(), stepSearch(1);
     if (e.key === "ArrowUp") return take(), stepSearch(-1);
     // Enter: the mailbox's own search now, and the keys go to the results (J/K, ↵ opens, E, H).
@@ -655,7 +661,7 @@ export function InboxList(props: {
       if (k === "O" && selected?.url) return take(), act("open");
       if (k === "u" && selected) return take(), act(selected.unread ? "read" : "unread");
       if (searching) {
-        if (k === "Escape") return take(), closeSearch();
+        if (k === "Escape") return take(), (query ? (setQuery(""), setScur(null), searchBox.current?.focus()) : closeSearch());
         if (k === "j" || k === "ArrowDown") return take(), stepSearch(1);
         if (k === "k" || k === "ArrowUp") return take(), stepSearch(-1);
         if (k === "Enter") return take(), openKey(scurKey);
@@ -679,7 +685,7 @@ export function InboxList(props: {
     };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [list, live, cur, view, done, props, searching, openSearch, closeSearch, stepSearch, openKey, scurKey, found.local, act, selected, sources, askRow, toggleCal, calStep, calShown, narrow]);
+  }, [list, live, cur, view, done, props, searching, query, setQuery, openSearch, closeSearch, stepSearch, openKey, scurKey, found.local, act, selected, sources, askRow, toggleCal, calStep, calShown, narrow]);
 
   const counts = useMemo(() => sourceCounts(threads, now), [threads, now]);
 
@@ -782,24 +788,28 @@ export function InboxList(props: {
           {tr("Every conversation the Inbox knows (Inbox, Archive, Later), then your whole mailbox. Words in any order, \"a phrase\", -word, from:, to:, subject:, is:unread, is:starred, has:attachment, in:done, in:inbox.")}
         </p>
       );
-    const busy = asking === q;
     const fresh = remote?.q === q ? remote : null;
+    const error = remoteError?.q === q ? remoteError : null;
+    const busy = asking === q || (!fresh && !error);
     return (
       <div className="ib-list" role="listbox" aria-label={tr("Search results")}>
         {found.local.length ? (
           found.local.map((t, i) =>
             threadRow(t, { rowView: "search", sel: scurKey === t.id, hover: () => setScur(t.id), marks, line: snippetOf(t, marks), head: i === 0 ? tr("Conversations · {n}", { n: found.local.length }) : null }),
           )
-        ) : (
-          <>
-            <div className="ib-group">{tr("Conversations")}</div>
-            <p className="ib-search-row muted">{tr("No conversation in the Inbox matches.")}</p>
-          </>
+        ) : null}
+        {!found.local.length && !found.far.length && !busy && fresh && !fresh.errors.length && (
+          <SearchEmpty query={q} things={tr("conversations")} onClear={() => {
+            setQuery("");
+            setScur(null);
+            searchBox.current?.focus();
+          }} />
         )}
-        {(busy || fresh) && <div className="ib-group">{tr("In your mailbox")}</div>}
+        {(busy || fresh || error) && <div className="ib-group">{tr("In your mailbox")}</div>}
         {found.far.map(farRow)}
         {busy && <p className="ib-search-row muted"><Shimmer>{tr("Searching your mailbox…")}</Shimmer></p>}
         {!busy && fresh && !found.far.length && !fresh.errors.length && <p className="ib-search-row muted">{tr("Nothing more in your mailbox.")}</p>}
+        {error && <p role="alert" className="ib-search-row ib-sync-err">{tr("Could not search your mailbox: {error}", { error: error.message })}</p>}
         {fresh?.errors.map((x) => (
           <p key={x.source} className="ib-search-row ib-sync-err">
             {tr("Could not search {name}: {error}", { name: nameOf(x.source), error: x.error })}
@@ -842,18 +852,17 @@ export function InboxList(props: {
         <div className="ib-colmain">
           {searching && view !== "channels" && (
             <div className="ib-search">
-              <I.search />
-              <Input
-                bare
+              <SearchField
+                className="ib-search-field"
+                size="sm"
                 ref={searchBox}
                 // Back from a result: the results keep the keys (J/K); a new search starts in the field.
                 autoFocus={!q}
                 value={query ?? ""}
-                onChange={(e) => (setQuery(e.target.value), setScur(null))}
+                onChange={(value) => (setQuery(value), setScur(null))}
                 onKeyDown={onSearchKey}
-                placeholder={tr("Search: words, from:, subject:, is:unread, has:attachment…")}
-                aria-label={tr("Search the Inbox")}
-                spellCheck={false}
+                placeholder={tr("Search Inbox")}
+                shortcut="/"
               />
               {asking === q && !!q && <Shimmer className="ib-search-wait">{tr("Searching…")}</Shimmer>}
               <CloseX label={tr("Close the search")} tip={tr("Close the search · Esc")} onClick={closeSearch} />
@@ -1538,6 +1547,7 @@ export function InboxThreadPane(props: {
     }
     const text = draft.trim();
     if (!text) return flash(tr("Nothing to send: write a reply or ask the agent for a draft."));
+    if (isMail && compose.edited && !compose.to?.trim()) return flash(tr("Name who it goes to.")), toBox.current?.focus();
     const how = isMail ? { mode: compose.mode, msg: compose.msg, ...(compose.edited ? { to: compose.to, cc: compose.cc } : {}) } : isSlack && broadcast ? { broadcast: true } : {};
     // Slack: "@Name" of a known person goes out as a real mention, &, < and > escaped as Slack wants.
     const people = [...Object.entries(slack?.people ?? {}).map(([id, p]) => ({ id, name: p.name, full: p.full })), ...slackMembers.current];
@@ -2327,35 +2337,27 @@ export function InboxNoSession({ id, data, flash }: { id: string; data: InboxSta
           </div>
         </div>
       </div>
-      <div className="chat-foot">
-        <div className="chat-foot-main">
-          <div className={`composer${draft.trim() ? " can-send" : ""}`}>
-            <Textarea
-              bare
-              ref={box}
-              value={draft}
-              disabled={sent !== null || !t}
-              placeholder={tr("Ask about this conversation…")}
-              rows={Math.min(10, Math.max(1, draft.split("\n").length))}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-            />
-            <div className="composer-bar">
-              <span className="composer-meta" />
-              <span className="composer-btns">
-                <IconButton className="send" disabled={!draft.trim() || sent !== null || !t} onClick={send} tip={tr("Send · ↵ (⇧↵ new line)")} label={tr("Send")}>
-                  <I.arrowUp />
-                </IconButton>
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ChatComposer
+        framed
+        className={draft.trim() ? "can-send" : undefined}
+        textareaRef={box}
+        value={draft}
+        disabled={sent !== null || !t}
+        placeholder={tr("Ask about this conversation…")}
+        rows={Math.min(10, Math.max(1, draft.split("\n").length))}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+        right={
+          <IconButton className="send" disabled={!draft.trim() || sent !== null || !t} onClick={send} tip={tr("Send · ↵ (⇧↵ new line)")} label={tr("Send")}>
+            <I.arrowUp />
+          </IconButton>
+        }
+      />
     </div>
   );
 }

@@ -151,4 +151,23 @@ class UsageRulesTest {
         assertEquals(12_345.0, UsageRules.tokenMax(t), 0.0)
         assertTrue(UsageRules.personText(t, alice).contains("on 1 of 2 days · $20 at API prices, 40 % of the work"))
     }
+
+    /** Plans still being read (server `plansLoading`): those rows, and a row for a vendor without one yet, show as loading;
+     *  their notes wait; List price needs no plans. */
+    @Test fun plansStillBeingReadShowAsLoading() {
+        val older = s.copy(plansPending = true)
+        val pending = UsageRules.waiting(older, actual = true)
+        assertTrue(UsageRules.loading(older.providers.first(), pending))
+        assertTrue(UsageRules.loadingRows(older, pending).isEmpty())
+        assertTrue(UsageRules.planNotes(older).isEmpty())
+        val loading = s.copy(plansLoading = listOf("claude", "google"))
+        val waiting = UsageRules.waiting(loading, actual = true)
+        assertEquals(setOf("claude", "google"), waiting)
+        assertTrue(UsageRules.loading(loading.providers[0], waiting))
+        assertFalse(UsageRules.loading(loading.providers[1], waiting))
+        assertEquals(listOf("antigravity" to "Google Antigravity"), UsageRules.loadingRows(loading, waiting))
+        assertTrue(UsageRules.waiting(loading, actual = false).isEmpty())
+        assertFalse(UsageRules.planNotes(loading).joinToString().contains("Anthropic doesn't tell"))
+        assertFalse(UsageRules.planNotes(loading).joinToString().contains("one.google.com"))
+    }
 }

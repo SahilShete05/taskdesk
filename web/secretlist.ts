@@ -1,7 +1,7 @@
 // Settings › Passwords and keys › Keys' list (Secrets.tsx), pure: which part a secret is in, the order, the filter. Tests: secretlist.test.ts.
 import type { SecretRow, SecretUse } from "./api.ts";
 import { CATALOG } from "./connectorCatalog.ts";
-import { fold, hasFolded } from "./find.ts";
+import { matches as searchMatches } from "./search.ts";
 
 /** Which part of the list a secret is in. */
 export function partOf(r: Pick<SecretRow, "missing" | "check" | "serverCannot" | "conflict" | "usedBy">): "needs" | "used" | "agents" {
@@ -13,11 +13,9 @@ export function sortSecrets<T extends Pick<SecretRow, "missing" | "check" | "ser
   const rank = { needs: 0, used: 1, agents: 2 };
   return [...rows].sort((a, b) => rank[partOf(a)] - rank[partOf(b)] || (a.service === "taskdesk" ? 0 : 1) - (b.service === "taskdesk" ? 0 : 1) || a.name.localeCompare(b.name));
 }
-/** The filter: name, title, service and what uses it. A Turkish İ counts as i (fold, as in the sidebar). */
+/** Search names and uses. The values live in the vault and are never searched. */
 export function matches(r: Pick<SecretRow, "name" | "title" | "service" | "usedBy">, q: string): boolean {
-  const s = fold(q.trim());
-  if (!s) return true;
-  return [r.name, r.title, r.service, ...r.usedBy.map((u) => u.label)].some((x) => hasFolded(x, s));
+  return searchMatches([r.name, r.title, r.service, ...r.usedBy.map((u) => u.label)], q);
 }
 /** What a "Used by" entry says, in the person's language; connectors by their catalog title (HubSpot, not hubspot). */
 export function usedLabel(u: Pick<SecretUse, "kind" | "label" | "id">, tr: (k: string, v?: Record<string, string | number>) => string): string {

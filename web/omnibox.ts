@@ -157,11 +157,13 @@ export function searchUrl(q: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(q.trim())}`;
 }
 
-/** What ↵ in the local browser's address bar opens, like a browser's: an address as it is (http for localhost and IPs,
- *  else https), anything else as a Google search. */
+/** What ↵ in the local browser's address bar opens, like a browser's: an address as it is (http for localhost, its
+ *  subdomains (app.localhost, which browsers send to this computer too) and IPs, else https), anything else as a
+ *  Google search. The whole host decides: localhost.run or localhosting.com is a site like any other. */
 export function addressOrSearch(q: string): string {
   const s = q.trim();
   if (!looksLikeUrl(s)) return searchUrl(s);
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return s;
-  return /^(localhost|127\.|\[::1\]|\d{1,3}(\.\d{1,3}){3})/i.test(s) ? `http://${s}` : `https://${s}`;
+  const host = /^(\[[^\]]*\]|[^:/?#]*)/.exec(s)?.[1] ?? '';
+  return /^(?:(?:[\w-]+\.)*localhost|\[::1\]|\d{1,3}(?:\.\d{1,3}){3})$/i.test(host) ? `http://${s}` : `https://${s}`;
 }

@@ -191,15 +191,17 @@ export function paletteKeys(text: string, map: CustomKeys = custom): string | nu
  *  and one that works everywhere may share a key: on that page the page's own wins (the remap below). */
 const overlap = (a: KeyAction, b: KeyAction) => (a.where ?? '') === (b.where ?? '');
 
+/** A single key clashes with a sequence starting with it. Two sequences may share their first step. */
+function keyClashes(q: Seq, key: string): boolean {
+  const other = parseSeq(key);
+  return !!other && (sameSeq(q, other) || (q.length !== other.length && sameStep(q[0], other[0])));
+}
+
 /** The other actions that use these keys where `a` works (Settings warns before it takes them over). */
 export function clashes(a: KeyAction, keys: string, map: CustomKeys = custom, list: KeyAction[] = KEYMAP): KeyAction[] {
   const q = parseSeq(keys);
   if (!q) return [];
-  return list.filter((b) => b.id !== a.id && overlap(a, b) && keysOf(b, map).some((k) => {
-    const bq = parseSeq(k);
-    // A sequence also clashes with its own first step ("G" against "G T").
-    return !!bq && (sameSeq(bq, q) || (bq.length !== q.length && sameStep(bq[0], q[0])));
-  }));
+  return list.filter((b) => b.id !== a.id && overlap(a, b) && keysOf(b, map).some((k) => keyClashes(q, k)));
 }
 
 /** The map after giving `a` these keys (null: back to the default; "": no key). Keys equal to the defaults are not kept. */
@@ -209,6 +211,23 @@ export function withKeys(a: KeyAction, keys: string | null, map: CustomKeys = cu
   if (norm === null || (a.keys.length === 1 && norm === normKeys(a.keys[0]))) delete next[a.id];
   else next[a.id] = norm;
   return next;
+}
+
+/** Settings asks again if a new action would lose a key. An action that no longer clashes keeps all its keys. */
+export function reassignKeys(a: KeyAction, keys: string | null, map: CustomKeys, confirmed: KeyAction[] = [], list: KeyAction[] = KEYMAP) {
+  const taken = keys ? clashes(a, keys, map, list) : [];
+  const agreed = new Set(confirmed.map((b) => b.id));
+  if (keys && taken.some((b) => !agreed.has(b.id))) return { ask: { action: a, keys, taken } };
+
+  let next = withKeys(a, keys, map);
+  const q = keys && parseSeq(keys);
+  if (q) {
+    for (const b of taken) {
+      const keep = keysOf(b, map).find((k) => !keyClashes(q, k));
+      next = withKeys(b, keep ?? '', next);
+    }
+  }
+  return { next };
 }
 
 // ---------- the listener in front of every key handler ----------
@@ -226,7 +245,7 @@ export function makeRemap(env: Env): Remap {
     const q = parseSeq(text);
     return q && !env.mac ? q.map((x) => (x.ctrl ? { ...x, ctrl: false, cmd: true } : x)) : q;
   };
-  let pending: { step: Step; at: number; target: EventTarget; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  let pending: { step: Step; at: number; target: EventTarget; typing: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
   let last: { step: Step; at: number } | null = null;
   let rec: ((e: KeyboardEvent) => void) | null = null;
 
@@ -238,11 +257,37 @@ export function makeRemap(env: Env): Remap {
       env.send(target, Object.assign(init, { __keymap: true }));
     }
   };
+  // In a text field or an open menu a key without ⌘/⌃/⌥ is text or the menu's own, except for actions made for it.
+  const usable = (a: KeyAction, q: Seq, typing: boolean) => !typing || hasMod(q[0]) || !!a.inText;
+  const myActions = () => LIST.filter((a) => changeable(a) && Object.prototype.hasOwnProperty.call(custom, a.id));
+  const uses = (a: KeyAction, q: Seq) => keysOf(a).some((k) => {
+    const kq = pq(k);
+    return !!kq && sameSeq(kq, q);
+  });
+  const isFreed = (q: Seq, typing: boolean, mine: KeyAction[]) => {
+    const freed = mine.filter((a) => a.keys.some((k) => {
+      const kq = pq(k);
+      return !!kq && sameSeq(kq, q);
+    }) && !uses(a, q) && usable(a, q, typing) && env.active(a));
+    if (!freed.length) return false;
+    return !LIST.some((b) => !freed.includes(b) && uses(b, q) && env.active(b));
+  };
+  const stepFreed = (step: Step, at: number, typing: boolean, mine: KeyAction[]) => {
+    const seqs: Seq[] = [[step]];
+    if (last && at - last.at < 900) seqs.push([last.step, step]);
+    return seqs.some((q) => isFreed(q, typing, mine));
+  };
   const flush = () => {
     if (!pending) return;
     const p = pending;
     pending = null;
     if (p.timer) clearTimeout(p.timer);
+    const at = env.now();
+    if (stepFreed(p.step, at, p.typing, myActions())) {
+      last = null;
+      return;
+    }
+    last = { step: p.step, at };
     send(p.target, [p.step]);
   };
 
@@ -259,24 +304,18 @@ export function makeRemap(env: Env): Remap {
     const now = env.now();
     const target: EventTarget = e.target ?? (typeof document !== 'undefined' ? document.body : ({} as EventTarget));
     const typing = env.typing(e);
-    // In a text field or an open menu a key without ⌘/⌃/⌥ is text or the menu's own, except for actions made for it.
-    const usable = (a: KeyAction, q: Seq) => !typing || hasMod(q[0]) || !!a.inText;
-    const mine = LIST.filter((a) => changeable(a) && Object.prototype.hasOwnProperty.call(custom, a.id));
+    const mine = myActions();
     const prev = pending && now - pending.at < 900 ? pending.step : null;
     const stop = () => {
       e.preventDefault();
       e.stopImmediatePropagation();
     };
 
-    const uses = (a: KeyAction, q: Seq) => keysOf(a).some((k) => {
-      const kq = pq(k);
-      return !!kq && sameSeq(kq, q);
-    });
     // 1. The person's own key for an action (a page's own one wins over one that works everywhere).
     const fire = (len: 1 | 2) => {
       const hits = mine.filter((a) => {
         const q = custom[a.id] ? pq(custom[a.id]) : null;
-        if (!q || q.length !== len || !usable(a, q)) return false;
+        if (!q || q.length !== len || !usable(a, q, typing)) return false;
         const want = len === 1 ? [step] : [prev as Step, step];
         return sameSeq(q, want) && env.active(a);
       });
@@ -312,31 +351,22 @@ export function makeRemap(env: Env): Remap {
     // The first key of one of the person's sequences: hold it until the next key (or 0.9 s).
     const starts = mine.some((a) => {
       const q = custom[a.id] ? pq(custom[a.id]) : null;
-      return !!q && q.length === 2 && sameStep(q[0], step) && usable(a, q) && env.active(a);
+      return !!q && q.length === 2 && sameStep(q[0], step) && usable(a, q, typing) && env.active(a);
     });
     if (starts) {
       stop();
       const timer = typeof setTimeout === 'function' ? setTimeout(flush, 900) : null;
-      pending = { step, at: now, target, timer };
+      pending = { step, at: now, target, typing, timer };
       return;
     }
 
     // 2. A default key whose action has another key now: stopped, unless an action that still uses it works here.
-    const seqNow: Seq[] = [[step]];
-    if (last && now - last.at < 900) seqNow.push([last.step, step]);
-    last = { step, at: now };
-    for (const q of seqNow) {
-      const freed = mine.filter((a) => a.keys.some((k) => {
-        const kq = pq(k);
-        return !!kq && sameSeq(kq, q);
-      }) && !uses(a, q) && usable(a, q) && env.active(a));
-      if (!freed.length) continue;
-      const still = LIST.some((b) => !freed.includes(b) && uses(b, q) && env.active(b));
-      if (!still) {
-        stop();
-        return;
-      }
+    if (stepFreed(step, now, typing, mine)) {
+      last = null;
+      stop();
+      return;
     }
+    last = { step, at: now };
   };
   return { onKey, recording: (on) => (rec = on) };
 }

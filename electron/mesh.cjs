@@ -192,6 +192,95 @@ async function waitPortFree(port, ms = 10_000, { isFree = portFree, sleep = (t) 
   }
 }
 
+/** How long a wake waits for a network at all, how many probes of the server it makes, and the time between them. */
+const WAKE_ONLINE_MS = 15_000;
+const WAKE_PROBES = 2;
+const WAKE_PROBE_GAP_MS = 1000;
+
+/**
+ * Back from sleep or a network change: does the helper still reach the server, or must it start again? Its node does
+ * not notice a sleep shorter than 10 minutes (tailscale's netmon counts only those as a major change) and can also stay
+ * on a dead path after a Wi-Fi switch or VPN change: the long poll to the control server ends only after its 120 s
+ * watchdog, and that clock does not run while the computer sleeps, so the server stayed out of reach for up to two
+ * minutes. A new helper is through within seconds. It starts again only when the network is up (else the next wake,
+ * network change or stuck check decides) and every probe through the proxy failed. 'ok', 'offline' (no network within
+ * WAKE_ONLINE_MS) or 'restart'.
+ */
+async function afterWake({ online, probe, sleep = (t) => new Promise((r) => setTimeout(r, t)), now = Date.now, onlineMs = WAKE_ONLINE_MS, probes = WAKE_PROBES, gapMs = WAKE_PROBE_GAP_MS } = {}) {
+  const until = now() + onlineMs;
+  while (!online()) {
+    if (now() >= until) return 'offline';
+    await sleep(500);
+  }
+  for (let i = 0; i < probes; i++) {
+    if (i) await sleep(gapMs);
+    if (await probe().catch(() => false)) return 'ok';
+  }
+  return 'restart';
+}
+
+/**
+ * Whether a response from the helper's proxy shows that the helper itself reached the server. The proxy sets
+ * `X-Taskdesk-Net-Error` on its own 502 answers (no path to the server or broken upstream); any other HTTP status
+ * (including a server's own 5xx) came from the server, so the helper is not stuck. Pure.
+ */
+function probeAnswered(res) {
+  if (!res || typeof res.status !== 'number') return false;
+  return !(res.status === 502 && res.headers?.get?.('x-taskdesk-net-error'));
+}
+
+/**
+ * A fingerprint of this computer's active non-internal network addresses (excluding link-local churn), so the desktop app
+ * notices a Wi-Fi switch, hotspot, Ethernet change or VPN toggle even when `net.isOnline()` never went false. Pure.
+ */
+function networkKey(ifaces = os.networkInterfaces()) {
+  const addrs = [];
+  for (const [name, list] of Object.entries(ifaces || {})) {
+    for (const a of list || []) {
+      if (!a || a.internal || !a.address) continue;
+      if (/^(169\.254\.|fe80:)/i.test(a.address)) continue;
+      addrs.push(`${name}:${a.address}`);
+    }
+  }
+  return addrs.sort().join(',');
+}
+
+/** How long the helper must fail with `meshroute` while the internet works before it restarts, and the cooldown between restarts. */
+const STUCK_MS = 20_000;
+const RESTART_COOLDOWN_MS = 60_000;
+
+/**
+ * General stuck-helper recovery (matching the phone apps' rule in docs/mesh.md): when the internet works (`verdict` is
+ * `'server'`) and the helper keeps answering `meshroute` for STUCK_MS, restart the helper once per RESTART_COOLDOWN_MS.
+ * Offline, firewalls (`blocked`) and real server errors (`http`) reset the timer instead of restarting. Pure.
+ */
+function createStuckTracker({ stuckMs = STUCK_MS, cooldownMs = RESTART_COOLDOWN_MS, now = Date.now } = {}) {
+  let stuckSince = 0;
+  let lastRestart = -Infinity;
+  return {
+    noteReport(report, t = now()) {
+      if (report?.verdict === 'server' && report?.reason === 'meshroute') {
+        if (!stuckSince) {
+          stuckSince = t;
+          return false;
+        }
+        if (t - stuckSince >= stuckMs && t - lastRestart >= cooldownMs) {
+          lastRestart = t;
+          stuckSince = 0;
+          return true;
+        }
+        return false;
+      }
+      stuckSince = 0;
+      return false;
+    },
+    noteRestart(t = now()) {
+      lastRestart = t;
+      stuckSince = 0;
+    },
+  };
+}
+
 /**
  * What the app does with the saved proxy port once it waited for it (waitPortFree): 'start' the helper there, 'move'
  * to another port (save it and start the app again on it), or 'none' while the app quits. Never 'move' while it
@@ -444,6 +533,10 @@ module.exports = {
   randomPort,
   portFree,
   waitPortFree,
+  afterWake,
+  probeAnswered,
+  networkKey,
+  createStuckTracker,
   freePort,
   helperArgs,
   parseReady,

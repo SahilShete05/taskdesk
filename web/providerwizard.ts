@@ -3,6 +3,7 @@
 // Sign in; Claude skips to its sign-in, kinds without settings skip Settings), the settings schema per kind, the
 // body the add call sends, and which sign-in methods a client can use. The flow follows T3 Code's
 // AddProviderInstanceDialog (MIT, github.com/pingdotgg/t3code); the look is Taskdesk's.
+import { rankBy, terms } from './search.ts';
 import type { CatalogEntry, LoginMethod, ProviderKind, ProviderStatus } from './api.ts';
 
 export type WizardStep = 'provider' | 'identity' | 'config' | 'signin';
@@ -19,18 +20,10 @@ export const MAIN_KINDS: ProviderKind[] = ['claude', 'codex', 'antigravity', 'op
 
 export const entryKey = (e: Pick<CatalogEntry, 'kind' | 'agent'>) => (e.kind === 'acp' ? `acp:${e.agent ?? ''}` : e.kind);
 
-const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
-
 /** What the first step lists: a search looks through every entry (label, hint, vendor, id); without one the main kinds,
  *  plus the agents once "Show more" is on. Order: the catalog's (main kinds first, then the agents). */
 export function visibleEntries(entries: CatalogEntry[], o: { more: boolean; query: string }): CatalogEntry[] {
-  const words = fold(o.query).split(/\s+/).filter(Boolean);
-  if (words.length) {
-    const hay = (e: CatalogEntry) => fold([e.label, e.hint, e.vendor ?? '', e.agent ?? e.kind].join(' '));
-    const hits = entries.filter((e) => words.every((w) => hay(e).includes(w)));
-    // A label that starts with the first word comes first.
-    return hits.sort((a, b) => Number(fold(b.label).startsWith(words[0])) - Number(fold(a.label).startsWith(words[0])));
-  }
+  if (terms(o.query).length) return rankBy(entries, o.query, (e) => [e.label, e.hint, e.vendor, e.agent ?? e.kind]);
   return entries.filter((e) => o.more || MAIN_KINDS.includes(e.kind));
 }
 

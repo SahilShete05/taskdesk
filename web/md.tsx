@@ -290,7 +290,8 @@ export function duration(ms: number) {
 }
 
 export const folderName = (p: string) => p.split('/').filter(Boolean).slice(-1)[0] ?? p;
-export const tildify = (p: string) => p.replace(/^\/Users\/[^/]+/, '~');
+// The home folder as ~ on a Mac and on a Linux server alike (/Users/<name>, /home/<name>, /root): one rule with the steps.
+export { tildify } from './toolitem.ts';
 
 /** Token counts (the panel's Context row, a compaction row): 412k, 1.0M. */
 export const kTok = (x: number) => (x >= 1_000_000 ? `${(x / 1_000_000).toFixed(1)}M` : `${Math.round(x / 1000)}k`);

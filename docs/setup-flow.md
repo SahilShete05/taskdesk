@@ -7,7 +7,7 @@ Rules: Back always returns to exactly the screen shown before, with the answers 
 
 ## Phases
 
-- **Server**: S1 Your agents need a computer that never sleeps · S2 Which hosting company should run your server? · S3 Connect your {company} account · S4 Choose your server · S6 Which hosting company? · S7 Create your server at {company} · S8 Run one command on your server · S9 Let your coding agent set it up · S5 Setting up your server · J1 Connect to your server
+- **Server**: S1 Your agents need a computer that never sleeps · S2b Is Taskdesk already on your server? · S2 Which hosting company should run your server? · S3 Connect your {company} account · S4 Choose your server · S6 Which hosting company? · S7 Create your server at {company} · S8 Run one command on your server · S9 Let your coding agent set it up · S5 Setting up your server · J1 Connect to your server
 - **You**: P0 Try the keys in the demo · P1 What should your agents call you?
 - **AI account**: P2 Connect your AI account
 - **Extras**: P3 Connect GitHub · P4 Bring your work from this computer · P5 Let agents use apps on this computer? · P6 Allow two macOS permissions
@@ -36,10 +36,11 @@ Rules: Back always returns to exactly the screen shown before, with the answers 
       - AWS Lightsail, Hostinger, OVHcloud, Google Cloud, … → **S7** Create your server at {company} (see above)
       - Let my coding agent do it → **S9** Let your coding agent set it up
         - I started my agent → **S5** Setting up your server (see above)
-  - I already have a server › Taskdesk is not on it yet → **S8** Run one command on your server
-    - I ran the command → **S5** Setting up your server (see above)
-  - I already have a server › Taskdesk is already on it → **J1** Connect to your server
-    - Connect → **P0** Try the keys in the demo (optional) ⛔ ↗ (see above)
+  - I already have a server → **S2b** Is Taskdesk already on your server?
+    - Taskdesk is not on it yet → **S8** Run one command on your server
+      - I ran the command → **S5** Setting up your server (see above)
+    - Taskdesk is already on it → **J1** Connect to your server
+      - Connect → **P0** Try the keys in the demo (optional) ⛔ ↗ (see above)
   - Only on this computer → **P0** Try the keys in the demo (optional) (see above)
 
 ## Screens
@@ -49,9 +50,15 @@ Rules: Back always returns to exactly the screen shown before, with the answers 
 - Phase: Server. Main button: “Continue”.
 - Shown only: in the desktop app before it has a server.
 - Set up a server for me (recommended) → S2 `host`
-- I already have a server › Taskdesk is not on it yet → S8 `command`
-- I already have a server › Taskdesk is already on it → J1 `invite`
+- I already have a server → S2b `own-server`
 - Only on this computer → P0 `practice` (dialog: W1 Only on this computer? (Use this computer anyway))
+
+### S2b `own-server`: Is Taskdesk already on your server?
+
+- Phase: Server. Main button: “Continue”.
+- Shown only: in the desktop app before it has a server.
+- Taskdesk is not on it yet → S8 `command`
+- Taskdesk is already on it → J1 `invite`
 
 ### S2 `host`: Which hosting company should run your server?
 

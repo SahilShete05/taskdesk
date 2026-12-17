@@ -24,6 +24,15 @@ test('Google: show a code field and ignore documentation and untrusted links', (
   assert.equal(tourSignIn('http://accounts.google.com/sign-in\n', 'antigravity'), null);
 });
 
+test('Google verification: keep the browser verification link and turn off the code prompt', () => {
+  const oauth = 'https://accounts.google.com/o/oauth2/auth?state=demo';
+  const verify = 'https://accounts.google.com/v3/signin/continue?plt=demo&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini';
+  const direct = `Please verify your account in your browser to continue:\n${verify}\n\n[exited with code 1]\n`;
+  assert.deepEqual(tourSignIn(direct, 'antigravity'), { url: verify, pasteCode: false, verify: true });
+  const afterCode = `${oauth}\nOr, paste the authorization code here and press Enter:\nPlease verify your account in your browser to continue:\n${verify}\n`;
+  assert.deepEqual(tourSignIn(afterCode, 'antigravity'), { url: verify, pasteCode: false, verify: true });
+});
+
 test('GitHub: recognize the device code and start the prompt without a visible terminal', () => {
   const url = 'https://github.com/login/device';
   const output = '! First copy your one-time code: 1A2B-3C4D\r\nPress Enter to open ' + url + ' in your browser... ';

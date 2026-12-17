@@ -576,6 +576,8 @@ function remember(id: string, message: unknown) {
   if (sent.size > 500) sent.delete(sent.keys().next().value!);
 }
 
+const MEDIA_TYPES = ['.png', '.jpg', '.jpeg', '.webp', '.mp4'];
+
 /** The WhatsApp adapter of the shared chat (channels.ts). */
 export const whatsappChannel: Channel = {
   id: 'whatsapp',
@@ -585,6 +587,7 @@ export const whatsappChannel: Channel = {
   linked: (person) => linked(readConfig(person).line ?? person),
   format: toWhatsApp,
   maxLen: 3500,
+  mediaTypes: MEDIA_TYPES,
   async send(person, msg) {
     const t = target(person);
     if (!t) return;
@@ -594,7 +597,7 @@ export const whatsappChannel: Channel = {
     }
     for (const f of msg.media) {
       const ext = path.extname(f).toLowerCase();
-      if (ext !== '.mp4' && !['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) continue;
+      if (!MEDIA_TYPES.includes(ext)) continue;
       const data = readMediaFor(person, f, MEDIA_MAX);
       if (!data) continue;
       const content = ext === '.mp4' ? { video: data } : { image: data };

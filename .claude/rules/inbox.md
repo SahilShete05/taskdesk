@@ -24,6 +24,8 @@ The Inbox (docs/inbox.md): every message other people send the person, in one li
 
 New mail uses the same recipient separators for address parsing, contact suggestions and validation (`splitAddressList` in `web/mailview.ts`), and the send path splits on the same ones (`splitAddresses` in `kit/lib/inboxsync.mjs`, for New mail and a reply's or forward's typed To and Cc): a comma, or a semicolon as Outlook copies a list ("a@x; b@x", #3037). A comma or semicolon inside a quoted display name stays part of that recipient, including while the name is still being typed.
 
+A mail header's encoded words (`decodeWords` in `kit/lib/inboxsync.mjs`) read as one run of bytes when they stand next to each other in the same charset: mailers split a long subject or name inside a letter, which word by word would read as "Gr��ße". Test `decodeWords` in `kit/test/inboxsync.test.mjs`.
+
 Gmail gives each mail part's own bytes: a text part reads in the charset its Content-Type names (`partText` in `kit/lib/inboxsync.mjs`), UTF-8 when it names none or one the runtime does not know.
 
 Mail text comes from anyone who can write to the person, and on a computer with one person the sync reads it inside the service: `htmlToText` in `kit/lib/inboxsync.mjs` takes time in step with the mail's size (no regex that searches the rest of the mail again for each opener that is never closed) and reads at most the first 2 MB of a mail's HTML (`MAX_HTML_READ`). A hidden (display:none) tag ends at the first close of its own whole name; without one it stays. Tests `bodyOf: a crafted HTML mail takes time in step with its size` and `bodyOf: a hidden tag ends at its own close` in `kit/test/inboxsync.test.mjs`.
@@ -31,6 +33,8 @@ Mail text comes from anyone who can write to the person, and on a computer with 
 A conversation's subject and the names of its people are one line (`line` in `server/inbox.ts`): a mail header's encoded word can decode to a line break, and the agents read both inside Taskdesk's own text (the manager's round, a conversation's instructions), where another line would look like Taskdesk's. Test in `server/inbox.test.ts`.
 
 Slack follow-ups: `slackHits` accepts replies from either side in a thread already in this source's `known` keys. The other person's reply can reopen an answered thread without another mention. Match the whole thread key, never the channel alone (`server/inbox.test.ts`).
+
+Answered conversations brought back on purpose (a due reminder in `wakeSnoozed`, the person's Back to Inbox in `updateThread`, or moved back into the Gmail inbox in `applyMirror`) record `backAt`: `answeredToDone` leaves them in the Inbox until the person writes a newer message or archives them (`server/inbox.test.ts`).
 
 On a shared server an Inbox conversation's session is its owner's alone, listed or not (`ownerOnlyTask` in `store.ts`, used by `tasksFor` and the WebSocket in `index.ts`, as `can` in `authz.ts` says for reading it; test in `server/authz.test.ts`).
 

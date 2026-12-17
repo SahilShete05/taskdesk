@@ -96,6 +96,11 @@ class BotsTodosTest {
         assertFalse(NewTaskRules.notYet(500, "a1b2c3d4", started, 1_500L))
         assertFalse(NewTaskRules.notYet(404, "ffffffff", started, 1_500L))
         assertFalse(NewTaskRules.notYet(404, null, started, 1_500L))
+
+        // While a new task's create call is still in flight, the open chat does not fire GET /events yet.
+        assertFalse(NewTaskRules.canRead("a1b2c3d4", setOf("a1b2c3d4")))
+        assertTrue(NewTaskRules.canRead("a1b2c3d4", emptySet()))
+        assertFalse(NewTaskRules.canRead(null, emptySet()))
     }
 
     /** #1106: an error line a read left goes with the next read that works; an action's error stays. */

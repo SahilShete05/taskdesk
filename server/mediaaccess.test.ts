@@ -12,7 +12,7 @@ const people = fs.mkdtempSync(path.join(os.tmpdir(), 'td-mediaaccess-home-'));
 process.env.TASKDESK_DATA = data;
 process.env.TASKDESK_PEOPLE_HOME = people;
 const person = (id: string, name: string) => ({ id, name, logins: [`${id}@example.com`], linuxUser: `td-${id}`, admin: false, git: { name, email: `${id}@example.com` }, gateway: { port: 7400 }, accountOrder: [], allowAgentWake: 'no' });
-fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify({ people: [person('ann', 'Ann'), person('bob', 'Bob')] }));
+fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify({ people: [person('ann', 'Ann'), person('bob', 'Bob'), person('carol', 'Carol')] }));
 
 const { reloadPeople } = await import('./people.ts');
 reloadPeople();
@@ -54,6 +54,47 @@ test('the owner\'s card media and the agent\'s text share the file; a patch that
   assert.equal(mayView(ann, { file: f2 }), true);
   store.addEvent(t.id, { kind: 'assistant', text: `The shot is at ${f3}.` } as never);
   assert.equal(mayView(ann, { file: f3 }), true);
+});
+
+const stackCard = (o: object) => ({ id: 'ui-1', question: 'Ship it?', options: [{ label: 'Ship' }], links: [], rev: 1, state: 'open', ...o });
+
+test('a stack card shares the pictures it shows, not a path it only names', () => {
+  const t = bobTask();
+  // The name of the first picture starts with the name of another file.
+  const [before, after, context, link, note] = ['context.png-before.png', 'after.png', 'context.png', 'link.png', 'note.png'].map(file);
+  const card = {
+    context: `Replaces ${context}`,
+    links: [{ label: 'Draft', url: `https://example.com${link}` }],
+    decision: { option: 0, label: 'Ship', reply: 'Ship', note, by: 'ann', at: Date.now() },
+  };
+  store.addEvent(t.id, { kind: 'stack', title: 'UI', cards: [stackCard({ ...card, media: [before] })] } as never);
+  assert.equal(mayView(ann, { file: before }), true);
+  for (const f of [context, link, note]) assert.equal(mayView(ann, { file: f }), false, f);
+  const ev = store.getEvents(t.id).find((e) => e.kind === 'stack')!;
+  store.patchEvent(t.id, ev.id, { cards: [stackCard({ ...card, media: [after] })] });
+  assert.equal(mayView(ann, { file: after }), true);
+  assert.equal(mayView(ann, { file: before }), false);
+});
+
+test('an answer on a card shares its pictures, from the time it was given', () => {
+  const carols = path.join(people, 'td-carol', 'ui-walkthroughs', 'carols.png');
+  const ownerless = path.join(data, 'uploads', '2026-12-01', 'ownerless.png');
+  for (const f of [carols, ownerless]) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, 'png');
+  }
+  const others = [carols, ownerless].map((f) => fs.realpathSync(f));
+  for (const kind of ['ask', 'done', 'stack']) {
+    const t = bobTask();
+    const [shown, named, asked] = ['shown', 'named', 'asked'].map((n) => file(`${kind}-${n}.png`));
+    const qa = [{ id: 'q-1', q: `And ${asked}?`, by: 'ann', at: Date.now(), a: `Not ${named}`, aAt: Date.now(), media: [shown, ...others] }];
+    const card = { ask: { question: 'q', options: [], links: [], commands: [], qa }, done: { summary: 's', links: [], qa }, stack: { title: 'UI', cards: [stackCard({ qa })] } }[kind];
+    store.addEvent(t.id, { kind, ...card } as never);
+    // The card is from before files had an owner, the answer is not.
+    store.patchEvent(t.id, store.getEvents(t.id).find((e) => e.kind === kind)!.id, { at: Date.parse('2026-12-01T00:00:00Z') });
+    assert.equal(mayView(ann, { file: shown }), true, kind);
+    for (const f of [named, asked, ...others]) assert.equal(mayView(ann, { file: f }), false, `${kind} ${f}`);
+  }
 });
 
 test('mediaSpans extracts media paths and finishes in linear time on 50,000 slashes', () => {

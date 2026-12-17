@@ -57,6 +57,7 @@
     ],
     "todos": [
       { "title": "View", "rows": [{ "label": "Show in the sidebar" }, { "label": "To-do style" }, { "label": "Show done ones" }] },
+      { "title": "AI agents", "rows": [{ "label": "Add and edit to-dos" }] },
       { "title": "Groups", "rows": [] },
       { "title": "Bring in to-dos", "rows": [{ "label": "Import to-dos" }] }
     ],
@@ -95,13 +96,13 @@
     "app": [
       { "title": "", "rows": [
         { "label": "Language", "on": ["web", "ios", "android"] },
+        { "label": "Appearance", "on": ["web", "ios", "android"] },
         { "label": "Developer tools" },
         { "label": "Agents may use the clipboard", "on": ["web", "ios", "android"] }
       ] },
       { "title": "Sidebar", "rows": [
         { "label": "Later" },
-        { "label": "Scheduled" },
-        { "label": "Bots" }
+        { "label": "Scheduled" }
       ] },
       { "title": "Links", "rows": [
         { "label": "Open links in", "on": ["web", "ios", "android"] }
@@ -114,7 +115,7 @@
         { "label": "Welcome tour" },
         { "label": "Privacy policy", "on": ["web", "ios", "android"] }
       ] },
-      { "title": "Advanced", "on": ["web"], "why": "the Inbox is on the computer only", "rows": [
+      { "title": "Advanced", "rows": [
         { "label": "Inbox" },
         { "label": "Undo send" }
       ] }

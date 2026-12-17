@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 // Test the inline request itself. It must run before the first module, even when the network is down.
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-const script = html.split('<script type="module"')[0].match(/<script>([\s\S]*?taskdeskFirstList[\s\S]*?)<\/script>/)?.[1];
+const script = html.split('<script type="module"')[0].match(/<script>((?:(?!<\/script>)[\s\S])*?taskdeskFirstList(?:(?!<\/script>)[\s\S])*?)<\/script>/)?.[1];
 
 function boot(fetch: typeof globalThis.fetch) {
   assert.ok(script);

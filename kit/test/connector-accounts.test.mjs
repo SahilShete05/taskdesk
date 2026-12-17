@@ -40,3 +40,15 @@ test('annotate: a level set while it waits for the network stays (#2737)', async
   assert.equal(loadConnectors().docs.level, 'never')
   assert.equal(loadConnectors().docs.login, 'unknown', 'annotate still fills in the login method')
 })
+
+test('adding a second connector for the same service with an already-used email is rejected', async () => {
+  const first = { source: 'recipe', recipe: 'linear', type: 'http', url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer ${LINEAR_API_KEY}' }, email: 'same@example.com' }
+  saveConnectors({ linear: first })
+  await assert.rejects(
+    addConnector('linear', { account: 'dup', email: 'SAME@example.com', noPrompt: true, quiet: true }),
+    /SAME@example\.com is already added as "linear"/,
+  )
+  assert.equal(loadConnectors()['linear-dup'], undefined)
+  await addConnector('linear', { account: 'second', email: 'other@example.com', noPrompt: true, quiet: true })
+  assert.equal(loadConnectors()['linear-second']?.email, 'other@example.com')
+})

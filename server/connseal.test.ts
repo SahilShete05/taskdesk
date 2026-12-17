@@ -362,6 +362,41 @@ test('a refresh that fails on the device ends the request with the reason; nothi
   assert.equal(JSON.stringify(cs.credItem('ann', 'gmail')!.item.fields), was);
 });
 
+/** "Try again" on the phone (mobile.ts): the key request it shows then. */
+async function tryAgain(login: string) {
+  const { vaultRoute } = await import('./mobile.ts');
+  const srv = http.createServer((req, res) => void vaultRoute({ person: 'ann', actor: { kind: 'person', person: 'ann' } }, req, res, 'POST', ['api', 'vault', 'logins', login, 'retry']));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const r = (await (await fetch(`http://127.0.0.1:${(srv.address() as { port: number }).port}`, { method: 'POST' })).json()) as { grant?: { id: string }; error?: string };
+  srv.close();
+  return sl.getLoginGrant(r.grant?.id ?? assert.fail(r.error))!;
+}
+
+/** Ann's access in this chat. */
+const accessIn = (taskId: string) => v.grantsOf('ann').find((g) => g.taskId === taskId && g.state === 'active');
+
+test('Try again on the phone after a failure asks for the connector again, as often as it fails', async () => {
+  const ask = (person = 'ann') => v.request({ person, taskId: t.id, taskTitle: 'x', account: v.kitAccountsOf('ann').find((a) => a.connector === 'gmail')!, reason: 'read mail' });
+  let t = store.createTask({ prompt: 'p', cwd: '/tmp', model: 'm', owner: 'ann' } as Parameters<typeof store.createTask>[0]);
+  let login = sl.getLoginGrant(ask().linked!)!;
+  for (let i = 0; i < 5; i++) {
+    sl.failLogin('ann', login.id, 'no network', 'phone');
+    login = await tryAgain(login.id);
+  }
+  await approveOn('ann', login, 'phone');
+  assert.ok(accessIn(t.id), 'the chat has its access');
+  v.endTaskGrants(t.id);
+  // The agent asked again by itself before the tap: the tap is for that request, not for a teammate's in the same chat.
+  t = store.createTask({ prompt: 'p', cwd: '/tmp', model: 'm', owner: 'ann' } as Parameters<typeof store.createTask>[0]);
+  const first = ask();
+  sl.failLogin('ann', first.linked!, 'no network', 'phone');
+  ask('cid');
+  const own = ask();
+  await approveOn('ann', await tryAgain(first.linked!), 'phone');
+  assert.equal(accessIn(t.id)?.id, own.id);
+  v.endTaskGrants(t.id);
+});
+
 test('back to "Fills at once" needs a device: it hands the sign-in over whole, then the kit has it in the clear', async () => {
   const lg = cs.unsealConnector(kp('ann'), 'gmail');
   assert.ok(cs.unsealing('ann', 'gmail'));
@@ -399,6 +434,10 @@ test('a sign-in sealed before (in the vault that asks): its next request moves i
   const t2 = store.createTask({ prompt: 'p', cwd: '/tmp', model: 'm', owner: 'ann' } as Parameters<typeof store.createTask>[0]);
   const g2 = v.request({ person: 'ann', taskId: t2.id, taskTitle: 'y', account: v.kitAccountsOf('ann').find((a) => a.connector === 'drive')!, reason: 'read more files' });
   assert.equal(sl.getLoginGrant(g2.linked!)!.mint?.vault, keys.slug);
+  // A third chat's approval failed before the move: Try again asks for the sign-in where it is by then.
+  const t3 = store.createTask({ prompt: 'p', cwd: '/tmp', model: 'm', owner: 'ann' } as Parameters<typeof store.createTask>[0]);
+  const g3 = v.request({ person: 'ann', taskId: t3.id, taskTitle: 'z', account: v.kitAccountsOf('ann').find((a) => a.connector === 'drive')!, reason: 'read files too' });
+  sl.failLogin('ann', g3.linked!, 'no network', 'phone');
   await approveOn('ann', lg, 'computer');
   assert.equal(v.accessOf(g.id)!.cred!.minted!.accessToken.startsWith('AT-'), true);
   const now = cs.credItem('ann', 'drive')!;
@@ -413,8 +452,11 @@ test('a sign-in sealed before (in the vault that asks): its next request moves i
   await approveOn('ann', lg2, 'phone');
   assert.equal(v.accessOf(g2.id)!.cred!.minted!.accessToken.startsWith('AT-'), true);
   assert.equal(cs.credItem('ann', 'drive')!.item.id, now.item.id, 'still the one sign-in');
+  await approveOn('ann', await tryAgain(g3.linked!), 'phone');
+  assert.ok(accessIn(t3.id));
   v.end('ann', g.id);
   v.end('ann', g2.id);
+  v.endTaskGrants(t3.id);
 });
 
 test('a sign-in sealed before it carried a mint part: the device builds it from the token file, mints and moves it', async () => {

@@ -187,6 +187,13 @@ function populatedPreviewRows(page: string): string[][] {
   ).filter((row) => row.length > 0);
 }
 
+test('the note over a cut table counts the columns of the file, not the empty ones of the grid', () => {
+  const tall = Array.from({ length: 3500 }, (_, i) => `${i},b,c`).join('\n');
+  assert.match(delimitedPage('t.csv', tall, ',', ''), /Showing the first 3000 rows and 3 columns of 3500 × 3\./);
+  const wide = Array.from({ length: 250 }, (_, i) => `c${i}`).join(',');
+  assert.match(delimitedPage('w.csv', wide, ',', ''), / and 200 columns of 1 × 250\./);
+});
+
 test('CSV and TSV previews read the UTF-16 byte order mark before splitting rows and columns', async () => {
   const csv = Buffer.from('\uFEFFCity;Note\r\nLondon;"£1,200, paid, shipped"\r\n', 'utf16le');
   const tsv = Buffer.from('\uFEFFCity\tNote\r\nLondon\t£1,200, paid, shipped\r\n', 'utf16le').swap16();

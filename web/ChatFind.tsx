@@ -8,7 +8,7 @@ import { useT } from "./i18n.ts";
 import { useOwns } from "./chatowner.ts";
 import { IconButton } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { OPEN_FIND, findCount, matchesIn, stepMatch } from "./find.ts";
+import { OPEN_FIND, findCount, matchRanges, stepMatch } from "./find.ts";
 
 const ALL = "taskdesk-find";
 const NOW = "taskdesk-find-now";
@@ -32,10 +32,10 @@ function rangesIn(root: HTMLElement, query: string): Range[] {
   });
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const text = n.nodeValue ?? "";
-    for (const i of matchesIn(text, query)) {
+    for (const [start, end] of matchRanges(text, query)) {
       const r = document.createRange();
-      r.setStart(n, i);
-      r.setEnd(n, i + query.length);
+      r.setStart(n, start);
+      r.setEnd(n, end);
       out.push(r);
     }
   }

@@ -62,9 +62,16 @@ final class LiveBrowser: ObservableObject {
     @Published var context: LiveContext?
     /// The picture comes as video (WebRTC, LiveVideo.swift); the JPEG frames are the fallback until it plays.
     @Published var videoOn = false
+    @Published var suggestions: [BrowserSuggestion] = []
+    @Published var downloads: [BrowserDownload] = []
+    @Published var steps: [BrowserStep] = []
+    @Published var pins: [BrowserPin] = []
+    @Published var downloadedFile: LiveFile?
+    @Published var capture: LiveCapture?
     let video = LiveVideoPeer()
 
-    private let api: API
+    let api: API
+    private var suggestRequest = 0
     private var startURL: String?
     private var task: URLSessionWebSocketTask?
     private var session: URLSession?
@@ -192,7 +199,7 @@ final class LiveBrowser: ObservableObject {
         }
     }
 
-    private enum Message { case frame(UIImage, CGSize), state(LiveState), error(String), focus(LiveFocus), context(LiveContext), meta(CGSize), rtc(String) }
+    private enum Message { case frame(UIImage, CGSize), state(LiveState), error(String), focus(LiveFocus), context(LiveContext), meta(CGSize), rtc(String), tool(BrowserEvent) }
 
     nonisolated private static func parse(_ text: String) -> Message? {
         guard let data = text.data(using: .utf8),
@@ -219,7 +226,7 @@ final class LiveBrowser: ObservableObject {
         case "focus":
             return .focus(LiveFocus(editable: obj["editable"] as? Bool ?? false, kind: obj["kind"] as? String ?? "text", frame: obj["frame"] as? Bool ?? false))
         default:
-            return nil
+            return BrowserEvent.parse(obj).map(Message.tool)
         }
     }
 
@@ -246,7 +253,36 @@ final class LiveBrowser: ObservableObject {
         case let .context(c):
             // The page showed its own menu (or there is nothing to offer): no menu of the phone's.
             context = c.handled || c.isEmpty ? nil : c
+        case let .tool(ev):
+            switch ev {
+            case let .suggest(id, list):
+                if id == suggestRequest { suggestions = list }
+            case let .downloads(list):
+                downloads = list
+            case let .pins(list):
+                pins = list
+            case let .steps(list):
+                steps = Array(list.suffix(60))
+            case let .step(step):
+                steps = Array((steps + [step]).suffix(60))
+            case let .file(name, data):
+                downloadedFile = LiveFile(name: name, data: data)
+            case let .capture(pick, image):
+                capture = LiveCapture(pick: pick, image: image)
+            }
         }
+    }
+
+    func suggest(_ query: String?) {
+        suggestions = []
+        suggestRequest += 1
+        if let query, !query.isEmpty { send(["t": "suggest", "id": suggestRequest, "q": query]) }
+    }
+
+    func forget(_ url: String) {
+        suggestRequest += 1
+        send(["t": "forget", "url": url])
+        suggestions.removeAll { $0.url == url }
     }
 
     func send(_ m: [String: Any]) {
@@ -385,7 +421,15 @@ struct LiveBrowserView: View {
     @State private var filesOpen = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var uploading = false
+    @State private var toolSheet: LiveToolSheet?
+    @State private var marking: BrowserMark?
+    @State private var draft: BrowserDraft?
+    @State private var pendingDraft: BrowserDraft?
+    @State private var suggestTask: Task<Void, Never>?
+    @State private var exportFile: (name: String, doc: BrowserDocument)?
 
+    /// The open chat when opened from a task (enables element pick, pins, screenshots, and sending downloads to the agent).
+    private let taskId: String?
     /// Set when the browser shows next to the chat (the open iPhone Duo, an iPad): Done closes it there.
     private let onClose: (() -> Void)?
     /// Next to the chat in the split view: no navigation bar of its own (the split view's detail column does not
@@ -393,8 +437,9 @@ struct LiveBrowserView: View {
     private let inline: Bool
 
     /// `url`: the page to open in a new tab (an ask card's sign-in page); nil shows what is open.
-    init(api: API, url: String?, onClose: (() -> Void)? = nil, inline: Bool = false) {
+    init(api: API, url: String?, taskId: String? = nil, onClose: (() -> Void)? = nil, inline: Bool = false) {
         _browser = StateObject(wrappedValue: LiveBrowser(api: api, url: url))
+        self.taskId = taskId
         self.onClose = onClose
         self.inline = inline
     }
@@ -407,15 +452,39 @@ struct LiveBrowserView: View {
                 browser.start()
             }
             .onDisappear {
+                suggestTask?.cancel()
                 browser.stop()
             }
     }
 
     private func close() { if let onClose { onClose() } else { dismiss() } }
 
+    private func togglePause() {
+        if browser.state?.manualPause == true, !browser.api.pairing.isDemo {
+            toolSheet = .handBack
+        } else {
+            let on = browser.state?.manualPause != true
+            var m: [String: Any] = ["t": "pause", "on": on]
+            if on, let taskId { m["task"] = taskId }
+            browser.send(m)
+        }
+    }
+
+    private func updateSuggestions() {
+        suggestTask?.cancel()
+        browser.suggest(nil)
+        let q = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard addressFocused, !browser.api.pairing.isDemo, !q.isEmpty else { return }
+        suggestTask = Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            if !Task.isCancelled { browser.suggest(q) }
+        }
+    }
+
     private var pageCore: some View {
         VStack(spacing: 0) {
             addressBar
+            if addressFocused, !browser.suggestions.isEmpty { suggestionList }
             if tabs.count > 1 { tabStrip }
             if let s = browser.state, s.agent || s.paused { agentBanner(s) }
             stage
@@ -428,16 +497,55 @@ struct LiveBrowserView: View {
         .onChange(of: browser.state?.url, initial: true) { _, u in
             if !addressFocused { address = (u == "about:blank" ? "" : u) ?? "" }
         }
+        .onChange(of: address) { _, _ in updateSuggestions() }
+        .onChange(of: addressFocused) { _, _ in updateSuggestions() }
         .onChange(of: browser.state?.active) { _, _ in resetZoom() }
         .onChange(of: browser.focus) { _, f in focusChanged(f) }
         .onChange(of: keyboard) { _, on in if !on { autoKeyboard = false } }
     }
 
-    // The page's modifiers in three parts: one long chain is too much for the Swift type checker.
+    // The page's modifiers in parts: one long chain is too much for the Swift type checker.
     private var page: some View {
-        filePickers(pageCore)
+        toolOverlays(filePickers(pageCore))
             .confirmationDialog(browser.context?.title ?? "", isPresented: Binding(get: { browser.context != nil }, set: { if !$0 { browser.context = nil } }), titleVisibility: .visible, presenting: browser.context) { c in
                 contextActions(c)
+            }
+    }
+
+    private func toolOverlays(_ content: some View) -> some View {
+        content
+            .onChange(of: browser.capture) { _, cap in
+                guard let cap else { return }
+                browser.capture = nil
+                if cap.pick == nil, cap.image == nil {
+                    browser.error = tr("Nothing to pick there.")
+                } else {
+                    draft = BrowserDraft(url: cap.pick?.url ?? browser.state?.url ?? "", image: cap.image, pick: cap.pick)
+                }
+            }
+            .onChange(of: browser.downloadedFile) { _, f in
+                guard let f else { return }
+                browser.downloadedFile = nil
+                exportFile = (f.name, BrowserDocument(f.data))
+            }
+            .fileExporter(isPresented: Binding(get: { exportFile != nil }, set: { if !$0 { exportFile = nil } }),
+                          document: exportFile?.doc, contentType: .data, defaultFilename: exportFile?.name) { result in
+                if case let .failure(err) = result { browser.error = err.localizedDescription }
+                exportFile = nil
+            }
+            .sheet(item: $toolSheet, onDismiss: {
+                if let d = pendingDraft { pendingDraft = nil; draft = d }
+            }) { which in
+                LiveToolsSheet(kind: which, browser: browser, taskId: taskId) { d in pendingDraft = d }
+            }
+            .sheet(item: $draft) { item in
+                if let taskId {
+                    BrowserComment(draft: item, api: browser.api, taskId: taskId) { comment in
+                        if !comment.isEmpty, let pick = item.pick {
+                            browser.send(["t": "pin", "task": taskId, "url": pick.url ?? item.url, "selector": pick.selector, "rect": pick.rect, "note": comment])
+                        }
+                    }
+                }
             }
     }
 
@@ -499,9 +607,21 @@ struct LiveBrowserView: View {
 
     /// Every browser action flat in one menu: tabs and zoom inline (a section, a row of three), no submenus.
     @ViewBuilder private var moreItems: some View {
-                Button(tr("Back"), systemImage: "chevron.backward") { browser.send(["t": "back"]) }
-                Button(tr("Forward"), systemImage: "chevron.forward") { browser.send(["t": "forward"]) }
-                Button(tr("Reload"), systemImage: "arrow.clockwise") { browser.send(["t": "reload"]) }
+                Group {
+                    Button(tr("Back"), systemImage: "chevron.backward") { browser.send(["t": "back"]) }
+                    Button(tr("Forward"), systemImage: "chevron.forward") { browser.send(["t": "forward"]) }
+                    Button(tr("Reload"), systemImage: "arrow.clockwise") { browser.send(["t": "reload"]) }
+                }
+                if !browser.api.pairing.isDemo {
+                    Divider()
+                    Button(tr("Downloads"), systemImage: "arrow.down.circle") { toolSheet = .downloads }
+                    Button(tr("Steps"), systemImage: "list.bullet.rectangle") { toolSheet = .steps }
+                    if taskId != nil {
+                        Button(tr("Pick an element"), systemImage: "scope") { keyboard = false; marking = .element }
+                        Button(tr("Screenshot of an area"), systemImage: "crop") { keyboard = false; marking = .area }
+                        Button(tr("Pins"), systemImage: "pin") { toolSheet = .pins }
+                    }
+                }
                 Divider()
                 Button(tr("New tab"), systemImage: "plus.square.on.square") { browser.send(["t": "newtab"]) }
                 if tabs.count > 1 {
@@ -525,7 +645,7 @@ struct LiveBrowserView: View {
                     browser.sendFit(fitOn ? stageSize : nil, reload: true)
                 }
                 if let s = browser.state {
-                    Button(s.manualPause ? tr("Let agents go on") : tr("Pause agents"), systemImage: s.manualPause ? "play" : "pause") { browser.send(["t": "pause", "on": !s.manualPause]) }
+                    Button(s.manualPause ? tr("Hand back") : tr("Pause agents"), systemImage: s.manualPause ? "play" : "pause") { togglePause() }
                 }
     }
 
@@ -572,6 +692,40 @@ struct LiveBrowserView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.line).frame(height: 0.5) }
     }
 
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(browser.suggestions.prefix(4).enumerated()), id: \.offset) { _, entry in
+                HStack(spacing: 8) {
+                    Button {
+                        if let tab = tabs.first(where: { $0.url == entry.url }) {
+                            browser.send(["t": "tab", "id": tab.id])
+                        } else {
+                            browser.send(["t": "nav", "url": entry.url])
+                        }
+                        addressFocused = false
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.title?.isEmpty == false ? entry.title! : entry.url)
+                                .font(.subheadline).foregroundStyle(Palette.ink).lineLimit(1)
+                            if let t = entry.title, !t.isEmpty {
+                                Text(entry.url).font(.caption2).foregroundStyle(Palette.inkMuted).lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    Button { browser.forget(entry.url) } label: {
+                        Image(systemName: "xmark").font(.caption).foregroundStyle(Palette.inkMuted).frame(width: 28, height: 28)
+                    }
+                    .accessibilityLabel(tr("Forget"))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                Divider()
+            }
+        }
+        .background(Palette.surface)
+    }
+
     private var tabStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -602,7 +756,7 @@ struct LiveBrowserView: View {
             Text(s.paused ? tr("Agents are paused.") : tr("An agent is using this tab."))
                 .font(.footnote).foregroundStyle(Palette.ink)
             Spacer(minLength: 0)
-            Button(s.manualPause ? tr("Let them go on") : tr("Pause agents")) { browser.send(["t": "pause", "on": !s.manualPause]) }
+            Button(s.manualPause ? tr("Hand back") : tr("Pause agents")) { togglePause() }
                 .font(.footnote.weight(.semibold)).foregroundStyle(Palette.ink)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -647,16 +801,46 @@ struct LiveBrowserView: View {
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { g in
+                        guard marking == nil else { return }
                         let started = drag.changed(g, rect: rect, browser: browser, blocked: pinchStart != nil, zoomed: zoom > 1.001) { d in pan(d, base: base, in: geo.size) }
                         if let id = started { armLongPress(id, rect: rect) }
                     }
-                    .onEnded { g in drag.ended(g, rect: rect, browser: browser) }
+                    .onEnded { g in
+                        guard marking == nil else { return }
+                        drag.ended(g, rect: rect, browser: browser)
+                    }
             )
             .simultaneousGesture(
                 MagnifyGesture(minimumScaleDelta: 0.02)
-                    .onChanged { g in pinch(g, base: base, shown: rect, in: geo.size) }
-                    .onEnded { _ in pinchEnded() }
+                    .onChanged { g in
+                        guard marking == nil else { return }
+                        pinch(g, base: base, shown: rect, in: geo.size)
+                    }
+                    .onEnded { _ in
+                        guard marking == nil else { return }
+                        pinchEnded()
+                    }
             )
+            .overlay {
+                BrowserMarkOverlay(mode: $marking) { mode, start, end in
+                    let page = browser.page
+                    let pagePoint = { (p: CGPoint) -> CGPoint in
+                        let clamped = CGPoint(x: min(max(p.x, rect.minX), rect.maxX), y: min(max(p.y, rect.minY), rect.maxY))
+                        return DragTracker.toPage(clamped, rect: rect, page: page)
+                    }
+                    let a = pagePoint(start), b = pagePoint(end)
+                    if mode == .element {
+                        browser.send(["t": "pick", "what": "at", "x": b.x, "y": b.y])
+                    } else {
+                        let box = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+                        if box.width < 3 || box.height < 3 {
+                            browser.send(["t": "shot"])
+                        } else {
+                            browser.send(["t": "shot", "x": box.minX, "y": box.minY, "w": box.width, "h": box.height])
+                        }
+                    }
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if zoom > 1.01 {
                     Button { withAnimation(.easeOut(duration: 0.2)) { resetZoom() } } label: {
@@ -1101,6 +1285,7 @@ extension EnvironmentValues {
 struct LiveBrowserButton: View {
     @EnvironmentObject var store: Store
     let url: String?
+    var taskId: String? = nil
     @State private var open = false
     @Environment(\.browserBeside) private var beside
 
@@ -1118,6 +1303,6 @@ struct LiveBrowserButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .fullScreenCover(isPresented: $open) { if let api = store.api { LiveBrowserView(api: api, url: url) } }
+        .fullScreenCover(isPresented: $open) { if let api = store.api { LiveBrowserView(api: api, url: url, taskId: taskId) } }
     }
 }

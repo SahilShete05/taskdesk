@@ -3,6 +3,7 @@
 
 import type { Issue, IssueFields } from './api.ts';
 import { clip } from './imagerefs.ts';
+import { matches as searchMatches } from './search.ts';
 import { BUCKETS, bucketOf, byDue, cleanGroupName, DAY_TIME, hasTime, type Bucket } from './todos.ts';
 export const ISSUE_STATUSES = ['backlog', 'todo', 'progress', 'review', 'done', 'canceled'] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];
@@ -357,6 +358,17 @@ export const DEFAULT_DONE_WINDOW: DoneWindow = '14d';
 /** The saved window; anything unknown is the default (14 days). */
 export const doneWindowOf = (v: unknown): DoneWindow => (DONE_WINDOWS.some((w) => w.id === v) ? (v as DoneWindow) : DEFAULT_DONE_WINDOW);
 export const doneWindowMs = (w: DoneWindow): number => DONE_WINDOWS.find((x) => x.id === w)!.ms;
+
+/** What AI agents may do with the person's own to-dos (`agentTodos` in settings, Settings › To-dos › AI agents). */
+export type AgentTodos = 'auto' | 'ask' | 'off';
+export const AGENT_TODOS: AgentTodos[] = ['auto', 'ask', 'off'];
+export const AGENT_TODO_MODES: { id: AgentTodos; name: string; tip: string }[] = [
+  { id: 'auto', name: 'Automatically', tip: 'AI agents add and edit to-dos you need to do on their own' }, // i18n-ignore: translated where shown
+  { id: 'ask', name: 'Only when I ask', tip: 'AI agents add or edit your to-dos only when you tell them to or approve it' }, // i18n-ignore: translated where shown
+  { id: 'off', name: 'Never', tip: "AI agents can't add, edit or tick your to-dos" }, // i18n-ignore: translated where shown
+];
+export const DEFAULT_AGENT_TODOS: AgentTodos = 'ask';
+export const agentTodosOf = (v: unknown): AgentTodos => (AGENT_TODOS.includes(v as AgentTodos) ? (v as AgentTodos) : DEFAULT_AGENT_TODOS);
 export const recentEnough = (i: { status: string; doneAt?: number; updatedAt: number }, now: number, windowMs: number = RECENT_DONE_MS) => (i.status !== 'done' && i.status !== 'canceled') || now - (i.doneAt ?? i.updatedAt) < windowMs;
 
 /** Groups with a matching row in Mine, including Done only while it is visible. */
@@ -403,13 +415,10 @@ export const byDone = <T extends { doneAt?: number; updatedAt: number }>(a: T, b
 /** The list view's sections by status: active work first. */
 export const LIST_ORDER: IssueStatus[] = ['progress', 'review', 'todo', 'backlog', 'done', 'canceled'];
 
-/** Search: every word must be in the key, the title, the notes or a label. */
-export function matches(i: { key: string; text: string; notes?: string; labels: string[] }, q: string): boolean {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const hay = `${i.key} ${i.text} ${i.notes ?? ''} ${i.labels.join(' ')}`.toLowerCase();
-  return words.every((w) => hay.includes(w));
-}
+/** Search (web/search.ts, docs/search.md): every term in the title, the key, the notes or a label, in any order;
+ *  case and accents do not count. The list keeps its own order. */
+export const issueFields = (i: { key: string; text: string; notes?: string; labels: string[] }) => [i.text, i.key, i.notes, ...i.labels];
+export const matches = (i: { key: string; text: string; notes?: string; labels: string[] }, q: string): boolean => searchMatches(issueFields(i), q);
 
 /** The fields that put an issue back as it was before `f` changed it (undo.ts). */
 export function issueBack(i: Issue, f: IssueFields): IssueFields {

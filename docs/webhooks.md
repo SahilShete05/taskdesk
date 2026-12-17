@@ -32,7 +32,13 @@ curl -X POST 'https://your-host.example/webhook/tdwh_...' \
   }'
 ```
 
-Plain text (`Content-Type: text/plain`) is also accepted, using the raw body as `text`.
+Plain text (`Content-Type: text/plain`) is also accepted, using the raw body as `text`. So is a form (`Content-Type: application/x-www-form-urlencoded`, what an HTML form or a form service posts) with the same fields:
+
+```bash
+curl -X POST 'https://your-host.example/webhook/tdwh_...' \
+  --data-urlencode 'title=New signup' \
+  --data-urlencode 'text=Ann wants a demo'
+```
 
 If you prefer not to put the secret token in the URL path, send it in the `Authorization` header to `/webhook`:
 

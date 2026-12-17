@@ -8,19 +8,22 @@ export function chatLoadError(taskId: string, message: string): string {
 /**
  * The chats to load again when the connection is back: the loaded ones (events may have come while offline), the
  * open one and the ones whose load failed (they have no events yet, so they are not among the loaded). Each once.
+ * Tasks still being created (`pending`) stay out so a reconnect never fires a 404 before POST /api/tasks finishes.
  */
-export function reloadOnReconnect(loaded: string[], open: string | null | undefined, failed: string[]): string[] {
-  return [...new Set([...(open ? [open] : []), ...loaded, ...failed])];
+export function reloadOnReconnect(loaded: string[], open: string | null | undefined, failed: string[], pending?: ReadonlySet<string>): string[] {
+  const all = [...new Set([...(open ? [open] : []), ...loaded, ...failed])];
+  return pending?.size ? all.filter((id) => !pending.has(id)) : all;
 }
 
 /**
- * The open task's chat to load (App.tsx: ahead, and again at a connect), only while the task list has the task. The
- * open task is saved for the next start, and it can be gone by then (deleted on another device): its load only
- * answers "No such task", six tries each time and again on later changes of the task list, with a false "did not
- * load" line in the error log and in the bug reports. A task the list does not have shows no chat anyway.
+ * The open task's chat to load (App.tsx: ahead, and again at a connect), only while the task list has the task and it
+ * is not still being created (`pending`). The open task is saved for the next start, and it can be gone by then
+ * (deleted on another device): its load only answers "No such task", six tries each time and again on later changes of
+ * the task list, with a false "did not load" line in the error log and in the bug reports. A task the list does not
+ * have shows no chat anyway.
  */
-export function openChatToLoad(open: string | null | undefined, inList: (id: string) => boolean): string | null {
-  return open && inList(open) ? open : null;
+export function openChatToLoad(open: string | null | undefined, inList: (id: string) => boolean, pending?: ReadonlySet<string>): string | null {
+  return open && !pending?.has(open) && inList(open) ? open : null;
 }
 
 /** Whether chat version `a` (store.ts eventsVersion: `<process>.<rev>`) is newer than `b`. Versions of another process

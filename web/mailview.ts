@@ -143,7 +143,8 @@ export function linkify(text: string): Seg[] {
   const out: Seg[] = [];
   const plain = (t: string) => {
     if (!t) return;
-    const re = new RegExp(`(${WEB_URL})|([\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+)`, "g");
+    // An apostrophe belongs to an address between its letters (sean.o'brien@x, d'angelo@x), not around it ('a@x').
+    const re = new RegExp(`(${WEB_URL})|([\\w.+-]+(?:'[\\w.+-]+)*@[\\w-]+(?:\\.[\\w-]+)+)`, "g");
     let last = 0;
     for (const m of t.matchAll(re)) {
       const i = m.index ?? 0;

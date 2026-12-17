@@ -81,6 +81,74 @@ test('mintOf: what the approving device refreshes with, for a remote OAuth entry
   assert.deepEqual(m, { kind: 'oauth', tokenUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token', clientId: 'msid', refreshToken: 'MR', scope: 'Mail.Read User.Read offline_access', account: 'me@outlook.example' })
   assert.equal(cs.mintOf(ms, { v: 1, files: [{ env: 'MS365_MCP_TOKEN_CACHE_PATH', content: 'not json' }] }), null)
   assert.equal(cs.withMint(ms, null), null)
+
+  // Multi-account MSAL cache: mintOf picks the matching account and refuses to mint another account's token.
+  const multi = {
+    Account: {
+      a1: { home_account_id: 'u1', username: 'alice@outlook.example' },
+      a2: { home_account_id: 'u2', username: 'bob@outlook.example' },
+    },
+    AccessToken: {
+      t1: { home_account_id: 'u1', target: 'Mail.Read openid' },
+      t2: { home_account_id: 'u2', target: 'Calendars.Read profile' },
+    },
+    RefreshToken: {
+      r1: { home_account_id: 'u1', client_id: 'cid-a', secret: 'RT-A' },
+      r2: { home_account_id: 'u2', client_id: 'cid-b', secret: 'RT-B' },
+    },
+  }
+  const bob = { ...ms, email: 'bob@outlook.example', env: { ...ms.env, MS365_MCP_EXPECTED_USERNAME: 'bob@outlook.example' } }
+  const bobMint = cs.mintOf(bob, { v: 1, files: [{ env: 'MS365_MCP_TOKEN_CACHE_PATH', content: JSON.stringify(multi) }] })
+  assert.deepEqual(bobMint, { kind: 'oauth', tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token', clientId: 'cid-b', refreshToken: 'RT-B', scope: 'Calendars.Read offline_access', account: 'bob@outlook.example' })
+  const carol = { ...ms, email: 'carol@outlook.example', env: { ...ms.env, MS365_MCP_EXPECTED_USERNAME: 'carol@outlook.example' } }
+  assert.equal(cs.mintOf(carol, { v: 1, files: [{ env: 'MS365_MCP_TOKEN_CACHE_PATH', content: JSON.stringify(multi) }] }), null)
+})
+
+test('shared legacy MS365 cache: sealing one connector only drops its own account and leaves siblings intact', () => {
+  const dir = fs.mkdtempSync(path.join(root, 'kshared-'))
+  const work = { ...ms, email: 'work@outlook.example', env: { ...ms.env, MS365_MCP_EXPECTED_USERNAME: 'work@outlook.example' } }
+  const home = { ...ms, email: 'home@outlook.example', env: { ...ms.env, MS365_MCP_EXPECTED_USERNAME: 'home@outlook.example' } }
+  const connectors = { 'ms-work': work, 'ms-home': home }
+  fs.writeFileSync(path.join(dir, 'connectors.json'), JSON.stringify({ connectors }))
+  fs.mkdirSync(path.join(dir, 'ms365'))
+  const shared = {
+    Account: {
+      a1: { home_account_id: 'w1', username: 'work@outlook.example' },
+      a2: { home_account_id: 'h1', username: 'home@outlook.example' },
+    },
+    AccessToken: {
+      t1: { home_account_id: 'w1', target: 'Mail.Read' },
+      t2: { home_account_id: 'h1', target: 'Calendars.Read' },
+    },
+    RefreshToken: {
+      r1: { home_account_id: 'w1', client_id: 'cid', secret: 'RT-WORK' },
+      r2: { home_account_id: 'h1', client_id: 'cid', secret: 'RT-HOME' },
+    },
+  }
+  const cacheFile = path.join(dir, 'ms365', 'token-cache.json')
+  const selFile = path.join(dir, 'ms365', 'selected.json')
+  fs.writeFileSync(cacheFile, JSON.stringify(shared))
+  fs.writeFileSync(selFile, JSON.stringify({ username: 'home@outlook.example' }))
+
+  const exported = cs.exportCred('ms-work', work, { dir })
+  assert.equal(exported.files.length, 1, 'selected.json belongs to ms-home, not exported with ms-work')
+  const expJson = JSON.parse(exported.files[0].content)
+  assert.deepEqual(Object.keys(expJson.Account), ['a1'])
+  assert.deepEqual(Object.keys(expJson.RefreshToken), ['r1'])
+
+  assert.equal(cs.dropCred('ms-work', work, { dir, hash: cs.credHash(exported) }), true)
+  // ms-work is gone from the clear cache, while ms-home stays intact.
+  assert.equal(cs.exportCred('ms-work', work, { dir }), null)
+  const remaining = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))
+  assert.deepEqual(Object.keys(remaining.Account), ['a2'])
+  assert.deepEqual(Object.keys(remaining.RefreshToken), ['r2'])
+  assert.equal(fs.existsSync(selFile), true, 'ms-home selected account stayed')
+
+  // Unsealing ms-work merges it back without clobbering ms-home.
+  cs.importCred('ms-work', work, exported, { dir })
+  const merged = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))
+  assert.deepEqual(Object.keys(merged.Account).sort(), ['a1', 'a2'])
+  assert.deepEqual(Object.keys(merged.RefreshToken).sort(), ['r1', 'r2'])
 })
 
 // A local connector whose server reads its token file and renews it on every call.

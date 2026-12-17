@@ -1,6 +1,7 @@
 package dev.taskdesk.mobile
 
 import dev.taskdesk.mobile.ui.AutomationSummary
+import dev.taskdesk.mobile.ui.ErrorSummary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -22,6 +23,13 @@ class AutomationSummaryTest {
             val o = c.jsonObject
             val input = o["text"]!!.jsonPrimitive.content
             assertEquals(input, o["summary"]!!.jsonPrimitive.content, AutomationSummary.of(input))
+        }
+        val errorCases = Json.parseToJsonElement(text).jsonObject["errorCases"]!!.jsonArray
+        assertTrue(errorCases.size >= 5)
+        for (c in errorCases) {
+            val o = c.jsonObject
+            val input = o["text"]!!.jsonPrimitive.content
+            assertEquals(input, o["summary"]!!.jsonPrimitive.content, ErrorSummary.of(input))
         }
     }
 }

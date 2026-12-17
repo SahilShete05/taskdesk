@@ -10,14 +10,17 @@
 // New sessions use the active account. When a session reports that the active account hit its usage limit, the
 // account is limited until its reset and the next account that is not limited becomes active; running sessions stay
 // where they are. Token values never leave this file's callers: not in logs, not in responses, not in the state file.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setAside } from './setaside.ts';
 
 export type ServerAccount = { label: string; id: string; email: string; org: string; plan: string; token: string };
-/** What survives a restart (no tokens): the active account, limits until their reset, rejected tokens. */
-export type ServerState = { active: string | null; limited: Record<string, number>; rejected: Record<string, number> };
+/** What survives a restart (no tokens): the active account, limits until their reset, rejected tokens (account id to SHA-256 hash of the rejected token). */
+export type ServerState = { active: string | null; limited: Record<string, number>; rejected: Record<string, string> };
+
+const tokenHash = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex');
 
 const TOKEN_KEY = /^TASKDESK_ACCOUNT_([A-Z0-9][A-Z0-9_]*?)_TOKEN$/i;
 /** A limit without a reset time: try the account again after this long. */
@@ -113,8 +116,9 @@ export function markLimited(accounts: ServerAccount[], s: ServerState, id: strin
 
 /** Claude rejected the token (expired or revoked): like a limit without an end, until the service restarts with a new one. */
 export function markRejected(accounts: ServerAccount[], s: ServerState, id: string, auto: boolean, now = Date.now()): ServerAccount | null {
-  if (!accounts.some((a) => a.id === id)) return null;
-  s.rejected[id] = now;
+  const account = accounts.find((a) => a.id === id);
+  if (!account) return null;
+  s.rejected[id] = tokenHash(account.token);
   const cur = activeOf(accounts, s);
   if (!auto || cur?.id !== id) return null;
   const next = nextUsable(accounts, s, id, now);
@@ -122,12 +126,17 @@ export function markRejected(accounts: ServerAccount[], s: ServerState, id: stri
   return next;
 }
 
-/** Drops limits that are over and entries of accounts that are gone. */
+/** Drops limits that are over, entries of accounts that are gone, and rejected marks whose token changed. */
 export function tidy(accounts: ServerAccount[], s: ServerState, now = Date.now()): ServerState {
-  const ids = new Set(accounts.map((a) => a.id));
-  const limited = Object.fromEntries(Object.entries(s.limited).filter(([id, t]) => ids.has(id) && t > now));
-  const rejected = Object.fromEntries(Object.entries(s.rejected).filter(([id]) => ids.has(id)));
-  return { active: s.active && ids.has(s.active) ? s.active : (accounts[0]?.id ?? null), limited, rejected };
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const limited = Object.fromEntries(Object.entries(s.limited).filter(([id, t]) => byId.has(id) && t > now));
+  const rejected = Object.fromEntries(
+    Object.entries(s.rejected).filter(([id, hash]) => {
+      const a = byId.get(id);
+      return !!a && hash === tokenHash(a.token);
+    }),
+  );
+  return { active: s.active && byId.has(s.active) ? s.active : (accounts[0]?.id ?? null), limited, rejected };
 }
 
 // ---- The state file (no tokens) ----

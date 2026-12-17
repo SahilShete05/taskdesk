@@ -70,6 +70,10 @@ function midnight(y: number, m: number, d: number, tz: string): number {
   const guess = Date.UTC(y, m - 1, d);
   let t = guess - zoneOffset(guess, tz);
   t = guess - zoneOffset(t, tz);
+  // Where the clocks jump at midnight (Chile, Cuba, the Azores) that day has no 00:00: it starts at the jump, so step
+  // forward from the hour before to the first instant that shows the day.
+  const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  for (let i = 0; i < 16 && dayOf(t, tz) < day; i++) t += 15 * 60_000;
   return t;
 }
 

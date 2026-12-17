@@ -104,6 +104,12 @@ export function fromThisMachine(req: http.IncomingMessage, addrs = localAddrs())
 }
 const localAddrs = () => new Set(Object.values(os.networkInterfaces()).flatMap((l) => (l ?? []).map((i) => i.address.replace(/%.*$/, ''))));
 
+/** Did a TCP request to a local listener come from this machine itself (loopback or one of its addresses)? */
+export function tcpFromThisMachine(req: http.IncomingMessage, addrs = localAddrs()): boolean {
+  const a = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '').replace(/%.*$/, '');
+  return a === '127.0.0.1' || a === '::1' || addrs.has(a);
+}
+
 /**
  * Single-user (a computer, a one-person server): the API's 127.0.0.1 port is open to every process of this machine,
  * the agents' own `curl` included. A request there is the person only when its process is the person's own
@@ -121,9 +127,9 @@ export const ctxOfCaller = (c: Caller): Ctx => (c.kind === 'agent' ? { ...LOCAL_
 
 const logged = new WeakSet<object>();
 /** `ctx` (resolveCtx's answer) made exact for a local caller. */
-export async function withLocalCaller(req: http.IncomingMessage, ctx: Ctx, rules: () => Rules): Promise<Ctx> {
+export async function withLocalCaller(req: http.IncomingMessage, ctx: Ctx, rules: () => Rules, o: { trustRoot?: boolean } = {}): Promise<Ctx> {
   if (ctx !== LOCAL_CTX || !checksLocalCaller(req)) return ctx;
-  const c = await callerOf(req.socket, rules);
+  const c = await callerOf(req.socket, rules, o);
   if (c.kind === 'agent' && (c.failed || !logged.has(req.socket))) {
     logged.add(req.socket);
     console.log(`[callers] a local call from pid ${c.pid ?? '?'} acts as an agent${c.task ? ` (task ${c.task})` : ''}: ${c.why}`);

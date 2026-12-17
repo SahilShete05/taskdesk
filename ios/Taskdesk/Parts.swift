@@ -294,25 +294,57 @@ struct Badge: View {
 
 // MARK: - Count
 
-/// Count: a number on a filter, a header or a row (16 high, at least 16 wide). Neutral, or `strong` (ink fill) for
-/// what needs the person. Never red inside the app (the system tab bar's `.badge()` stays red).
+/// Native tab bars keep their system badges. Our counts grow with Dynamic Type and
+/// use the same cap-height centre as FirstLineCentered, including on numbered steps.
 struct Count: View {
-    let n: Int
-    var strong = false
+    enum Size {
+        case compact, regular, step
+        var diameter: CGFloat {
+            switch self {
+            case .compact: 14
+            case .regular: 16
+            case .step: 20
+            }
+        }
+    }
 
-    init(_ n: Int, strong: Bool = false) {
+    let n: Int
+    let strong: Bool
+    let size: Size
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(_ n: Int, strong: Bool = false, size: Size = .regular) {
         self.n = n
         self.strong = strong
+        self.size = size
     }
 
     var body: some View {
-        Text("\(n)")
-            .font(.caption2.weight(.semibold).monospacedDigit())
-            .lineLimit(1).fixedSize()
-            .padding(.horizontal, 4)
-            .frame(minWidth: 16, minHeight: 16)
-            .foregroundStyle(strong ? Palette.onInk : Palette.inkMuted)
-            .background(strong ? Palette.ink : Palette.surfaceStrong, in: Capsule())
+        let traits = UITraitCollection(preferredContentSizeCategory: type.uiCategory)
+        let points = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traits).pointSize
+        let font = UIFont.monospacedDigitSystemFont(ofSize: points, weight: .semibold)
+        DigitLayout(size: size, capHeight: font.capHeight) {
+            Text("\(n)").font(Font(font)).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(strong ? Palette.onInk : (size == .compact ? Palette.ink : Palette.inkMuted))
+        .background(strong ? Palette.ink : (size == .compact ? Palette.onInk : Palette.surfaceStrong), in: Capsule())
+    }
+
+    private struct DigitLayout: Layout {
+        let size: Size
+        let capHeight: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let text = subviews[0].sizeThatFits(.unspecified)
+            let height = max(size.diameter, text.height)
+            return CGSize(width: max(height, text.width + (size == .compact ? 4 : 8)), height: height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let baseline = subviews[0].dimensions(in: .unspecified)[VerticalAlignment.firstTextBaseline]
+            subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.midY + capHeight / 2 - baseline),
+                              anchor: .top, proposal: .unspecified)
+        }
     }
 }
 

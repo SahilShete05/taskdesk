@@ -1,3 +1,5 @@
+import { rankBy, terms } from "./search.ts";
+
 // Slack's message format for the Inbox's Slack view (docs/inbox.md, "Reading Slack"; pure, tested in slackview.test.ts).
 // Slack sends "mrkdwn": *bold*, _italic_, ~strike~, `code`, ```code blocks```, "> " quotes, and its own <…> entities
 // for mentions (<@U1>), channels (<#C1|general>), @here, user groups, dates and links (<https://x|label>), with
@@ -188,21 +190,10 @@ export const QUICK_REACTIONS = ["white_check_mark", "eyes", "raised_hands", "+1"
 /** Emoji whose name matches what the person typed: name starts first, then words inside, then anywhere; the
  *  workspace's own emoji among them. At most `limit`. */
 export function searchEmoji(map: Record<string, string> | null, custom: Record<string, string>, q: string, limit = 40): string[] {
-  const s = q.trim().toLowerCase().replace(/^:|:$/g, "");
-  const names = [...Object.keys(custom), ...Object.keys(map ?? {})].filter((n) => !n.startsWith("skin-tone-"));
-  if (!s) return QUICK_REACTIONS.slice(0, limit);
-  const seen = new Set<string>();
-  const out: string[] = [];
-  const take = (ok: (n: string) => boolean) => {
-    for (const n of names) {
-      if (out.length >= limit) return;
-      if (!seen.has(n) && ok(n)) seen.add(n), out.push(n);
-    }
-  };
-  take((n) => n.startsWith(s));
-  take((n) => n.split(/[_-]/).some((w) => w.startsWith(s)));
-  take((n) => n.includes(s));
-  return out;
+  const query = q.trim().replace(/^:|:$/g, "");
+  if (!terms(query).length) return QUICK_REACTIONS.slice(0, limit);
+  const names = [...new Set([...Object.keys(custom), ...Object.keys(map ?? {})])].filter((n) => !n.startsWith("skin-tone-"));
+  return rankBy(names, query, (name) => [name, name.replace(/[_-]/g, " ")]).slice(0, limit);
 }
 
 // ---- Compose (the reply box of a Slack conversation, SlackCompose.tsx) ----

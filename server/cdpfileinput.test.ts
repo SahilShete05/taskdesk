@@ -8,6 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { until } from './testuntil.ts';
 
+// A folder every local user may search, as publicFile requires of every folder above the file. os.tmpdir() is not
+// one on a Mac: it is the per-user $TMPDIR (/var/folders/…/T, mode 0700), so a file meant as public would be refused.
+const publicTmp = () => fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'cdpfile-'));
+
 class FakeChrome {
   sent: { method: string; params?: Record<string, unknown> }[] = [];
   private listeners: ((s: string) => void)[] = [];
@@ -44,7 +48,7 @@ test('an agent cannot put a private local file into a page\'s file input; Taskde
 
 test('publicFile: only files every local user may read', async () => {
   const { publicFile } = await import('./cdpmux.ts');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdpfile-'));
+  const dir = publicTmp();
   fs.chmodSync(dir, 0o755);
   const open = path.join(dir, 'logo.png');
   const closed = path.join(dir, 'token');
@@ -81,7 +85,7 @@ test('an agent may upload a file every local user may read', async () => {
   const agent = await mux.addClient('agent', (t) => answers.push(JSON.parse(t)));
   agent.sessions.add('s-1');
   mux.targets.set('s-1', 'tab-1');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdpfile-'));
+  const dir = publicTmp();
   fs.chmodSync(dir, 0o755);
   const file = path.join(dir, 'logo.png');
   fs.writeFileSync(file, 'x');
@@ -103,7 +107,7 @@ test('the page gets a copy: a path swapped after the check still uploads what wa
   const agent = await mux.addClient('agent', (t) => answers.push(JSON.parse(t)));
   agent.sessions.add('s-1');
   mux.targets.set('s-1', 'tab-1');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cdpfile-'));
+  const dir = publicTmp();
   fs.chmodSync(dir, 0o755);
   const file = path.join(dir, 'logo.png');
   const secret = path.join(dir, 'secret');

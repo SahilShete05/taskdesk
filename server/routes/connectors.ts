@@ -100,6 +100,13 @@ export function openAddress(to: { own?: true }, authorizeUrl: string): string | 
   return link ?? { error: "The server's own sign-in address stopped just now. Try again." };
 }
 
+/** On the server's own sign-in address the server serves the client metadata document itself: its address is the OAuth
+ *  client id (signinreturn.ts, kit/docs/connectors.md "Client metadata document"). */
+export function signinClientId(to: { own?: true }, person: string, name: string): string | undefined {
+  const origin = to.own ? signinReturnOrigin() : null;
+  return origin ? `${origin}/oauth/client-metadata/${encodeURIComponent(person)}/${encodeURIComponent(name)}.json` : undefined;
+}
+
 /** A sign-in started on the web app at a public name: its end on the server's own sign-in address goes back there. */
 export function noteWebReturn(req: http.IncomingMessage, person: string, name: string, app: boolean): void {
   const h = requestHost(req).toLowerCase();
@@ -146,11 +153,7 @@ async function kitRoutes(p: Person, req: http.IncomingMessage, res: http.ServerR
       const r = signinRedirect(req, p.id, name, body.redirect);
       if ('error' in r) return json(res, 400, r);
       noteWebReturn(req, p.id, name, false);
-      // On the server's own sign-in address the server serves the client metadata document itself: its address is
-      // the client id (signinreturn.ts, docs/connectors.md "Client metadata document").
-      const origin = signinReturnOrigin();
-      const clientId = origin && r.own ? `${origin}/oauth/client-metadata/${encodeURIComponent(p.id)}/${encodeURIComponent(name)}.json` : undefined;
-      const started = await loginStart(p, name, r.redirect, clientId);
+      const started = await loginStart(p, name, r.redirect, signinClientId(r, p.id, name));
       const url = openAddress(r, started.url);
       if (typeof url !== 'string') return json(res, 503, url);
       return json(res, 200, { ...started, url, ...(r.loopback ? { loopback: true } : {}) });

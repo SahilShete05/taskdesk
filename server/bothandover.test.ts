@@ -305,6 +305,47 @@ test('a regular task can be handed to any person with a recipient-only offer car
   assert.ok(moved.workflow!.jobs[0].paused, 'scheduled jobs pause for the new owner to review');
 });
 
+test('the side chats of a task go along with it', async () => {
+  const cwd = path.join(dir, 'home', 'td-ann', 'Source');
+  const main = store.createTask({ prompt: 'plan the release', cwd, model: 'opus', owner: 'ann' });
+  const side = (owner: string, extra: Partial<Parameters<typeof store.updateTask>[1]> = {}) => {
+    const s = store.createTask({ prompt: 'side', cwd, model: 'opus', owner, sideOf: main.id });
+    store.updateTask(s.id, { sessionId: 's', accountPin: 'acc1', status: 'input', ...extra });
+    return s.id;
+  };
+  const open = side('ann');
+  const busy = side('ann', { busy: true });
+  const archived = side('ann', { status: 'archived' });
+  const cids = side('cid');
+  assert.equal((await offerTask(ctx('ann'), main.id, 'bob')).status, 200);
+  assert.equal((await pick(ctx('bob'), main.id, openCards(main.id)[0].id, 'takeover-yes')).status, 200);
+  const now = store.getTask(open)!;
+  assert.equal(now.owner, 'bob', 'it would go on with the old owner’s accounts in their folder');
+  assert.equal(now.cwd, path.join(dir, 'home', 'td-bob', 'Source'));
+  assert.equal(now.sessionId, null);
+  assert.equal(now.accountPin, null);
+  assert.equal(now.sideOf, main.id);
+  assert.equal(store.getTask(archived)!.owner, 'bob');
+  assert.equal(store.getTask(archived)!.status, 'archived', 'a closed side chat stays closed');
+  assert.equal(store.getTask(cids)!.owner, 'cid', 'another person’s stays theirs');
+  assert.equal(store.getTask(busy)!.owner, 'ann', 'it works: it moves when its turn ends');
+  store.updateTask(busy, { busy: false });
+  const { afterTurnHandover } = await import('./handover.ts');
+  afterTurnHandover(busy);
+  assert.equal(store.getTask(busy)!.owner, 'bob');
+});
+
+test('a Bot’s side chats, and those of the tasks it started, go along', async () => {
+  const t = bot();
+  const cwd = path.join(dir, 'home', 'td-ann', 'Source');
+  const child = store.createTask({ prompt: 'child', cwd, model: 'opus', owner: 'ann', createdBy: { kind: 'agent', taskId: t.id } });
+  const sides = [t, child].map((m) => store.createTask({ prompt: 'side', cwd, model: 'opus', owner: 'ann', sideOf: m.id, createdBy: { kind: 'person', person: 'ann' } }));
+  assert.equal((await offer(ctx('ann'), t.id, 'bob')).status, 200);
+  const r = await take(ctx('bob'), t.id);
+  assert.equal((r.body as { tasks: number }).tasks, 1, 'a side chat is no task of its own');
+  for (const s of sides) assert.equal(store.getTask(s.id)!.owner, 'bob');
+});
+
 test('the owner can revoke a regular-task handover offer', async () => {
   const t = store.createTask({ prompt: 'shared work', cwd: dir, model: 'opus', owner: 'ann' });
   assert.equal((await offerTask(ctx('ann'), t.id, 'bob')).status, 200);
@@ -480,4 +521,13 @@ test('a reminder’s follow-up ends with a handover; a follow-up names who set i
   fireReminders(until, (async (...a: unknown[]) => void sent.push(a)) as never);
   assert.equal(sent.length, 1);
   assert.match(String(sent[0][1]), /^\[The reminder Bob set on this chat is due\.\]\nCheck again/);
+});
+
+test('a task waiting for the old owner’s computer stops for the new owner (#3722)', async () => {
+  const t = store.createTask({ prompt: 'Draft a release', cwd: dir, model: 'opus', owner: 'ann' });
+  store.updateTask(t.id, { status: 'working', macWait: Date.now(), busy: false });
+  assert.equal((await offerTask(ctx('ann'), t.id, 'bob')).status, 200);
+  assert.equal((await take(ctx('bob'), t.id)).status, 200);
+  const moved = store.getTask(t.id)!;
+  assert.deepEqual([moved.owner, moved.macWait, moved.status, moved.pending], ['bob', null, 'input', 'stopped']);
 });

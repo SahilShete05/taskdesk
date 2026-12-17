@@ -3,7 +3,8 @@
 // decryption keys or server-managed tokens, while skipping it on fresh servers where it has not been created yet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,8 +90,9 @@ test('taskdesk-backup: default BACKUP_PATHS includes the state kept under /var/l
   assert.ok(!custom.backupLine.includes(custom.stateRoot), custom.backupLine);
 });
 
-// `restic backup` ends with `code` and writes `stderr`; every other restic call works. What the run did.
-function runWithBackupResult(code, stderr) {
+// `restic backup` ends with `code` and writes `stderr`; every other restic call works. `first`: bash restic runs before
+// that. What the run did.
+function runWithBackupResult(code, stderr, first = '') {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-backup-test-'));
   try {
     const bin = path.join(tmp, 'bin');
@@ -101,7 +103,7 @@ function runWithBackupResult(code, stderr) {
     fs.writeFileSync(path.join(bin, 'id'), '#!/usr/bin/env bash\necho 0\n', { mode: 0o755 });
     fs.writeFileSync(
       path.join(bin, 'restic'),
-      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\n` +
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\n${first}\n` +
         `if [ "$1" = backup ]; then echo 'snapshot 1a2b3c4d saved'; cat ${JSON.stringify(errs)} >&2; exit ${code}; fi\nexit 0\n`,
       { mode: 0o755 },
     );
@@ -139,6 +141,23 @@ test('taskdesk-backup: files deleted while restic ran do not fail the backup, ot
   const fatal = runWithBackupResult(1, 'Fatal: unable to open repository\n');
   assert.equal(fatal.status, 1);
   assert.ok(!fatal.lastOk && !fatal.forgot);
+});
+
+// A run cut off in `forget` or `prune` leaves its exclusive lock in the repository. `restic unlock` removes it only when
+// its process is gone.
+test('taskdesk-backup: a lock left by a cut-off run is cleared, a live one is named', () => {
+  const locked = (unlock) => `if [ "$1" = unlock ]; then ${unlock}; exit 0; fi
+case " $* " in *" --no-lock "*) exit 0 ;; esac
+[ -e "$0.unlocked" ] || { echo 'unable to create lock in backend: repository is already locked exclusively by PID 42' >&2; exit 1; }`;
+  const dead = runWithBackupResult(0, '', locked('touch "$0.unlocked"'));
+  assert.equal(dead.status, 0, dead.stderr);
+  assert.ok(dead.lastOk && dead.forgot);
+
+  const live = runWithBackupResult(0, '', locked(':'));
+  assert.equal(live.status, 1);
+  assert.ok(!live.lastOk);
+  assert.match(live.stderr, /already locked/);
+  assert.doesNotMatch(live.stderr, /No repository yet/);
 });
 
 // restic restores files with the old server's numeric ids. A restore to / gives each restored tree the ids its owner
@@ -219,29 +238,31 @@ test('taskdesk-backup: a restore elsewhere changes no owners and the new target 
 
 // Headscale writes its SQLite database while the backup runs: restic gets a consistent `sqlite3 .backup` dump in
 // /var/backups/taskdesk/headscale, never the live file. Here a writer commits rows the whole time.
-function runNetworkBackup({ brokenSqlite = false } = {}) {
+async function runNetworkBackup({ brokenSqlite = false } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'td-backup-hs-'));
   const root = path.join(tmp, 'root');
   const hs = path.join(root, 'var/lib/headscale');
   fs.mkdirSync(hs, { recursive: true });
   const db = path.join(hs, 'db.sqlite');
-  const writer = spawnSync('python3', ['-I', '-c', `
-import sqlite3, os, sys, time
-c = sqlite3.connect(sys.argv[1]); c.execute('pragma journal_mode=wal'); c.execute('create table n (id integer primary key, k blob)'); c.commit(); c.close()
-if os.fork() == 0:
-    os.setsid()
-    nul = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2): os.dup2(nul, fd)
-    # A connection of its own: one carried across fork() loses its file locks when the parent exits, and the
-    # dump then copies pages mid-write (a malformed copy about one run in three).
-    c = sqlite3.connect(sys.argv[1])
-    end = time.time() + 1.5
-    while time.time() < end:
-        c.execute('insert into n (k) values (randomblob(4096))'); c.commit()
-    os._exit(0)
-time.sleep(0.3)
-`, db], { encoding: 'utf8' });
-  assert.equal(writer.status, 0, writer.stderr);
+  // A Python of its own, started here and not forked: on macOS a child of os.fork() can crash in sqlite3.connect
+  // (#3635), which left the table empty with no error. It says "ready" after its first commit, and its exit is checked.
+  const writer = spawn('python3', ['-I', '-c', `
+import sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1]); c.execute('pragma journal_mode=wal'); c.execute('create table n (id integer primary key, k blob)'); c.commit()
+end = time.time() + 1.5
+c.execute('insert into n (k) values (randomblob(4096))'); c.commit()
+print('ready', flush=True)
+while time.time() < end:
+    c.execute('insert into n (k) values (randomblob(4096))'); c.commit()
+`, db], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  let err = '';
+  writer.stderr.setEncoding('utf8').on('data', (d) => { err += d; });
+  const exited = once(writer, 'close');
+  await new Promise((resolve, reject) => {
+    writer.stdout.setEncoding('utf8').on('data', (d) => { out += d; if (out.includes('ready')) resolve(); });
+    exited.then(([code]) => reject(new Error(`the writer ended before its first commit (${code}): ${err}`)), reject);
+  });
   try {
     const bin = path.join(tmp, 'bin');
     fs.mkdirSync(bin);
@@ -259,14 +280,17 @@ time.sleep(0.3)
     const backupLine = fs.readFileSync(log, 'utf8').split('\n').find((l) => l.startsWith('backup ')) ?? '';
     const dump = path.join(root, 'var/backups/taskdesk/headscale/db.sqlite');
     const check = fs.existsSync(dump) ? execFileSync('sqlite3', [dump, 'pragma quick_check; select count(*) > 0 from n;'], { encoding: 'utf8' }).trim() : '';
+    const [code] = await exited;
+    assert.equal(code, 0, `the writer failed: ${err}`);
     return { status: r.status, stderr: r.stderr, backupLine, root, check, lastOk: fs.existsSync(lastOk) };
   } finally {
+    writer.kill();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 
-test('taskdesk-backup: Headscale\'s live database goes into the backup as a consistent dump', () => {
-  const r = runNetworkBackup();
+test('taskdesk-backup: Headscale\'s live database goes into the backup as a consistent dump', async () => {
+  const r = await runNetworkBackup();
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.check, 'ok\n1');
   const args = r.backupLine.split(' ');
@@ -274,7 +298,7 @@ test('taskdesk-backup: Headscale\'s live database goes into the backup as a cons
   for (const f of ['db.sqlite', 'db.sqlite-wal', 'db.sqlite-shm']) assert.ok(r.backupLine.includes(`--exclude ${r.root}/var/lib/headscale/${f}`), r.backupLine);
 
   // No dump: everything else is still backed up, and the run fails with a message.
-  const bad = runNetworkBackup({ brokenSqlite: true });
+  const bad = await runNetworkBackup({ brokenSqlite: true });
   assert.equal(bad.status, 1);
   assert.ok(bad.lastOk && bad.backupLine.includes(`${bad.root}/var/lib/headscale`), bad.backupLine);
   assert.ok(!bad.backupLine.includes('/var/backups/taskdesk/headscale'), bad.backupLine);

@@ -15,16 +15,14 @@
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   border-radius: var(--radius-xs);
 }
-.note-row.has-action {
-  flex-wrap: wrap;
+.note-row.has-action .note-head {
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 10px;
-}
-.note-row .note-main {
-  display: flex;
-  align-items: flex-start;
   gap: 8px;
-  flex: 1 1 220px;
+}
+.note-row.has-action .note-main,
+.note-row.has-action .note-trigger {
+  flex: 1 1 0;
   min-width: 0;
 }
 .note-row .note-action {

@@ -16,11 +16,15 @@ if (typeof document !== "undefined")
   document.addEventListener("pointerdown", (e) => {
     lastClickInSettings = !!(e.target as Element | null)?.closest?.(".settings");
   }, true);
-export function keyAway(): boolean {
-  if (typeof document === "undefined" || !document.querySelector(".settings.beside")) return false;
-  // A dialog of Settings' own (inside it) has the keys; any other dialog (the help, the palette) keeps them from Settings.
+export function keyAway(own?: Element | null): boolean {
+  if (typeof document === "undefined") return false;
+  const scrim = own?.closest(".scrim");
+  if (!scrim && !document.querySelector(".settings.beside")) return false;
+  // App dialogs sit above Settings. Within each layer the last scrim is on top, so Esc closes only that dialog.
   const scrims = [...document.querySelectorAll(".scrim")];
-  if (scrims.some((d) => !d.closest(".settings"))) return true;
+  const appDialog = scrims.findLast((d) => !d.closest(".settings"));
+  if (scrim) return scrim !== (appDialog ?? scrims.at(-1));
+  if (appDialog) return true;
   if (scrims.length) return false;
   const el = document.activeElement;
   if (el?.closest(".settings")) return false;

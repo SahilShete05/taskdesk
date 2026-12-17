@@ -15,9 +15,11 @@ export function atBottom(scrollHeight: number, scrollTop: number, clientHeight: 
  *  the chat moved up (`top` below the last one, `prevTop`): the person scrolled towards older messages. Content that
  *  grew below the view (a widget or an image that loads, the chat getting narrower when the side panel opens) moves
  *  nothing, and the event only reported the gap the chat closes at once: it keeps following. Without this a chat opened
- *  together with such growth stayed somewhere in the middle. Web only (the phone apps leave the bottom on a drag). */
-export function leavesBottom(prevTop: number, top: number): boolean {
-  return top < prevTop - 1;
+ *  together with such growth stayed somewhere in the middle. Web only (the phone apps leave the bottom on a drag).
+ *  Within the slack every step up counts: a slow scroll moves 1 px per event or less, and each piece of text the agent
+ *  writes brings the chat back to the bottom (`bottom`, the furthest `top`) in between. */
+export function leavesBottom(prevTop: number, top: number, bottom: number): boolean {
+  return bottom - top > BOTTOM_SLACK ? top < prevTop - 1 : top < prevTop && bottom - top >= 0.5;
 }
 
 type Ev = { kind: string; hidden?: unknown; by?: unknown };

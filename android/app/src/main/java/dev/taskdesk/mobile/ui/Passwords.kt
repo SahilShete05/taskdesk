@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
 import dev.taskdesk.mobile.autofill.TaskdeskCredentials
+import dev.taskdesk.mobile.SearchMatch
 import dev.taskdesk.mobile.tr
 import dev.taskdesk.mobile.vault.Passwords
 import dev.taskdesk.mobile.vault.PwEdit
@@ -168,8 +169,7 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
     val unlocked = slug in open && Passwords.key(slug) != null
     val inArchive = archives[slug].orEmpty()
     val items = if (archive) inArchive else all[slug]?.items.orEmpty()
-    val q = query.trim().lowercase()
-    val hits = if (q.isEmpty()) items else items.filter { i -> i.title.lowercase().contains(q) || i.hosts.any { it.contains(q) } || (i.user ?: "").lowercase().contains(q) || (i.folder ?: "").lowercase().contains(q) }
+    val hits = SearchMatch.filter(items, query) { i -> listOf(i.title, i.user, i.folder) + i.hosts }
     Page(v.name, onBack) {
         item { NoteRow(note) }
         item {
@@ -208,14 +208,17 @@ fun PasswordVaultScreen(vm: VaultModel, slug: String, onBack: () -> Unit) {
             }
         }
         item {
-            OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(tr("Search")) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+            SearchField(query, { query = it }, tr("Search passwords"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        if (hits.isEmpty()) item { Foot(if (items.isNotEmpty()) tr("No match.") else if (archive) tr("The archive is empty.") else tr("Nothing in this vault yet.")) }
+        if (hits.isEmpty()) item {
+            if (query.isNotBlank()) SearchEmpty(query, tr("passwords"), { query = "" })
+            else Foot(if (archive) tr("The archive is empty.") else tr("Nothing in this vault yet."))
+        }
         hits.forEach { i ->
             item(key = "pwi-" + i.id) {
                 Row(Modifier.fillMaxWidth().clickable { if (archive) archived = i else shown = i }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(i.title, maxLines = 1)
+                        Text(highlighted(i.title, query, searchHitColor()), maxLines = 1)
                         i.user?.takeIf { it.isNotEmpty() && i.kind == "login" }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
                         Text(subtitle(i), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1)
                     }

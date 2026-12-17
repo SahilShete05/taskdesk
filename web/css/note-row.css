@@ -1,10 +1,30 @@
 /* Taskdesk's own lines in the chat (Chat.tsx NoteRow, web/noteitem.ts): a status line, an error, a message Taskdesk
-   sent in the person's place. One line at body size like a step line, muted; a warning and an error in their color. */
-.note-row { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; padding: 2px 0; font-size: var(--fs-md); line-height: 22px; color: var(--ink-faint); overflow-wrap: anywhere; }
+   sent in the person's place. Always one line at body size when folded; clicking expands clipped or detailed notes. */
+.note-row { display: flex; flex-direction: column; gap: 4px; max-width: 100%; padding: 2px 0; font-size: var(--fs-md); line-height: 22px; color: var(--ink-faint); min-width: 0; }
+.note-head { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; }
+.note-main, .note-trigger { display: inline-flex; align-items: flex-start; gap: 8px; flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.note-trigger { padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer; }
+.note-trigger:hover { color: var(--ink); }
+.note-row.danger .note-trigger:hover { color: var(--danger); opacity: 0.85; }
+.note-trigger:focus:not(:focus-visible) { outline: none; }
+.note-trigger .chev { display: inline-flex; align-items: center; height: 22px; flex: none; color: var(--ink-faint); }
+.note-row.danger .note-trigger .chev { color: currentColor; opacity: 0.7; }
+.note-row.open .note-trigger .chev { transform: rotate(90deg); }
 .note-ico { display: inline-flex; flex: none; align-items: center; height: 22px; }
 .note-ico svg { width: 14px; height: 14px; }
-.note-text { min-width: 0; }
+.note-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row.open .note-text { white-space: normal; overflow-wrap: anywhere; }
+.note-detail { margin-inline-start: 22px; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--surface-hover); color: var(--ink-muted); font-size: var(--fs-sm); line-height: 19px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-row.danger .note-detail { color: var(--danger); background: var(--danger-soft); }
 .note-row.warn { color: var(--ink-muted); }
 .note-row.warn .note-ico { color: var(--warn); }
 .note-row.danger { color: var(--danger); }
+.act-trigger { display: inline-flex; align-items: flex-start; gap: 8px; flex: 0 1 auto; max-width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; cursor: pointer; }
+.act-trigger:hover { color: var(--ink); }
+.act-trigger:focus:not(:focus-visible), .act-more:focus:not(:focus-visible) { outline: none; }
+.act-more { display: inline-flex; align-items: center; height: 22px; flex: none; padding: 0; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-faint); cursor: pointer; }
+.act-more:hover { color: var(--ink); }
+.act-trigger .chev { display: inline-flex; align-items: center; height: 22px; flex: none; }
+.act-row.open .chev { transform: rotate(90deg); }
+.act-row.open .act-text { white-space: normal; overflow-wrap: anywhere; }
 .phone .note-row { font-size: var(--fs-base); }

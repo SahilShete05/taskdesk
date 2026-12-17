@@ -14,7 +14,7 @@ process.env.HOME = dir;
 process.env.TASKDESK_CLAUDE = path.join(dir, 'no-claude');
 
 const store = await import('./store.ts');
-const { unsentLoopMessage } = await import('./runner.ts');
+const { unsentLoopMessage, notRead } = await import('./runner.ts');
 
 const task = (text: string, sessionId: string) => {
   const t = store.createTask({ prompt: text, cwd: dir, model: 'm' });
@@ -39,4 +39,13 @@ test('only a loop session without its file leaves the person\'s message unsent',
   const answered = task('Hi', 'loop-d');
   store.addEvent(answered.id, { kind: 'assistant', text: 'Hello' });
   assert.equal(unsentLoopMessage(answered), null);
+});
+
+test('a restart recovers only queued rows that no other list holds (#3719)', () => {
+  const { id } = task('Run the tests', 'claude-session');
+  const row = (text: string) => store.addEvent(id, { kind: 'user', by: 'person', mode: 'continue', text, queued: true });
+  const lost = row('Keep the API');
+  const kept = row('Run lint');
+  store.updateTask(id, { unread: [{ text: 'Run lint', evIds: [kept.id] }] });
+  assert.deepEqual(notRead(store.getTask(id)!, []), [{ text: 'Keep the API', evIds: [lost.id] }]);
 });

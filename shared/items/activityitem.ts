@@ -15,7 +15,7 @@ export type ActIcon = 'globe' | 'visual' | 'split' | 'kept' | 'merge' | 'closed'
 export const ACT_ICONS: Record<string, ActIcon> = {
   page: 'globe', widget: 'visual', split: 'split', kept: 'kept', merge: 'merge', closed: 'closed', account: 'account', provider: 'model', place: 'server',
   schedule: 'repeat', unschedule: 'repeat', remind: 'bell', reminded: 'bell', unremind: 'bellOff', archive: 'archive', unarchive: 'unarchive', reply: 'message',
-  stop: 'stop', resume: 'play', rename: 'pencil', access: 'lock', report: 'bug', clipboard: 'copy', priority: 'priority', import: 'import',
+  stop: 'stop', resume: 'play', rename: 'pencil', access: 'lock', report: 'bug', clipboard: 'copy', priority: 'priority', import: 'import', overlap: 'merge',
 };
 export const ACT_ICON_NAMES: ActIcon[] = [...new Set([...Object.values(ACT_ICONS), 'clock' as const])];
 

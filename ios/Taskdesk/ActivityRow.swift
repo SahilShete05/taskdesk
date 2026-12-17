@@ -22,7 +22,7 @@ enum Activities {
         "page": "globe", "widget": "visual", "split": "split", "kept": "kept", "merge": "merge", "closed": "closed", "account": "account",
         "provider": "model", "place": "server", "schedule": "repeat", "unschedule": "repeat", "remind": "bell", "reminded": "bell",
         "unremind": "bellOff", "archive": "archive", "unarchive": "unarchive", "reply": "message", "stop": "stop", "resume": "play",
-        "rename": "pencil", "access": "lock", "report": "bug", "clipboard": "copy", "priority": "priority", "import": "import",
+        "rename": "pencil", "access": "lock", "report": "bug", "clipboard": "copy", "priority": "priority", "import": "import", "overlap": "merge",
     ]
 
     /// The icon's name: the server's, else by the act.
@@ -60,8 +60,15 @@ enum Activities {
 }
 
 /// One activity line: icon, text, the task it points to (a tap opens it), who did it and when.
+/// Strictly one line when folded; if clipped by the viewport, a chevron expands the full text.
 struct ActivityRow: View {
     let event: ChatEvent
+    @State private var open = false
+    @State private var renderedWidth: CGFloat = 0
+    @State private var naturalWidth: CGFloat = 0
+
+    private var overflows: Bool { naturalWidth > renderedWidth + 1 && renderedWidth > 0 }
+    private var expandable: Bool { overflows || open }
 
     private var time: String {
         Calendar.current.isDateInToday(event.date) ? event.date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(L10n.shared.locale)) : event.date.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(L10n.shared.locale))
@@ -84,18 +91,68 @@ struct ActivityRow: View {
     }
 
     var body: some View {
-        let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: Activities.symbol(Activities.icon(event))).font(.system(size: 11, weight: .medium))
-            Text(line).lineLimit(2).multilineTextAlignment(.center)
-        }
-        .font(.body)
-        .foregroundStyle(Palette.inkFaint)
-        .padding(.horizontal, 10).padding(.vertical, 4)
-        .background(Palette.surfaceHover, in: Capsule())
+        let textView = Text(line)
+            .font(.body)
+            .foregroundStyle(Palette.inkFaint)
+            .lineLimit(open ? nil : 1)
+            .truncationMode(.tail)
+            .multilineTextAlignment(.leading)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in
+                if !open { renderedWidth = w }
+            }
+            .background(
+                Text(line)
+                    .font(.body)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { naturalWidth = $0 }
+            )
+
+        let chevron = Image(systemName: "chevron.right")
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(Palette.inkFaint)
+            .rotationEffect(.degrees(open ? 90 : 0))
+
         if let ref = event.ref {
-            Button { Push.shared.openTask = ref.id } label: { row }.buttonStyle(.plain).accessibilityHint(tr("Opens {title}", ["title": ref.title]))
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Button { Push.shared.openTask = ref.id } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: Activities.symbol(Activities.icon(event))).font(.footnote)
+                            .foregroundStyle(Palette.inkFaint)
+                        textView
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(tr("Opens {title}", ["title": ref.title]))
+                if expandable {
+                    Button { withAnimation(.snappy) { open.toggle() } } label: {
+                        chevron.padding(.horizontal, 2)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0)
+            }
+        } else if expandable {
+            Button { withAnimation(.snappy) { open.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: Activities.symbol(Activities.icon(event))).font(.footnote)
+                        .foregroundStyle(Palette.inkFaint)
+                    textView
+                    chevron
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         } else {
-            row
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: Activities.symbol(Activities.icon(event))).font(.footnote)
+                    .foregroundStyle(Palette.inkFaint)
+                textView
+                Spacer(minLength: 0)
+            }
         }
     }
 }

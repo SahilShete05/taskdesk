@@ -2,8 +2,9 @@
    with a bar on the left, the handover mark instead of the status mark, and who hands it over under the title. */
 .srow.offer { position: relative; background: var(--info-soft); }
 .srow.offer::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: var(--radius-full); background: var(--info); }
-.srow-offer-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--info); color: var(--on-action); }
-.srow-offer-mark svg { width: 12px; height: 12px; }
+.srow-offer-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--info); color: var(--on-action); }
+.srow > .srow-offer-mark { margin-inline: 4px; }
+.srow-offer-mark svg { width: 13px; height: 13px; }
 .srow-st.srow-st-offer { display: block; color: var(--info); font-weight: 600; font-size: var(--fs-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-offer { display: flex; align-items: center; gap: 6px; color: var(--info); }
 .side-offer svg { width: 13px; height: 13px; }

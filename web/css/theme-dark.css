@@ -1,0 +1,8 @@
+/* Dark-mode rules moved out of web/styles.css when dark mode switched from @media (prefers-color-scheme: dark)
+   to <html data-theme="dark"> (web/theme.ts). */
+
+/* Dark mode: the dark pills need a thin light edge to stand out from the dark page. */
+/* design-lint: allow dark toast elevation shadow */
+:where([data-theme="dark"]) .toast, :where([data-theme="dark"]) .key-hint { box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-ink) 16%, transparent), 0 2px 8px rgba(0, 0, 0, 0.4); }
+
+:where([data-theme="dark"]) .ib-ch.logo { box-shadow: none; }

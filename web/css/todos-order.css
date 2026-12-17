@@ -6,7 +6,6 @@
 .is-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 /* Keep the placeholder readable when the header shrinks the search field. */
 @container todo-search (max-width: 100px) { .is-search kbd { display: none; } }
-.is-search.on svg:first-child { color: var(--ink); }
 .is-search .search-clear svg { width: 13px; height: 13px; }
 .is-display { width: 300px; max-width: calc(100vw - 16px); padding: 0; font-size: var(--fs-sm); }
 

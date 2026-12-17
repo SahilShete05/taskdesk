@@ -159,7 +159,7 @@ export function browserExits(env: NodeJS.ProcessEnv = process.env): Record<strin
  * (`off`) and which version of the recommended list was put on it (`seeded`). Read only for the service's own
  * environment or one that names its data folder (tests), never a home folder's by accident.
  */
-export type HomeIpFile = { upstream?: string; always?: boolean; off?: string[]; seeded?: number; setAt?: string; setBy?: string; /** sites tried through the home IP from a blocked-site card, until when (siteblock.ts) */ trials?: Record<string, number> };
+export type HomeIpFile = { upstream?: string; always?: boolean; off?: string[]; seeded?: number; setAt?: string; setBy?: string; /** sites tried through the home IP from a blocked-site card, until when (siteblock.ts) */ trials?: Record<string, number>; /** the exit a trial's site had before it (a named exit such as a VPN), which it goes back to when the trial ends */ trialFrom?: Record<string, string> };
 
 export function homeIpFile(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(env.TASKDESK_DATA ?? path.join(os.homedir(), '.taskdesk'), 'browser', 'home-ip.json');
@@ -182,6 +182,7 @@ export function loadHomeIp(env: NodeJS.ProcessEnv = process.env): HomeIpFile {
       setAt: typeof raw.setAt === 'string' ? raw.setAt : undefined,
       setBy: typeof raw.setBy === 'string' ? raw.setBy : undefined,
       trials: raw.trials && typeof raw.trials === 'object' ? Object.fromEntries(Object.entries(raw.trials as Record<string, unknown>).filter(([k, v]) => normalSite(k) === k && typeof v === 'number')) as Record<string, number> : {},
+      trialFrom: raw.trialFrom && typeof raw.trialFrom === 'object' ? Object.fromEntries(Object.entries(raw.trialFrom as Record<string, unknown>).filter(([k, v]) => normalSite(k) === k && typeof v === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(v))) as Record<string, string> : {},
     };
     homeIpCache = { file, mtime, value };
     return value;

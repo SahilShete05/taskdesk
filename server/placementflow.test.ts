@@ -466,3 +466,26 @@ test('Start now overrides high pressure and stopping a waiting turn cancels its 
     placement.placementDeps.load = load;
   }
 });
+
+test('priority waiting chats resume ahead of older non-priority waiting chats', async () => {
+  const load = placement.placementDeps.load;
+  let psi: number | null = 68;
+  placement.placementDeps.load = () => ({ ...load(), psiFull60: psi });
+  const older = newTask();
+  const urgent = newTask();
+  try {
+    await say(older.id, older.prompt);
+    await say(urgent.id, urgent.prompt);
+    store.updateTask(urgent.id, { priority: { at: Date.now(), until: null } });
+    assert.ok(store.getTask(older.id)!.placeWait);
+    assert.ok(store.getTask(urgent.id)!.placeWait);
+    psi = placement.LIMITS.psiFull - 0.01;
+    await runner.retryPlaceWaits();
+    assert.equal(store.getTask(urgent.id)!.placeWait, null, 'priority chat resumes first');
+    assert.ok(store.getTask(older.id)!.placeWait, 'older non-priority chat waits for the next slot');
+  } finally {
+    runner.stop(older.id);
+    runner.stop(urgent.id);
+    placement.placementDeps.load = load;
+  }
+});

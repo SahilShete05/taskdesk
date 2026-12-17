@@ -28,6 +28,7 @@ import { getSettings, saveSettings } from './settings.ts';
 import { isMultiplayer, listPeople } from './people.ts';
 import { isServer } from './mode.ts';
 import { getProvider } from './providers.ts';
+import { clip } from '../web/imagerefs.ts';
 
 export const SCHEMA = 'taskdesk.bug-report/1';
 export const DEFAULT_REPORT_URL = 'https://reports.taskdesk.dev/api/taskdesk-reports';
@@ -92,22 +93,25 @@ const OCTET = '(?:25[0-5]|2[0-4]\\d|[01]?\\d\\d?)';
 const IPV4 = new RegExp(`(?<![A-Za-z0-9.])(?<![A-Za-z]/)(?:${OCTET}\\.){3}${OCTET}(?!\\.?[A-Za-z0-9])`, 'g');
 const IPV6 = /(?<![A-Za-z0-9:.])(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![\w:])|(?<![A-Za-z0-9:.])(?:[0-9a-f]{1,4}:){1,6}:[0-9a-f]{0,4}(?::[0-9a-f]{1,4}){0,5}(?![\w:])/gi;
 /** A Windows home folder (C:\Users\<name>, d:/users/<name>, or JSON-escaped with doubled backslashes) or a WSL home
- *  seen from Windows (\\wsl.localhost\<distro>\home\<name>, \\wsl$\…): the drive or share goes too, so only ~ is left. */
-const WINDOWS_HOME = /\b[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+[^\\/\s'"]+|\\{2,}wsl(?:\.localhost|\$)\\+[^\\\s'"]+\\+home\\+[^\\\s'"]+/gi;
+ *  seen from Windows (\\wsl.localhost\<distro>\home\<name>, \\wsl$\…): the drive or share goes too, so only ~ is left.
+ *  A name may have spaces (a local account made with a full name, "Alice Smith") when a folder follows it. */
+const WINDOWS_HOME = /\b[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+(?:[^\\/\s'"]+(?: [^\\/\s'":]+){1,3}(?=[\\/])|[^\\/\s'"]+)|\\{2,}wsl(?:\.localhost|\$)\\+[^\\\s'"]+\\+home\\+[^\\\s'"]+/gi;
 const URL_PASSWORD = /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^:\s/@"']*:)(?!\[secret\])([^\s/@"']+)@/g;
 const AUTH_SCHEME = /\b((?:[Bb]earer|Basic)\s+)(?!\[secret\])([^\s"',;]{8,})/g;
-// A name that ends in _PWD / -PWD (MYSQL_PWD) is a password; a plain PWD or OLDPWD is the shell's folder.
-const KEY_VALUE = /\b([A-Za-z0-9_-]*?(?:api[_-]?key|token|secret|password|passwd|pass|[_-]pwd|authorization|cookie|session)["']?\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?)(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"',;]{6,}))/gi;
+// A quoted value, here and below, ends at the quote it began with, backslashes included: \"…\" is JSON in JSON. A line
+// that was cut may have none. A name that ends in _PWD / -PWD (MYSQL_PWD) is a password; a plain PWD or OLDPWD is the
+// shell's folder.
+const KEY_VALUE = /\b([A-Za-z0-9_-]*?(?:api[_-]?key|token|secret|password|passwd|pass|[_-]pwd|authorization|cookie|session)(?:\\*["'])?\s*[:=]\s*(?:[^\s\w"',;]*(?:Bearer|Basic)\s+)?)(?:(\\*["'])(?!\2).+?(?:(?<!\\)\2|$)|(?!\\+["'])[^\s"',;]{6,})/gim;
 // A secret flag with a space before its value, as command lines write it ("--password hunter2"; the `=` form is
 // KEY_VALUE's). The flag's name ends in the secret word ("--admin-password", "--github-token"), so "--max-tokens 4096"
 // and "--token-count 5" stay; a next flag is no value. keytool writes one dash ("-storepass", "-srckeypass").
-const SECRET_FLAG = /(?<![\w-])(--(?:[a-z0-9]+-)*(?:password|passwd|secret|token|api-?key|apikey)(?![\w-])\s+|-(?:src|dest)?(?:store|key)pass\s+)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|(?!\[secret\]|-)([^\s"',;]+))/gi;
+const SECRET_FLAG = /(?<![\w-])(--(?:[a-z0-9]+-)*(?:password|passwd|secret|token|api-?key|apikey)(?![\w-])\s+|-(?:src|dest)?(?:store|key)pass\s+)(?:(\\*["'])(?!\2).+?(?:(?<!\\)\2|$)|(?!\[secret\]|-|\\+["'])[^\s"',;]+)/gim;
 // "gh secret set NAME --body X" (or -b X, --body=X): the secret's value.
-const GH_SECRET = /(\bgh\s+secret\s+set\b[^\r\n]*?\s(?:--body|-b)(?:\s+|=))(?:"([^"\r\n]*)"|'([^'\r\n]*)'|(?!\[secret\]|-)([^\s"',;]+))/g;
+const GH_SECRET = /(\bgh\s+secret\s+set\b[^\r\n]*?\s(?:--body|-b)(?:\s+|=))(?:(\\*["'])(?!\2).+?(?:(?<!\\)\2|$)|(?!\[secret\]|-|\\+["'])[^\s"',;]+)/gm;
 // A .netrc entry, on one line or several: "machine host login name password X" (also "default …").
 const NETRC = /(\b(?:machine\s+\S+|default)(?:\s+(?:login|account|port)\s+\S+)*\s+password\s+)(?!\[secret\])(\S+)/g;
 // curl's "-u name:password" / "--user name:password": the password part. Only after curl: "docker run -u 1000:1000" is ids.
-const CURL_USER = /(\bcurl\b[^\r\n]*?\s(?:-u\s*|--user[\s=]+)["']?[^\s:"']*:)(?!\[secret\])([^\s"']+)/g;
+const CURL_USER = /(\bcurl\b[^\r\n]*?\s(?:-u\s*|--user[\s=]+)(?:\\*["'])?[^\s:"']*:)(?!\[secret\])([^\s"']+)/g;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The words this install knows that would name someone or something: people, logins, Linux users, homes, hosts. */
@@ -143,7 +147,7 @@ export function knownWords(): string[] {
 }
 
 /** A masked value keeps its quotes. */
-const quoted = (_: string, before: string, dq?: string, sq?: string) => (dq !== undefined ? `${before}"[secret]"` : sq !== undefined ? `${before}'[secret]'` : `${before}[secret]`);
+const quoted = (_: string, before: string, quote = '') => `${before}${quote}[secret]${quote}`;
 
 /** A text as it may leave: secrets, emails, phone numbers, IPs, tailnet names and the known words replaced. */
 export function mask(text: string, known: string[] = knownWords()): string {
@@ -234,6 +238,13 @@ export function clientErrorsOf(person: string | null, now = Date.now(), dataDir 
 
 // ---------- the task's technical trail ----------
 
+/** Codex reports a command as its shell's line, quoted once more, in pieces where it holds a $ or a ! (/bin/zsh -lc
+ *  "…"'$x'"…"): the command as it was typed, for the masking. */
+const asTyped = (s: string): string => {
+  const shell = /^\S*sh -l?c (?=["'])/.exec(s);
+  return shell ? s.slice(shell[0].length).replace(/"((?:\\.|[^"\\])*)\\?(?:"|$)|'([^']*)(?:'|$)/g, (_, double?: string, single?: string) => single ?? double!.replace(/\\(["\\$`])/g, '$1')) : s;
+};
+
 /** The steps of a task, without what anyone wrote: tool names and failures, errors, statuses, the orchestrator's reasons.
  *  Each text is masked before it is cut, so a secret at the cut keeps no part of it. */
 export function trailOf(events: ChatEvent[], max = 40, masked?: (s: string) => string): string[] {
@@ -245,7 +256,7 @@ export function trailOf(events: ChatEvent[], max = 40, masked?: (s: string) => s
     if (ev.kind === 'user') lines.push(`${at} message (${ev.by ?? 'person'}${ev.mode ? `, ${ev.mode}` : ''})`);
     else if (ev.kind === 'assistant') lines.push(`${at} agent text (${ev.text.length} chars)`);
     else if (ev.kind === 'tool' && isThinking(ev)) continue; // the agent's thinking stays out of reports
-    else if (ev.kind === 'tool') lines.push(`${at} tool ${ev.name}${ev.isError ? ` FAILED: ${cut(ev.summary ?? '', 300)}` : ''}`);
+    else if (ev.kind === 'tool') lines.push(`${at} tool ${ev.name}${ev.isError ? ` FAILED: ${cut(asTyped(ev.summary ?? ''), 300)}` : ''}`);
     else if (ev.kind === 'error') lines.push(`${at} ERROR ${cut(ev.text, 1500)}`);
     else if (ev.kind === 'status') lines.push(`${at} status ${cut(ev.text, 300)}`);
     else if (ev.kind === 'orchestrator') lines.push(`${at} orchestrator ${ev.action}${ev.reason ? `: ${cut(ev.reason, 300)}` : ''}`);
@@ -375,9 +386,9 @@ export function buildReport(input: BuildInput): Report {
     created_at: new Date(now).toISOString(),
     kind: input.kind === 'idea' ? 'idea' : 'bug',
     source: input.source ?? 'manual',
-    text: m((input.text ?? '').trim()).slice(0, TEXT_MAX),
+    text: clip(m((input.text ?? '').trim()), TEXT_MAX),
   };
-  if (input.summary?.trim()) report.summary = m(input.summary.trim()).slice(0, 500);
+  if (input.summary?.trim()) report.summary = clip(m(input.summary.trim()), 500);
   const contact = input.contact?.trim();
   if (contact && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact) && contact.length <= 254) report.contact = contact;
   if (include.system) {
@@ -396,7 +407,7 @@ export function buildReport(input: BuildInput): Report {
       status: task.status,
       pending: task.pending ?? null,
       age_min: Math.round((now - task.createdAt) / 60_000),
-      ...(include.errors && lastError ? { error: m(lastError.text).slice(0, 4000) } : {}),
+      ...(include.errors && lastError ? { error: clip(m(lastError.text), 4000) } : {}),
       ...(include.steps ? { steps: trailOf(events, 40, m) } : {}),
     };
   }
@@ -448,7 +459,7 @@ export const reportsOf = (person: string | null) =>
   listStored()
     .filter((s) => (s.person ?? null) === (person ?? null) && s.status !== 'offered' && s.status !== 'declined')
     .slice(0, 30)
-    .map((s) => ({ id: s.id, at: s.at, kind: s.report.kind, source: s.report.source, status: s.status, text: s.report.text.slice(0, 140), summary: s.report.summary?.slice(0, 140) ?? null, task: s.task ?? null, githubTask: s.githubTask ?? null }));
+    .map((s) => ({ id: s.id, at: s.at, kind: s.report.kind, source: s.report.source, status: s.status, text: clip(s.report.text, 140), summary: s.report.summary ? clip(s.report.summary, 140) : null, task: s.task ?? null, githubTask: s.githubTask ?? null }));
 
 // ---------- sending ----------
 
@@ -558,7 +569,7 @@ export function offerReport(taskId: string, source: Exclude<ReportSource, 'manua
   offered.set(sig, now);
   const report = buildReport({ person, source, summary, task, kind: 'bug' });
   saveStored({ id: report.report_id, person, task: taskId, status: 'offered', at: now, tries: 0, report });
-  const short = summary.length > 220 ? `${summary.slice(0, 220)}…` : summary;
+  const short = summary.length > 220 ? `${clip(summary, 220)}…` : summary;
   addEvent(taskId, {
     kind: 'ask',
     question: 'Report this error to the Taskdesk team?',
@@ -588,8 +599,8 @@ export function offerDraft(taskId: string, kind: ReportKind, title: string, body
   const task = getTask(taskId);
   if (!task || task.incognito) return { ok: false, why: 'no task' };
   const known = knownWords();
-  const t = mask(title.replace(/\s+/g, ' ').trim(), known).slice(0, 200);
-  const b = mask(body.trim(), known).slice(0, TEXT_MAX);
+  const t = clip(mask(title.replace(/\s+/g, ' ').trim(), known), 200);
+  const b = clip(mask(body.trim(), known), TEXT_MAX);
   if (!t) return { ok: false, why: 'title: the issue title' };
   if (!b) return { ok: false, why: 'text: the issue text in Markdown' };
   const person = task.owner ?? null;
@@ -646,7 +657,7 @@ const firstLine = (s: string | undefined) => (s ?? '').split('\n').map((x) => x.
 export function issueOf(r: PreviewReport): { title: string; body: string } {
   const idea = r.kind === 'idea';
   const head = firstLine(r.text) || firstLine(r.summary) || (idea ? 'Idea' : 'Bug');
-  const title = head.length > 120 ? `${head.slice(0, 119)}…` : head;
+  const title = head.length > 120 ? `${clip(head, 119)}…` : head;
   const out: string[] = [];
   const section = (name: string, lines: (string | undefined | null | false)[], code = false) => {
     const l = lines.filter((x): x is string => !!x);
@@ -670,9 +681,10 @@ export function issueOf(r: PreviewReport): { title: string; body: string } {
 /** GitHub's "new issue" page with the title and body filled in. The address stays under GitHub's limit: the body is
  *  cut (with a note) when the address would get too long. */
 export function prefilledIssueUrl(repo: string, issue: { title: string; body: string }, max = 7000): string {
-  const base = `https://github.com/${repo}/issues/new?title=${encodeURIComponent(issue.title)}&body=`;
-  let body = issue.body;
+  // Half an emoji (a report kept from before, a cut below) makes encodeURIComponent throw: never into the address.
+  const base = `https://github.com/${repo}/issues/new?title=${encodeURIComponent(issue.title.toWellFormed())}&body=`;
+  let body = issue.body.toWellFormed();
   const note = '\n\n_(cut: the rest did not fit into the address)_';
-  while (body && base.length + encodeURIComponent(body).length > max) body = body.slice(0, Math.floor(body.length * 0.8));
-  return base + encodeURIComponent(body === issue.body ? body : body + note);
+  while (body && base.length + encodeURIComponent(body).length > max) body = clip(body, Math.floor(body.length * 0.8));
+  return base + encodeURIComponent(body === issue.body.toWellFormed() ? body : body + note);
 }

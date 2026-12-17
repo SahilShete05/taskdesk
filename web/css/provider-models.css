@@ -47,20 +47,7 @@
   font-size: var(--fs-xs); color: var(--ink-muted);
 }
 
-.pme-search { position: relative; display: flex; align-items: center; }
-.pme-search-ic {
-  position: absolute; left: 9px; pointer-events: none; color: var(--ink-muted);
-  display: inline-flex; align-items: center;
-}
-.pme-search-ic svg { width: 14px; height: 14px; }
-.models-edit input.pme-search-in { width: 100%; padding-left: 30px; padding-right: 28px; }
-.pme-search-clear {
-  position: absolute; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-xs);
-  background: transparent; color: var(--ink-muted);
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.pme-search-clear:hover { background: var(--surface-hover); color: var(--ink); }
-.pme-search-clear svg { width: 13px; height: 13px; }
+
 
 .pme-catalog {
   border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); background: var(--surface);

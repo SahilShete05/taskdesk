@@ -60,6 +60,25 @@ test('fork from the first message starts an empty session', async () => {
   assert.deepEqual(await keptAt(first.id), []);
 });
 
+test('fork from before a compaction makes no session, so the history is handed over', async () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'mock', provider: p.id });
+  const sid = 'loop-fork-compacted';
+  const messages = [
+    { role: 'user', content: '[Taskdesk: the earlier part of this conversation was compacted. Its summary:\ns\n]' },
+    { role: 'assistant', content: 'Understood.' },
+    { role: 'user', content: 'three' },
+    { role: 'assistant', content: 'a3' },
+  ];
+  fs.writeFileSync(path.join(dir, 'data', 'loop', `${sid}.json`), JSON.stringify({ id: sid, messages, updatedAt: 1 }));
+  store.updateTask(t.id, { sessionId: sid, sessionProvider: p.id });
+  store.addEvent(t.id, { kind: 'user', text: 'one', by: 'person', mode: 'continue' });
+  const two = store.addEvent(t.id, { kind: 'user', text: 'two', by: 'person', mode: 'continue' });
+  store.addEvent(t.id, { kind: 'user', text: 'three', by: 'person', mode: 'continue' });
+  const files = fs.readdirSync(path.join(dir, 'data', 'loop')).length;
+  assert.deepEqual(await forkAt(t.id, two.id), { sessionId: null, lastUuid: null });
+  assert.equal(fs.readdirSync(path.join(dir, 'data', 'loop')).length, files, 'no session file is written');
+});
+
 test('a forked done card brings its open to-dos to the new task', () => {
   const src = store.createTask({ prompt: 's', cwd: dir, model: 'mock', provider: p.id });
   store.addEvent(src.id, { kind: 'done', summary: 'Done.', links: [], todos: [{ text: 'ship the fix' }] });

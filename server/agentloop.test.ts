@@ -614,6 +614,26 @@ test('Bash reports a signal exit as a failed tool call, keeping partial output',
   assert.match(r.text, /partial.*SIGTERM/s);
 });
 
+test('Write and Edit refuse malformed arguments before changing a file, but allow an empty string', async () => {
+  const file_path = path.join(dir, 'notes.txt');
+  const before = 'active active';
+  fs.writeFileSync(file_path, before);
+  for (const [tool, input] of [
+    ['Write', {}],
+    ['Write', { content: null }],
+    ['Edit', { old_string: before }],
+    ['Edit', { old_string: 'active', new_string: 'done', replace_all: 'false' }],
+  ] as const) {
+    const result = await runBuiltin(tool, { file_path, ...input }, { cwd: dir });
+    assert.equal(result.isError, true);
+    assert.equal(fs.readFileSync(file_path, 'utf8'), before);
+  }
+  await runBuiltin('Edit', { file_path, old_string: ' active', new_string: '' }, { cwd: dir });
+  assert.equal(fs.readFileSync(file_path, 'utf8'), 'active');
+  await runBuiltin('Write', { file_path, content: '' }, { cwd: dir });
+  assert.equal(fs.readFileSync(file_path, 'utf8'), '');
+});
+
 test('Edit refuses Latin-1 without changing the file', async () => {
   const file = path.join(dir, 'legacy.ini');
   const before = Buffer.from('name=café\nenabled=false', 'latin1');
@@ -751,4 +771,37 @@ test('complete tries again when the connection drops mid-stream (#3251)', async 
   assert.equal(ans.finish, 'stop');
   assert.equal(calls, 2);
 
+});
+
+test('runLoop reads queued messages between tool calls and before ending a turn', async () => {
+  const queued = ['Also check README.md'];
+  const endQueued = ['One last question'];
+  const s = await fakeServer([
+    { calls: [{ name: 'Bash', args: { command: 'echo step1' } }] },
+    { text: 'Checked step1 and README.' },
+    { text: 'Answered the last question.' },
+  ]);
+  const r = await runLoop(
+    {
+      ...base(s.url, 'queued'),
+      takeMessages: () => {
+        if (queued.length) return queued.splice(0);
+        if (s.seen.length === 2 && endQueued.length) return endQueued.splice(0);
+        return [];
+      },
+    },
+    'start',
+    'loop-queued',
+  );
+  await s.close();
+  assert.equal(r.stopped, 'end');
+  assert.equal(r.steps, 3);
+  assert.equal(r.lastText, 'Answered the last question.');
+  // Step 2 received the tool result followed immediately by the queued user message.
+  const step2 = s.seen[1].req.messages;
+  assert.equal(step2.at(-2)?.role, 'tool');
+  assert.deepEqual(step2.at(-1), { role: 'user', content: 'Also check README.md' });
+  // Step 3 ran because another queued message arrived right as step 2 answered without tool calls.
+  const step3 = s.seen[2].req.messages;
+  assert.deepEqual(step3.at(-1), { role: 'user', content: 'One last question' });
 });

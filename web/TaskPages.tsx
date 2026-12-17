@@ -17,7 +17,8 @@ import { useConfirm } from "./ConfirmDialog.tsx";
 import { moveScheduledSelection, resolveScheduledSelection, type ScheduledSelection } from "./scheduledselection.ts";
 import { isTyping } from "./typing.ts";
 import { undoable } from "./undo.ts";
-import { Badge, Button, Empty, IconButton, StatusMark } from "./ui.tsx";
+import { Button, Dot, Empty, IconButton, StatusMark } from "./ui.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 
 /** A short name for a job: its title, else its prompt up to the first "run." or sentence end (like the panel's). */
 export function jobName(j: WorkflowJob) {
@@ -101,15 +102,25 @@ export type ScheduledAct = "run" | "pause" | "edit" | "delete";
 
 type JobRow = { t: Task; j: WorkflowJob };
 
-/** How the last run ended, in a few words. */
-const lastWords = (j: WorkflowJob, tr: Tr) => {
+/** How the last run ended: an icon (check: reported, minus: nothing new, x: failed), the time since, and the whole
+ *  report for the tooltip. */
+const lastRun = (j: WorkflowJob, tr: Tr): { icon: ReactNode; label: string; tone: "" | "ok" | "bad"; when: string; tip: string } => {
   const since = (ms: number) => (ago(ms) === tr("now") ? tr("just now") : tr("{t} ago", { t: ago(ms) }));
   if (j.last) {
-    const how = j.last.end === "failed" ? tr("failed") : j.last.end === "quiet" ? tr("nothing new") : tr("reported");
+    const end = j.last.end;
+    const how = end === "failed" ? tr("Failed") : end === "quiet" ? tr("Nothing new") : tr("Reported");
     const text = j.last.text?.trim();
-    return `${since(j.last.at)} · ${text ? (text.length > 90 ? `${text.slice(0, 87)}…` : text) : how}`;
+    const when = since(j.last.at);
+    return {
+      icon: end === "failed" ? <I.close /> : end === "quiet" ? <I.minus /> : <I.check />,
+      label: how,
+      tone: end === "failed" ? "bad" : end === "quiet" ? "" : "ok",
+      when,
+      tip: `${how} · ${when}${text ? `: ${text.length > 400 ? `${text.slice(0, 397)}…` : text}` : ""}`,
+    };
   }
-  return j.lastRunAt ? since(j.lastRunAt) : tr("not run yet");
+  if (j.lastRunAt) return { icon: null, label: "", tone: "", when: since(j.lastRunAt), tip: since(j.lastRunAt) };
+  return { icon: null, label: "", tone: "", when: "–", tip: tr("Not run yet") };
 };
 
 /**
@@ -129,6 +140,9 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
   const [sel, setSel] = useState<ScheduledSelection>({ key: null, index: 0 });
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmUi, ask] = useConfirm();
+  // Each row's menu cell, where Edit schedule's picker opens; the row whose picker opens once its menu has closed.
+  const anchors = useRef(new Map<string, HTMLElement>());
+  const editNext = useRef<string | null>(null);
   const key = (r: JobRow) => `${r.t.id}:${r.j.id}`;
   const keys = rows.map(key);
   const selection = resolveScheduledSelection(keys, sel);
@@ -157,7 +171,7 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
       const { cur } = r;
       if (r.editing || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || !cur) return;
       if (isTyping(e)) return;
-      if (document.querySelector(".scrim, .palette")) return;
+      if (document.querySelector(".scrim, .palette, [role=menu]")) return;
       const k = e.key.toLowerCase();
       const go = (f: () => void) => {
         e.preventDefault();
@@ -193,7 +207,16 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
       {rows.length === 0 ? (
         <Empty>{tr("Nothing scheduled. Start a chat with Repeat on, or ask a chat to do something again and again.")}</Empty>
       ) : (
-        <div className="tp-list" role="list">
+        <div className="tp-list sch-list" role="list">
+          <div className="sch-head" aria-hidden="true">
+            <span className="sch-cols">
+              <span className="sch-job">{tr("Job")}</span>
+              <span className="sch-sched">{tr("Schedule")}</span>
+              <span>{tr("Next")}</span>
+              <span>{tr("Last")}</span>
+            </span>
+            <span className="sch-more-sp" />
+          </div>
           {rows.map((r, i) => {
             const { t, j } = r;
             const k = keys[i];
@@ -201,46 +224,84 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
             const name = jobName(j);
             const taskName = t.bot?.name?.trim() || serverText(t.title);
             const who = c.owner(t);
+            const about = [taskName !== name ? tr("Chat: {name}", { name: taskName }) : null, who, c.where(t)].filter(Boolean).join(" · ");
+            const last = lastRun(j, tr);
+            const next = j.paused ? tr("paused") : whenAt(j.nextRunAt, c.now);
+            const mark = running(t) ? (
+              <Dot tone="ok" pulse label={tr("Running")} tip={tr("Running")} />
+            ) : needsYouShown(t) ? (
+              <RowState t={t} now={c.now} />
+            ) : j.paused ? (
+              <span className="sch-ico warn" data-tip={tr("Paused")} aria-label={tr("Paused")} role="img">
+                <I.pause />
+              </span>
+            ) : (
+              <Dot tone="muted" label={tr("Waiting for its next run")} tip={tr("Waiting for its next run")} />
+            );
             return (
-              <div key={k} role="listitem" className={`tp-row sch-row${on ? " sel" : ""}${j.paused ? " paused" : ""}`} onMouseDown={() => setSel({ key: k, index: i })}>
-                <button type="button" className="tp-main" onClick={() => c.onOpen(t)} data-tip={tr("Open its chat · ↵")}>
-                  <RowState t={t} now={c.now} />
-                  <span className="tp-text">
-                    <span className="tp-title">{name}</span>
-                    <span className="tp-meta">
-                      {running(t) ? <Badge tone="ok" size="sm">{tr("Running")}</Badge> : needsYouShown(t) ? <Badge tone="now" size="sm">{tr("Needs you")}</Badge> : j.paused ? <Badge tone="bad" size="sm">{tr("Paused")}</Badge> : null}
-                      <span className="sch-when">{cronText(j.cron)}</span>
-                      {taskName !== name && <span className="tp-where">{taskName}</span>}
-                      {who && <span>{who}</span>}
-                      <span className="tp-where">{c.where(t)}</span>
-                    </span>
-                    <span className="sch-runs">
-                      <span>
-                        {tr("Next")}: {j.paused ? tr("paused") : whenAt(j.nextRunAt, c.now)}
-                      </span>
-                      <span className={j.last?.end === "failed" ? "bad" : ""}>
-                        {tr("Last")}: {lastWords(j, tr)}
-                      </span>
+              <div key={k} role="listitem" className={`tp-row sch-row${on ? " sel" : ""}${j.paused ? " paused" : ""}`} onPointerDown={() => setSel({ key: k, index: i })}>
+                <button type="button" className="tp-main sch-cols" onClick={() => c.onOpen(t)} data-tip={tr("Open its chat · ↵")}>
+                  <span className="sch-job">
+                    <span className="sch-mark">{mark}</span>
+                    <span className="tp-title" data-tip={about ? `${name} · ${about}` : name}>
+                      {name}
                     </span>
                   </span>
+                  <span className="sch-sched" data-tip={j.cron}>
+                    {cronText(j.cron)}
+                  </span>
+                  <span className="sch-next" data-tip={next}>
+                    {next}
+                  </span>
+                  <span className={`sch-last ${last.tone}`} data-tip={last.tip}>
+                    {last.icon && (
+                      <span className="sch-ico" role="img" aria-label={last.label}>
+                        {last.icon}
+                      </span>
+                    )}
+                    <span className="sch-ago">{last.when}</span>
+                  </span>
                 </button>
-                <span className="sch-acts">
-                  <IconButton size="sm" onClick={() => act(r, "run")} tip={tr("Run now · R")} label={tr("Run now")}>
-                    <I.play />
-                  </IconButton>
-                  <IconButton size="sm" onClick={() => act(r, "pause")} tip={j.paused ? tr("Resume · P") : tr("Pause · P")} label={j.paused ? tr("Resume") : tr("Pause")}>
-                    {j.paused ? <I.repeat /> : <I.pause />}
-                  </IconButton>
+                <span className="sch-acts" ref={(el) => void (el ? anchors.current.set(k, el) : anchors.current.delete(k))}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <IconButton size="sm" tip={tr("More actions")} label={tr("More actions")}>
+                        <I.more />
+                      </IconButton>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" onCloseAutoFocus={(e) => editNext.current === k && e.preventDefault()}>
+                      <DropdownMenuItem onSelect={() => act(r, "run")} aria-keyshortcuts="R">
+                        <I.play /> {tr("Run now")} <DropdownMenuShortcut aria-hidden="true">R</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => act(r, "pause")} aria-keyshortcuts="P">
+                        {j.paused ? <I.repeat /> : <I.pause />} {j.paused ? tr("Resume") : tr("Pause")} <DropdownMenuShortcut aria-hidden="true">P</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          // Opens once the menu has closed, so the menu's focus return does not close it again.
+                          editNext.current = k;
+                          setTimeout(() => {
+                            editNext.current = null;
+                            act(r, "edit");
+                          }, 0);
+                        }}
+                        aria-keyshortcuts="S"
+                      >
+                        <I.pencil /> {tr("Edit schedule")} <DropdownMenuShortcut aria-hidden="true">S</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => act(r, "delete")} aria-keyshortcuts="Backspace">
+                        <I.trash /> {tr("Delete")} <DropdownMenuShortcut aria-hidden="true">⌫</DropdownMenuShortcut>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <PickPopover
                     open={editing === k}
                     onOpenChange={(o) => (o ? act(r, "edit") : setEditing(null))}
+                    frame={{ current: { getBoundingClientRect: () => (anchors.current.get(k) ?? document.body).getBoundingClientRect() } }}
                     align="end"
                     label={tr("Edit schedule")}
-                    trigger={
-                      <IconButton size="sm" tip={tr("Edit schedule · S")} label={tr("Edit schedule")}>
-                        <I.pencil />
-                      </IconButton>
-                    }
+                    trigger={<span className="sch-anchor" aria-hidden="true" />}
                   >
                     <RepeatPicker
                       edit
@@ -253,9 +314,6 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
                       }}
                     />
                   </PickPopover>
-                  <IconButton size="sm" onClick={() => act(r, "delete")} tip={tr("Delete this schedule · ⌫")} label={tr("Delete")}>
-                    <I.trash />
-                  </IconButton>
                 </span>
               </div>
             );

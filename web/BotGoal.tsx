@@ -85,12 +85,12 @@ function Trend({ goal, compact = false }: { goal: Goal; compact?: boolean }) {
     if (data[i + 1]?.value == null) area += "L" + x(r.at) + " " + bottom + "Z";
   });
   const latest = data.at(-1)!.value;
-  const baseline = data[0].value!;
-  const distance = goal.target - baseline;
+  const baseline = data.find((r) => r.value != null)?.value ?? null;
+  const distance = baseline == null ? 0 : goal.target - baseline;
   const done = latest != null && (goal.direction === "down" ? latest <= goal.target : latest >= goal.target);
   const fraction = done
     ? 1
-    : latest == null || !distance || distance > 0 !== (goal.direction === "up")
+    : latest == null || baseline == null || !distance || distance > 0 !== (goal.direction === "up")
       ? 0
       : Math.max(0, Math.min(1, (latest - baseline) / distance));
   const barWidth = Math.max(1, Math.min(28, ((right - axisWidth - 8) / data.length) * 0.65));
@@ -207,12 +207,13 @@ function Trend({ goal, compact = false }: { goal: Goal; compact?: boolean }) {
   );
 }
 
-const hasGoalTrend = (goal: Goal) => goal.readings.filter((reading) => reading.value != null).length > 1;
+const hasGoalReadings = (goal: Goal) => goal.readings.length > 0;
+const hasGoalValue = (goal: Goal) => goal.readings.some((reading) => reading.value != null);
 
 const BOT_GRAPH_EVENT = "taskdesk:bot-graph";
 
 export function useChatGraph(task: Task) {
-  const available = task.channel ? [] : metrics(task.bot).filter(hasGoalTrend);
+  const available = task.channel ? [] : metrics(task.bot).filter(hasGoalReadings);
   const preference = `bot-graph:${task.id}`;
   const readChoice = () => {
     try {
@@ -352,7 +353,7 @@ export function BotGoals({ task, ask }: { task: Task; ask: AskGoal }) {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="bot-goal-preview-content">
-              {hasGoalTrend(goal) ? <div className="goal-head"><Trend goal={goal} compact /></div> : <Badge size="sm">{target}</Badge>}
+              {hasGoalValue(goal) ? <div className="goal-head"><Trend goal={goal} compact /></div> : <Badge size="sm">{target}</Badge>}
               <Button size="sm" variant="ghost" aria-haspopup="dialog" onClick={(event) => {
                 opener.current = event.currentTarget;
                 select(goal.id);
@@ -463,7 +464,7 @@ function MetricCard({ task, goal, ask, onClose }: { task: Task; goal: Goal; ask:
   };
   const pendingBaseline = goal.readings[0].value == null;
   const met = last.value != null && (goal.direction === "down" ? last.value <= goal.target : last.value >= goal.target);
-  const hasTrend = hasGoalTrend(goal);
+  const hasTrend = hasGoalValue(goal);
   const job = task.workflow?.jobs.find((j) => j.id === goal.id);
   const status = pendingBaseline
     ? tr("Awaiting baseline")

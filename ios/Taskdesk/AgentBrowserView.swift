@@ -761,8 +761,8 @@ struct BrowserSitesView: View {
 
     var body: some View {
         let all = (routes?.sites ?? [:]).sorted { $0.key < $1.key }
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = q.isEmpty ? all : all.filter { $0.key.contains(q) }
+        let searching = !SearchMatch.terms(query).isEmpty
+        let shown = SearchMatch.filter(all, query) { [$0.key] }
         let exits = Set(all.map(\.value)).sorted { a, b in a == "careful" ? true : b == "careful" ? false : a < b } // i18n-ignore: id
         Form {
             if let error {
@@ -800,13 +800,13 @@ struct BrowserSitesView: View {
                     } header: { Text("\(BrowserSites.exitName(exit)) · \(sites.count)") } // i18n-ignore: its parts go through tr()
                 }
             }
-            if !q.isEmpty && shown.isEmpty {
-                Section { Text(tr("No site matches “{q}”", ["q": query.trimmingCharacters(in: .whitespaces)])).foregroundStyle(.secondary) }
+            if searching && shown.isEmpty {
+                Section { SearchEmptyView(query: query, things: tr("sites")) { query = "" } }
             }
         }
         .navigationTitle(tr(B.exits))
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(SiteSearch(on: all.count > 12, query: $query, prompt: tr("Search {n} sites", ["n": all.count])))
+        .pinnedSearch($query, prompt: tr("Search {n} sites", ["n": all.count]), shows: all.count > 12)
         .task { await load() }
         .refreshable { await load() }
     }
@@ -815,13 +815,15 @@ struct BrowserSitesView: View {
         if admin {
             HStack {
                 if own.count > 1 {
-                    Picker(site, selection: Binding(get: { exit }, set: { x in Task { await route(site, x) } })) {
+                    Picker(selection: Binding(get: { exit }, set: { x in Task { await route(site, x) } })) {
                         ForEach(own.contains(exit) ? own : own + [exit], id: \.self) { x in Text(BrowserSites.exitName(x)).tag(x) }
+                    } label: {
+                        Text(site, highlighting: query)
                     }
                     .accessibilityLabel(tr("Exit for {site}", ["site": site]))
                     .disabled(busy == site)
                 } else {
-                    Text(site)
+                    Text(site, highlighting: query)
                 }
             }
             .swipeActions { Button(tr("Remove"), role: .destructive) { Task { await route(site, "default") } } } // i18n-ignore: id
@@ -862,15 +864,5 @@ struct BrowserSitesView: View {
         let site = BrowserSites.site(newSite)
         guard !site.isEmpty else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.circle"); return }
         if await route(site, newExit) { newSite = "" }
-    }
-}
-
-/// Find a site: the search field once the list is long (the web shows it from 13 sites on).
-private struct SiteSearch: ViewModifier {
-    let on: Bool
-    @Binding var query: String
-    let prompt: String
-    @ViewBuilder func body(content: Content) -> some View {
-        if on { content.resettableSearchable(text: $query, prompt: prompt) } else { content }
     }
 }

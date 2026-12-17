@@ -20,6 +20,17 @@ test('dayRange: midnight to midnight in the zone, 23 and 25 hours on the summer-
   assert.deepEqual(dayRange('2026-12-11', 'UTC'), [Date.UTC(2026, 11, 11), Date.UTC(2026, 11, 12)]);
 });
 
+test('dayRange: where the clocks jump at midnight the day starts at the jump (Chile, Cuba, the Azores)', () => {
+  // On 2026-09-06 Chile goes from 00:00 to 01:00: that day has no midnight and is 23 hours long, the day before 24.
+  const [a, b] = dayRange('2026-09-05', 'America/Santiago');
+  const [c, d] = dayRange('2026-09-06', 'America/Santiago');
+  assert.equal(b, c);
+  assert.equal(b - a, 24 * H);
+  assert.equal(d - c, 23 * H);
+  assert.equal(dayOf(c, 'America/Santiago'), '2026-09-06');
+  assert.equal(dayOf(c - 60_000, 'America/Santiago'), '2026-09-05');
+});
+
 test('dayOf, shiftDay, parseDay, zoneOf', () => {
   // 23:30 UTC on the 10th is already the 11th in Berlin.
   assert.equal(dayOf(Date.UTC(2026, 11, 10, 23, 30), 'Europe/Berlin'), '2026-12-11');

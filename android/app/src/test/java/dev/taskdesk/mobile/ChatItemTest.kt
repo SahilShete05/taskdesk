@@ -1,6 +1,7 @@
 package dev.taskdesk.mobile
 
 import dev.taskdesk.mobile.api.json
+import dev.taskdesk.mobile.gen.ActionKey
 import dev.taskdesk.mobile.gen.AssistantMessageItem
 import dev.taskdesk.mobile.gen.ActivityItem
 import dev.taskdesk.mobile.gen.ChatItem
@@ -68,5 +69,21 @@ class ChatItemTest {
         assertEquals("x", broken.text)
         val none = json.decodeFromString(dev.taskdesk.mobile.api.ChatEvent.serializer(), """{"id":"c","at":1,"kind":"assistant","text":"y"}""")
         assertNull(none.item)
+    }
+
+    @Test
+    fun statusObjectActionAndOrchestratorStringActionBothDecode() {
+        val status = json.decodeFromString(
+            dev.taskdesk.mobile.api.ChatEvent.serializer(),
+            """{"id":"s1","at":1,"kind":"status","text":"Out of credits.","action":{"key":"switchAccount"},"item":{"id":"s1","type":"notice","at":1,"status":"completed","tone":"warn","text":"Out of credits.","action":{"key":"switchAccount"}}}""",
+        )
+        assertNull(status.action)
+        assertEquals(ActionKey.SWITCH_ACCOUNT, (status.item as NoticeItem).action?.key)
+
+        val orch = json.decodeFromString(
+            dev.taskdesk.mobile.api.ChatEvent.serializer(),
+            """{"id":"o1","at":2,"kind":"orchestrator","action":"continue","text":"Go on."}""",
+        )
+        assertEquals("continue", orch.action)
     }
 }

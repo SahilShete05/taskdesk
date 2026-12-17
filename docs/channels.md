@@ -73,7 +73,7 @@ Now write to the app in its direct message.
 - Text with formatting (bold, italic, strike, code, links), long answers in several messages.
 - Questions come with buttons; tap one, or answer with a number or in your own words. The buttons go once a choice is taken; a button of a question that is closed already answers nothing.
 - Done reports list the next steps as buttons.
-- Audio clips are written down; photos and files reach the agent as files, and the agent can send pictures and files back.
+- Audio clips are written down; photos and files reach the agent as files, and the agent can send pictures and videos back.
 - The agent reacts to your message with an emoji.
 - Commands: `new` starts a fresh chat, `stop` stops the agent, `help` lists them, as a plain message or as `/taskdesk new|stop|help` (Slack refuses `/new`, so the slash command has the app's name).
 - What you type in the Taskdesk app in the assistant's chat also shows in Slack ("💻 In Taskdesk: …").
@@ -112,7 +112,7 @@ Now write to the bot in its direct message. Write there, not in a server channel
 - Text with formatting (bold, italic, strike, code, links), long answers in several messages.
 - Questions come with buttons; tap one, or answer with a number or in your own words. The buttons go once a choice is taken; a button of a question that is closed already answers nothing.
 - Done reports list the next steps as buttons.
-- Voice messages are written down; photos and files reach the agent as files, and the agent can send pictures and files back.
+- Voice messages are written down; photos and files reach the agent as files, and the agent can send pictures and videos back.
 - "typing…" while the agent works, and the agent reacts to your message with an emoji.
 - Commands: `/new` starts a fresh chat, `/stop` stops the agent, `/help` lists them (slash commands, or the same words as a plain message).
 - What you type in the Taskdesk app in the assistant's chat also shows in Discord ("💻 In Taskdesk: …").
@@ -147,7 +147,7 @@ Now write to the agent's mailbox, or answer its mails.
 
 - Your mail goes to the agent; nothing you wrote is cut. Your own words come first; what is below them (a quoted or forwarded mail, a signature, a P.S. after it) follows as one marked block, so the agent knows it is not the message itself. Only a quote of the agent's own mail in the same thread is left out (it wrote it). Commands and link codes read your own words only. The agent answers in the same thread (`In-Reply-To`, `References`), as plain text.
 - Questions come as a numbered list: answer with the number, or in your own words. Done reports list the next steps the same way.
-- Attachments reach the agent as files (voice messages are written down), and the agent can send pictures and files back as attachments.
+- Attachments reach the agent as files (voice messages are written down), and the agent can send pictures and videos back as attachments.
 - Commands: a mail that only says `new` starts a fresh chat, `stop` stops the agent, `help` lists them.
 - Taskdesk watches the mailbox with IMAP IDLE, so a mail reaches the agent within seconds (a server without IDLE: within 30 s).
 

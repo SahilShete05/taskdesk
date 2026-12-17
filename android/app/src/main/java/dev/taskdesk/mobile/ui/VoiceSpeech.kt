@@ -43,6 +43,7 @@ import dev.taskdesk.mobile.I18n
 import dev.taskdesk.mobile.LanguageAdd
 import dev.taskdesk.mobile.Lang
 import dev.taskdesk.mobile.SettingsTree
+import dev.taskdesk.mobile.SearchMatch
 import dev.taskdesk.mobile.SpeechRules
 import dev.taskdesk.mobile.api.SpeechCleanup
 import dev.taskdesk.mobile.api.SpeechModelRef
@@ -327,7 +328,7 @@ internal fun LanguagesPage(s: SpeechSettings, offline: Boolean, onBack: () -> Un
     val mine = s.prefs.languages.ifEmpty { listOf(app) }
     val offered = SpeechRules.offered(s.status, mine)
     val rows = (offered + mine.filter { it !in offered }).map { LanguageAdd.Row(it, LanguageAdd.nameOf(it), LanguageAdd.native(it)) }
-    val searching = query.isNotBlank()
+    val searching = SearchMatch.terms(query).isNotEmpty()
     val device = android.os.LocaleList.getDefault().let { l -> (0 until l.size()).map { l.get(it).toLanguageTag() } }
     val (suggested, rest) = LanguageAdd.list(if (searching) rows else rows.filter { it.code !in mine }, query, LanguageAdd.suggest(offered, device))
     fun set(next: List<String>) {
@@ -335,55 +336,51 @@ internal fun LanguagesPage(s: SpeechSettings, offline: Boolean, onBack: () -> Un
         scope.launch { s.put(mapOf("languages" to stored, "language" to "auto"), s.prefs.copy(languages = stored)) }
     }
     SettingsPage(tr(SettingsTree.Voice.LANGUAGES), onBack) { pad ->
-        LazyColumn(Modifier.padding(pad).fillMaxSize()) {
-            item {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true, placeholder = { Text(tr("Search languages")) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
-                )
-            }
-            if (!searching) {
-                items(mine, key = { "mine:$it" }) { code ->
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(LanguageAdd.nameOf(code), color = p.ink, modifier = Modifier.weight(1f))
-                        // The last language stays: dictation needs one.
-                        if (mine.size > 1) IconButton(onClick = { set(mine - code) }, enabled = s.ready && !offline) {
-                            Icon(Icons.Filled.Close, tr("Remove {name}", "name" to LanguageAdd.nameOf(code)), tint = p.inkFaint, modifier = Modifier.size(20.dp))
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            SearchField(query, { query = it }, tr("Search languages"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            LazyColumn(Modifier.weight(1f)) {
+                if (!searching) {
+                    items(mine, key = { "mine:$it" }) { code ->
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(LanguageAdd.nameOf(code), color = p.ink, modifier = Modifier.weight(1f))
+                            // The last language stays: dictation needs one.
+                            if (mine.size > 1) IconButton(onClick = { set(mine - code) }, enabled = s.ready && !offline) {
+                                Icon(Icons.Filled.Close, tr("Remove {name}", "name" to LanguageAdd.nameOf(code)), tint = p.inkFaint, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
+                    item {
+                        SetFoot(
+                            if (mine.size == 1) tr("Always transcribed as {lang}. Add a language if you also speak another one.", "lang" to LanguageAdd.nameOf(mine[0]))
+                            else tr("Taskdesk detects which of these languages you speak."),
+                        )
+                    }
                 }
-                item {
-                    SetFoot(
-                        if (mine.size == 1) tr("Always transcribed as {lang}. Add a language if you also speak another one.", "lang" to LanguageAdd.nameOf(mine[0]))
-                        else tr("Taskdesk detects which of these languages you speak."),
-                    )
+                if (suggested.isNotEmpty()) {
+                    item { Head(tr("Suggested")) }
+                    items(suggested, key = { "s:" + it.code }) { r -> LanguageRow(r, r.code in mine, s.ready && !offline, query) { query = ""; set(mine + r.code) } }
                 }
+                item { Head(if (searching) tr("Add a language") else tr("All languages")) }
+                items(rest, key = { "a:" + it.code }) { r -> LanguageRow(r, r.code in mine, s.ready && !offline, query) { query = ""; set(mine + r.code) } }
+                if (searching && rest.isEmpty()) item { SearchEmpty(query, tr("languages"), { query = "" }) }
+                item { NoteRow(s.note) }
+                item { Spacer8() }
             }
-            if (suggested.isNotEmpty()) {
-                item { Head(tr("Suggested")) }
-                items(suggested, key = { "s:" + it.code }) { r -> LanguageRow(r, r.code in mine, s.ready && !offline) { query = ""; set(mine + r.code) } }
-            }
-            item { Head(if (searching) tr("Add a language") else tr("All languages")) }
-            items(rest, key = { "a:" + it.code }) { r -> LanguageRow(r, r.code in mine, s.ready && !offline) { query = ""; set(mine + r.code) } }
-            if (rest.isEmpty() && suggested.isEmpty()) item { SetFoot(tr("No language matches “{q}”.", "q" to query.trim())) }
-            item { NoteRow(s.note) }
-            item { Spacer8() }
         }
     }
 }
 
 /** A language to add, or one that is already yours (found by the search too, shown as Added). */
 @Composable
-private fun LanguageRow(r: LanguageAdd.Row, added: Boolean, enabled: Boolean, add: () -> Unit) {
+private fun LanguageRow(r: LanguageAdd.Row, added: Boolean, enabled: Boolean, query: String, add: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled && !added, onClick = add).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(r.name, color = p.ink, modifier = Modifier.weight(1f))
+        Text(highlighted(r.name, query, searchHitColor()), color = p.ink, modifier = Modifier.weight(1f))
         if (added) {
             Icon(Icons.Filled.Check, null, tint = p.inkFaint, modifier = Modifier.size(16.dp))
             Text(tr("Added"), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, modifier = Modifier.padding(start = 4.dp))
         } else if (r.native.isNotEmpty() && !r.native.equals(r.name, ignoreCase = true)) {
-            Text(r.native, style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+            Text(highlighted(r.native, query, searchHitColor()), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
         }
     }
 }

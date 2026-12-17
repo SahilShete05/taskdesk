@@ -10,6 +10,9 @@
 //   off-token-size    a font size outside the --fs-* scale
 //   off-token-radius  a corner radius outside the --radius-* scale (0, circles and pills are fine)
 //   overflow-x        the page scrolls sideways, or an element sticks out of the window
+//   control-overflow  a button, badge or chip whose text visibly spills out of its box (or clips without ellipsis)
+//   count-shape      a single digit in a non-square count
+//   count-alignment  a clipped or off-centre digit box
 //   mixed-height      controls with a box (button, field, search, segmented, chip) side by side differ in height
 //   js-error          an uncaught error on the page
 //   state-missing     a state's click found nothing (the state no longer opens: fix STATES)
@@ -66,6 +69,7 @@ export const STATES = [
     ['card-multi', 'audit-multi', '.dock [role="checkbox"]'],
     ['card-remind', 'audit-remind', '.dock-reminds button'],
     ['card-done', 'audit-done', '.dock .opt-explain'],
+    ['sched-pill', 'audit-sched', '.sched-pill .sched-strip-stop'],
   ].map(([id, task, sel]) => [id, '#/', [{ until: sel }], `&task=${task}`]),
 ]
 
@@ -122,6 +126,19 @@ function pageChecks(tokens) {
     if (r.width === 0 || r.height === 0) continue
     const cs = getComputedStyle(el)
     if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue
+    // A one-digit Count is square. The cap-height box must stay centred even
+    // inside a tracked heading or a narrow tab. Allow subpixel optical spacing.
+    if (el.classList.contains('count')) {
+      const value = el.querySelector(':scope > .count-value')
+      if (value) {
+        const d = value.getBoundingClientRect()
+        const dx = (d.left + d.right - r.left - r.right) / 2
+        const dy = (d.top + d.bottom - r.top - r.bottom) / 2
+        if (/^\d$/.test(value.textContent) && Math.abs(r.width - r.height) > 0.5) add('count-shape', el, 'one digit must be round')
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5 || d.width > r.width || d.height > r.height)
+          add('count-alignment', el, 'digit box off centre or clipped')
+      }
+    }
     const hasText = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())
     const checks = [['color', hasText], ['backgroundColor', true], ['borderTopColor', parseFloat(cs.borderTopWidth) > 0]]
     for (const [prop, on] of checks) {
@@ -143,6 +160,20 @@ function pageChecks(tokens) {
     }
   }
   if (document.documentElement.scrollWidth > W + 1) out.push({ rule: 'overflow-x', el: 'html', detail: `scrollWidth ${document.documentElement.scrollWidth} > ${W}` })
+  // control-overflow: buttons, badges, chips and pills whose label visibly spills out of their own box (e.g. a fixed
+  // square width left on a text button) or clips without ellipsis.
+  for (const el of document.querySelectorAll('button, a.btn, [role="button"], .btn, .badge, .chip, .chip-btn, .sched-pill')) {
+    if (el.closest('[data-design-audit="skip"], .dg-chip, .dg-box, .dg-bar, .xterm, iframe, webview')) continue
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) continue
+    const cs = getComputedStyle(el)
+    if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue
+    const text = (el.innerText || '').trim()
+    if (!text) continue
+    if (el.scrollWidth > el.clientWidth + 2 && (cs.overflowX === 'visible' || ((el.tagName === 'BUTTON' || el.classList.contains('btn')) && cs.textOverflow !== 'ellipsis'))) {
+      add('control-overflow', el, `${el.scrollWidth} > ${el.clientWidth} (${text.slice(0, 32)})`)
+    }
+  }
   // mixed-height (docs/ui.md rule 1a): controls with a visible box (a border or a fill: buttons, fields, a search
   // box, segmented controls, chips) that stand side by side on one line of a row share one height. Ghost icon
   // buttons have no box and may sit next to any of them; switches, checks and radios are not counted.
@@ -225,12 +256,19 @@ export const DEMO_TASKS = [
       { kind: 'done', summary: 'Re-sent the signed LOA to Telnyx support. Their review window ends **Monday**.', links: [], nextSteps: [{ label: 'Write to their sales contact', kind: 'here', reply: 'Write to the Telnyx sales contact.' }, { label: 'Update the port checklist', kind: 'here', reply: 'Update the port checklist.' }, { label: 'Check Telnyx again Monday', kind: 'remind', at: 'mon 9:00', reply: 'Check the Telnyx ticket again.', description: 'When their review ends, I look at the ticket and go on.' }] },
     ],
   },
+  {
+    id: 'audit-sched', title: 'Monitor deployments', pending: null,
+    workflow: { jobs: [{ id: 'j1', cron: '3-58/5 * * * *', prompt: 'Check deploys', paused: false }] },
+    events: [
+      { kind: 'user', by: 'person', text: 'Check deployments every 5 minutes.' },
+    ],
+  },
 ]
 
 /** Writes DEMO_TASKS into a data folder: tasks.json and one events/<id>.jsonl each. */
 export function seedDemoTasks(data, now = Date.now()) {
   fs.mkdirSync(path.join(data, 'events'), { recursive: true })
-  const tasks = DEMO_TASKS.map((t, i) => ({ id: t.id, title: t.title, cwd: data, model: 'opus', status: 'input', busy: false, pending: t.pending, sessionId: null, autoTurns: 0, costUsd: 0, createdAt: now, updatedAt: now - i * 1000, queue: [], lastMode: 'wait' }))
+  const tasks = DEMO_TASKS.map((t, i) => ({ id: t.id, title: t.title, cwd: data, model: 'opus', status: 'input', busy: false, pending: t.pending, ...(t.workflow ? { workflow: t.workflow } : {}), sessionId: null, autoTurns: 0, costUsd: 0, createdAt: now, updatedAt: now - i * 1000, queue: [], lastMode: 'wait' }))
   fs.writeFileSync(path.join(data, 'tasks.json'), JSON.stringify(tasks))
   for (const t of DEMO_TASKS) {
     const lines = t.events.map((e, j) => JSON.stringify({ id: `${t.id}-${j}`, at: now - (t.events.length - 1 - j) * 60000, ...e }))

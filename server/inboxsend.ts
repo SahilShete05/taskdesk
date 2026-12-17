@@ -140,6 +140,8 @@ export async function createSend(person: string | null, input: Record<string, un
     if (body.mode === 'forward') {
       if (!body.to?.includes('@')) throw new Error('Name who to forward it to.');
     } else if (!body.text?.trim()) throw new Error('Nothing to send: write a reply first.');
+    // The person took everyone out of To: never back to the sender.
+    else if (body.to !== undefined && !body.to.trim()) throw new Error('Name who it goes to.');
   } else {
     const s = inbox.sources.find((x) => x.id === input.source);
     if (!s) throw new Error('No such channel');
@@ -212,6 +214,7 @@ async function giveBack(person: string | null, item: OutItem, error?: string) {
   const t = findThread(person, item.thread);
   if (!t) return;
   const fields: Record<string, unknown> = {};
+  const wasSending = item.body.mode !== 'forward' && t.draft?.state === 'sending';
   // A newer draft stays on failure or cancellation. Restore checks it before requeueing the old text.
   const newer = t.draft?.state === 'ready' && t.draft.text !== item.body.text;
   if (item.body.mode !== 'forward' && item.body.text?.trim() && t.draft?.state !== 'sending' && !newer) fields.draft = item.body.text;
@@ -226,7 +229,8 @@ async function giveBack(person: string | null, item: OutItem, error?: string) {
   try {
     let after = updateThread(person, t.id, fields, 'person');
     // A send that failed shows as the conversation's failed draft ("Not sent: …"), as after a Send that failed.
-    if (error && fields.draft !== undefined) after = markSent(person, t.id, { error });
+    // A send interrupted by a restart still has its draft in "sending": mark that failed with the outbox's error.
+    if (error && (fields.draft !== undefined || wasSending)) after = markSent(person, t.id, { error });
     if ((!item.undo || error) && before.state === 'done' && after.state !== 'done') void Promise.resolve(deps?.mirror?.(person, before, after)).catch(() => {});
   } catch (e) {
     console.error(`[inbox-out] give back ${item.id}: ${(e as Error).message}`);

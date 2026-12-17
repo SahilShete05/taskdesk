@@ -10,6 +10,7 @@
 //   DELETE /api/todos/groups/:id      its to-dos stay, without a group
 import type { Router } from './router.ts';
 import { json, jsonCached, readBody, route } from './router.ts';
+import { getSettings } from '../settings.ts';
 import { addGroup, addTodo, listTodos, removeGroup, removeTodo, updateGroup, updateTodo } from '../todos.ts';
 
 export function register(router: Router) {
@@ -17,6 +18,8 @@ export function register(router: Router) {
     const { parts, method } = route(req, url);
     if (parts[0] !== 'api' || parts[1] !== 'todos') return false;
     const person = ctx.person;
+    // The person turned off agent edits of their to-dos (settings.ts `agentTodos`): an agent may still read them.
+    if (method !== 'GET' && (ctx.actor.kind === 'agent' || !!ctx.via) && getSettings(person).agentTodos === 'off') return json(res, 403, { error: 'This person turned off agent edits of their to-dos (Settings › To-dos › AI agents).' });
     try {
       if (parts.length === 2) {
         // With an ETag (router.ts jsonCached): the phones read it with every list poll and mostly get a 304.

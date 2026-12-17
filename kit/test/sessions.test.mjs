@@ -117,6 +117,26 @@ test('Codex: compressed rollouts (.jsonl.zst) are listed and shown; the list rea
   assert.equal((await showSession('codex', 'hhhhhhhh-8888', { home })).title, 'Tidy the CSS')
 })
 
+test('a session whose first words come late in the file is listed: a screenshot with them, hook output before them', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'td-sessions-'))
+  const [claude, codex] = [path.join(home, '.claude', 'projects', '-a'), path.join(home, '.codex', 'sessions', '2026', '12', '12')]
+  for (const d of [claude, codex]) fs.mkdirSync(d, { recursive: true })
+  const at = new Date().toISOString()
+  const big = 'x'.repeat(300_000)
+  const user = (content) => j({ type: 'user', entrypoint: 'cli', timestamp: at, message: { role: 'user', content } })
+  const work = j({ type: 'assistant', timestamp: at, message: { role: 'assistant', content: big.repeat(3) } })
+  fs.writeFileSync(path.join(claude, 'aaaaaaaa-1111.jsonl'), `${user([{ type: 'image', source: { data: big } }, { type: 'text', text: 'Match this' }])}\n${work}\n`)
+  const hook = j({ type: 'attachment', attachment: { type: 'hook_success', hookEvent: 'SessionStart', stdout: big } })
+  fs.writeFileSync(path.join(claude, 'bbbbbbbb-2222.jsonl'), `${hook}\n${user('Fix the build')}\n${work}\n`)
+  // Codex's terminal writes labels around the picture; later it compresses the file.
+  const content = [{ type: 'input_text', text: '<image name=[Image #1] path="/tmp/a.png">' }, { type: 'input_image', image_url: big }, { type: 'input_text', text: '</image>' }, { type: 'input_text', text: '[Image #1] match that' }]
+  fs.writeFileSync(path.join(codex, 'rollout-x-cccccccc-3333.jsonl.zst'), zlib.zstdCompressSync(Buffer.from([
+    j({ type: 'session_meta', timestamp: at, payload: { id: 'cccccccc-3333', originator: 'codex-tui' } }),
+    j({ type: 'response_item', timestamp: at, payload: { type: 'message', role: 'user', content } }),
+  ].join('\n') + '\n')))
+  assert.deepEqual((await listSessions({ home })).map((s) => s.title).sort(), ['Fix the build', 'Match this', '[Image #1] match that'])
+})
+
 test('Codex rollout names give the thread and the rollout', () => {
   assert.deepEqual(rolloutIds('/s/rollout-2026-12-13T12-35-05-tttttttt-1111.jsonl'), { thread: 'tttttttt-1111', rollout: 'tttttttt-1111' })
   assert.deepEqual(rolloutIds('/s/rollout-2026-12-13T12-35-05-tttttttt-1111_rrrrrrrr-2222.jsonl.zst'), { thread: 'tttttttt-1111', rollout: 'rrrrrrrr-2222' })

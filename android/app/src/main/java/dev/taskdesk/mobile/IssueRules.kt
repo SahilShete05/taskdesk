@@ -223,13 +223,18 @@ object IssueRules {
     fun doneWindowOf(v: String?): String = DONE_WINDOWS.firstOrNull { it.id == v }?.id ?: DEFAULT_DONE_WINDOW
     fun doneWindowMs(v: String?): Double = DONE_WINDOWS.first { it.id == doneWindowOf(v) }.ms
 
-    /** Search (web/issues.ts matches): every word must be in the key, the title, the notes or a label. */
-    fun matches(i: Issue, q: String): Boolean {
-        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return true
-        val hay = "${i.key} ${i.text} ${i.notes.orEmpty()} ${i.labels.joinToString(" ")}".lowercase()
-        return words.all { hay.contains(it) }
-    }
+    /** Settings › To-dos › AI agents (web/issues.ts AGENT_TODO_MODES): what AI agents may do with your own to-dos. */
+    data class AgentTodoMode(val id: String, val name: String, val tip: String)
+    val AGENT_TODO_MODES = listOf(
+        AgentTodoMode("auto", "Automatically", "AI agents add and edit to-dos you need to do on their own"), // i18n-ignore: translated where shown
+        AgentTodoMode("ask", "Only when I ask", "AI agents add or edit your to-dos only when you tell them to or approve it"), // i18n-ignore: translated where shown
+        AgentTodoMode("off", "Never", "AI agents can't add, edit or tick your to-dos"), // i18n-ignore: translated where shown
+    )
+    const val DEFAULT_AGENT_TODOS = "ask"
+    fun agentTodosOf(v: String?): AgentTodoMode = AGENT_TODO_MODES.firstOrNull { it.id == v } ?: AGENT_TODO_MODES[1]
+
+    /** Search (SearchMatch, docs/search.md): every term in the title, the key, the notes or a label, in any order. */
+    fun matches(i: Issue, q: String): Boolean = SearchMatch.matches(listOf(i.text, i.key, i.notes) + i.labels, q)
 
     /** Whether a to-do shows on the To-dos tab at all: never the issues agents do (web/issues.ts forPeople). */
     fun forPeople(i: Issue) = i.assignee != "agent"
@@ -268,9 +273,49 @@ object IssueRules {
         return i.assignee == me || (simple && i.assignee.isNullOrEmpty())
     }
 
+    /** web/issues.ts dropInto / dropFields and web/Issues.tsx dropInCol. */
+    fun moveFields(i: Issue, by: GroupBy, from: String, to: String, name: String, me: String,
+                   rows: List<Issue>, before: String?, order: OrderBy): Map<String, Any?> = buildMap {
+        if (from != to) when (by) {
+            GroupBy.STATUS -> put("status", to)
+            GroupBy.PRIORITY -> put("priority", to.toInt())
+            GroupBy.GROUP -> put("group", to.ifEmpty { null })
+            GroupBy.LABEL -> put("labels", if (to == NO_LABEL) emptyList() else i.labels.filterNot {
+                it.equals(from, true) || it.equals(to, true)
+            } + name)
+            GroupBy.WHO -> when (Lane.valueOf(to)) {
+                Lane.DONE -> put("status", "done")
+                Lane.BACKLOG -> { put("status", "backlog"); put("assignee", null) }
+                Lane.PEOPLE -> {
+                    put("status", if (closed(i) || i.status == "backlog") "todo" else i.status)
+                    put("assignee", i.assignee?.takeUnless { it.isEmpty() || it == "agent" } ?: me)
+                }
+            }
+            GroupBy.NONE -> Unit
+        }
+        if (from == to && by == GroupBy.WHO && to == "DONE") return@buildMap
+        if (order != OrderBy.MANUAL && (by != GroupBy.WHO || from == to)) return@buildMap
+        val others = rows.filterNot { it.id == i.id }
+        val at = others.indexOfFirst { it.id == before }.takeIf { it >= 0 } ?: others.size
+        val prev = others.getOrNull(at - 1)?.order
+        val next = others.getOrNull(at)?.order
+        put("order", when {
+            prev == null -> next?.minus(1) ?: i.order
+            next == null -> prev + 1
+            else -> (prev + next) / 2
+        })
+    }
+
+    /** Only undo fields that changed. Clearing a due date also removes its reminders. */
+    fun previousFields(i: Issue, keys: Set<String>): Map<String, Any?> = mapOf(
+        "title" to i.text, "notes" to i.notes.orEmpty(), "priority" to i.priority, "labels" to i.labels,
+        "group" to i.group, "assignee" to i.assignee, "status" to i.status, "order" to i.order,
+        "due" to i.due, "remind" to i.remind.orEmpty(),
+    ).filterKeys { it in keys || (it == "remind" && "due" in keys) }
+
     /** What shows: the who filter, the group chip (null: all) and the search. */
     fun filter(issues: List<Issue>, who: Who, group: String?, query: String, me: String, team: Boolean = true, simple: Boolean = false): List<Issue> = issues.filter { i ->
-        (group == null || i.group == group) && shownFor(i, who, me, team, simple) && matches(i, query)
+        (group == null || (i.group?.ifEmpty { null } ?: "none") == group) && shownFor(i, who, me, team, simple) && matches(i, query)
     }
 
     /** The To-dos tab's style (the person's `todoStyle`, web/issues.ts todoStyleOf): simple unless "advanced". */

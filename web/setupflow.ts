@@ -14,6 +14,7 @@
 
 export type ScreenId =
   | 'where'
+  | 'own-server'
   | 'host'
   | 'host-key'
   | 'host-plan'
@@ -61,8 +62,10 @@ export function menuTourContext(mac: boolean, onServer: boolean): Ctx {
 
 /** The person's answers. Each screen's forward sets its own answer, so a stale one from a path given up never counts. */
 export type Answers = {
-  /** S1: rent a new server, a server the person has (one command), Taskdesk already on a server (invite link), or only this computer. */
-  where?: 'rent' | 'own' | 'invite' | 'local';
+  /** S1: rent a new server, use a server the person already has, or only this computer. */
+  where?: 'rent' | 'existing' | 'local';
+  /** S2b: on an existing server, whether Taskdesk needs to be installed or is already running. */
+  ownServer?: 'install' | 'invite';
   /** S2: one of the hosting companies Taskdesk rents a server at (`RENT`), or 'other'. */
   host?: string;
   /** S3: "Create the server by hand instead". */
@@ -133,11 +136,23 @@ export const SCREENS: readonly ScreenDef[] = [
     shown: (c) => c.app && !c.onServer,
     next: [
       { to: 'host', when: (_, a) => (a.where ?? 'rent') === 'rent', via: 'Set up a server for me (recommended)' },
-      { to: 'command', when: (_, a) => a.where === 'own', via: 'I already have a server › Taskdesk is not on it yet' },
-      { to: 'invite', when: (_, a) => a.where === 'invite', via: 'I already have a server › Taskdesk is already on it' },
+      { to: 'own-server', when: (_, a) => a.where === 'existing', via: 'I already have a server' },
       { to: 'practice', when: (c, a) => a.where === 'local' && c.canLocal, via: 'Only on this computer', dialog: 'W1 Only on this computer? (Use this computer anyway)' },
     ],
-    choices: (c) => [{ where: 'rent' }, { where: 'own' }, { where: 'invite' }, ...(c.canLocal ? [{ where: 'local' as const }] : [])],
+    choices: (c) => [{ where: 'rent' }, { where: 'existing' }, ...(c.canLocal ? [{ where: 'local' as const }] : [])],
+  },
+  {
+    id: 'own-server',
+    code: 'S2b',
+    phase: 'server',
+    title: 'Is Taskdesk already on your server?', // i18n-ignore
+    primary: 'Continue',
+    shown: (c) => c.app && !c.onServer,
+    next: [
+      { to: 'command', when: (_, a) => (a.ownServer ?? 'install') === 'install', via: 'Taskdesk is not on it yet' },
+      { to: 'invite', when: (_, a) => a.ownServer === 'invite', via: 'Taskdesk is already on it' },
+    ],
+    choices: () => [{ ownServer: 'install' }, { ownServer: 'invite' }],
   },
   {
     id: 'host',
@@ -541,6 +556,7 @@ function treeLines(): string[] {
 
 const SHOWN_DOC: Partial<Record<ScreenId, string>> = {
   where: 'in the desktop app before it has a server',
+  'own-server': 'in the desktop app before it has a server',
   host: 'in the desktop app before it has a server',
   'host-key': 'in the desktop app before it has a server',
   'host-plan': 'in the desktop app before it has a server',
@@ -584,7 +600,8 @@ export const PHONE_WHY_KEYS = Object.keys(PHONE_WHY).map((k) => k.split(':')[0])
  *  their own tables). The web test finds each in the web's wizard; the phone tests in theirs. */
 export const WORDS: Record<ScreenId | 'common', string[]> = {
   common: ['Back', 'Continue'],
-  where: ['Set up a server for me', 'Recommended', 'I already have a server', 'Taskdesk is not on it yet', 'Taskdesk is already on it'],
+  where: ['Set up a new server for me', 'I already have a server'],
+  'own-server': ['Taskdesk is not on the server yet', 'Default', 'Taskdesk is already installed on my server'],
   host: ['Another hosting company'],
   'host-key': ['API key', 'Create the server by hand instead'],
   'host-plan': ['Location', 'Size'],

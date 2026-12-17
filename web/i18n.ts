@@ -160,5 +160,5 @@ export function whenAt(ms: number, nowMs = Date.now()): string {
 export function serverText(s: string): string;
 export function serverText(s: string | undefined): string | undefined;
 export function serverText(s: string | undefined): string | undefined {
-  return s ? serverTextIn(current, s) : s;
+  return s ? keyText(serverTextIn(current, s)) : s;
 }

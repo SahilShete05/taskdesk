@@ -21,7 +21,7 @@ import { activeSecretValue, requestSecret, waitForLogin, getLoginGrant } from '.
 import { readProviderKey } from './tokenstore.ts';
 import { keychainRead, setLocalOnly } from '../kit/lib/secrets.mjs';
 import { mcpTokenOk } from './authz.ts';
-import { checkFor, headersFor } from '../kit/lib/secretcheck.mjs';
+import { checkFor, headersFor, unreachable, verdict } from '../kit/lib/secretcheck.mjs';
 
 // This process is the service: it reads its vaults itself; the kit's functions it imports must never call it back.
 setLocalOnly(true);
@@ -266,13 +266,12 @@ export async function checkSecretNow(person: string, name: string, service = DEF
   let check: { ok: boolean | null; detail: string; at: number };
   if (!value || !c) check = { ok: null, detail: 'No check known for this key', at };
   else {
+    // The same verdict as the kit's `taskdesk secret check` (kit/lib/secretcheck.mjs).
     try {
       const r = await f(c.url, { method: c.method ?? 'GET', headers: headersFor(c, value), ...(c.body ? { body: c.body } : {}), redirect: 'manual', signal: AbortSignal.timeout(15_000) });
-      const j = (await r.json().catch(() => null)) as { ok?: boolean } | null;
-      const ok = c.slack ? r.ok && j?.ok === true : c.forbiddenOk && r.status === 403 ? true : r.status >= 200 && r.status < 300;
-      check = { ok, detail: ok ? `${c.what} accepted it` : `${c.what} refused it (${r.status})`, at };
-    } catch {
-      check = { ok: null, detail: `${c.what} not reachable`, at };
+      check = { ...verdict(c, r.status, await r.json().catch(() => null)), at };
+    } catch (e) {
+      check = { ...unreachable(c, e), at };
     }
   }
   noteSecret(person, found.vault.slug, found.item.id, { check });

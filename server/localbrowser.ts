@@ -470,7 +470,8 @@ export function serveLocalBrowser(req: http.IncomingMessage, res: http.ServerRes
     const token = r.root.token;
     if (doc === 'pdf' || doc === 'docx') {
       fs.closeSync(r.fd);
-      const lib = `${LOCAL_BROWSER_PREFIX}${token}/${LIB_SEGMENT}`;
+      // Below the address it was asked at: the phone apps up to 0.5.0 load nothing outside /preview/.
+      const lib = `${url.pathname.startsWith(LEGACY_PREVIEW_PREFIX) ? LEGACY_PREVIEW_PREFIX : LOCAL_BROWSER_PREFIX}${token}/${LIB_SEGMENT}`;
       return send('text/html', doc === 'pdf' ? pdfPage(name, lib, shim, r.size) : docxPage(name, lib, shim, r.size));
     }
     if (r.size > MAX_DOC) {

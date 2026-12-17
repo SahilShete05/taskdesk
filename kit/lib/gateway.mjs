@@ -64,12 +64,14 @@ const CALL_MS = 15 * 60_000
 export function storeAt(dir, name) {
   if (!validPerson(name) || !fs.existsSync(path.join(dir, 'secrets.json'))) return null
   const logins = path.join(dir, 'gateway-logins.json')
+  const own = path.resolve(dir) === path.resolve(CONFIG_DIR)
   return {
     name,
     dir,
     connectors: () => readJson(path.join(dir, 'connectors.json'), { connectors: {} }).connectors ?? {},
     // GITHUB_APP_TOKEN: the person's GitHub App token (lib/github.mjs), read fresh each call.
-    secret: n => (n === APP_TOKEN_KEY ? appTokenAt(dir) : (readJson(path.join(dir, 'secrets.json'), {})['taskdesk']?.[n] ?? null)),
+    // The gateway's own folder goes through getSecret (the person's vault when linked); other folders (tests) read their file.
+    secret: n => (n === APP_TOKEN_KEY ? appTokenAt(dir) : own ? getSecret(n) : (readJson(path.join(dir, 'secrets.json'), {})['taskdesk']?.[n] ?? null)),
     logins: () => readJson(logins, {}),
     saveLogin(n, entry) {
       const all = readJson(logins, {})

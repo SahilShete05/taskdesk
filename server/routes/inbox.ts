@@ -307,6 +307,8 @@ export async function sendNow(person: string | null, id: string, body: Record<st
     // Attachments too big to go along: the app names them.
     return { status: 200, body: (r.skipped?.length ? { ...sent, skipped: r.skipped } : sent) as unknown as Record<string, unknown> };
   }
+  // As createSend refuses it, for a send that already waited: never back to the sender the person took out of To.
+  if (typeof how.to === 'string' && !how.to.trim()) return { status: 400, body: { error: 'Name who it goes to.' } };
   const { thread, source } = requestSend(person, id, body.text);
   if (sendsInCode(source)) {
     // Gmail and Slack: Taskdesk sends the exact text itself (Slack always as a thread reply), then records it.

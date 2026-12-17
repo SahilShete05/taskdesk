@@ -414,3 +414,16 @@ test('manual account selection ("Use for new chats"): overrides default/autoStar
   assert.deepEqual(r.afterFallback, { agent: 'codex', account: 'codex-2' });
   assert.equal(r.afterUse, null);
 });
+
+test('removing a numbered account drops its folder and never recycles its number', () => {
+  const result = run({}, [CODEX], `
+    const p = await import('./providers.ts');
+    const fs = await import('node:fs');
+    const second = p.addProvider({ kind: 'codex' });
+    const home = p.codexAccountEnv(second.id).CODEX_HOME;
+    fs.writeFileSync(home + '/auth.json', '{}');
+    await p.removeProvider(second.id);
+    console.log(JSON.stringify([fs.existsSync(home), p.addProvider({ kind: 'codex' }).id]));
+  `);
+  assert.deepEqual(result, [false, 'codex-3']);
+});

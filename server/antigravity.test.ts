@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { until } from './testuntil.ts';
-import { Acp, BRIDGE, Updates, allowPermission, guardedPermission, permissionCall, rejectPermission, bridgeServer, parseModels, parseUsage, toolEvent, type AcpPromptResult, type ToolEv } from './antigravity.ts';
+import { Acp, BRIDGE, Updates, agySupportsSteer, isAcpSteerDeclined, allowPermission, guardedPermission, isReadOnlyPermission, permissionCall, readOnlyPermission, rejectPermission, bridgeServer, parseModels, parseUsage, toolEvent, type AcpPromptResult, type ToolEv } from './antigravity.ts';
 
 test('parseModels reads the id and label lines of agy models', () => {
   const out = 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
@@ -29,6 +29,27 @@ test('rejectPermission never allows: reject_once, then reject_always, else cance
   assert.deepEqual(rejectPermission({ options: both.slice(0, 2) }), { outcome: { outcome: 'selected', optionId: 'no-always' } });
   assert.deepEqual(rejectPermission({ options: [{ optionId: 'yes', kind: 'allow_once' }] }), { outcome: { outcome: 'cancelled' } });
   assert.deepEqual(rejectPermission({}), { outcome: { outcome: 'cancelled' } });
+});
+
+test('readOnlyPermission allows local file reads/searches only when readFiles is true, and rejects writes/commands/MCP', () => {
+  const opts = [{ optionId: 'once', kind: 'allow_once' }, { optionId: 'always', kind: 'allow_always' }, { optionId: 'no', kind: 'reject_once' }];
+  const readReq = { toolCall: { name: 'read_file', kind: 'read', rawInput: { Path: '/srv/taskdesk/data/uploads/img.png' } }, options: opts };
+  const grepReq = { toolCall: { _meta: { 'x.ai/tool': { name: 'grep', namespace: 'grok_build' } }, kind: 'search' }, options: opts };
+  const bashReq = { toolCall: { name: 'run_command', kind: 'execute', rawInput: { CommandLine: 'ls' } }, options: opts };
+  const writeReq = { toolCall: { name: 'write_file', kind: 'edit', rawInput: { Path: '/tmp/x' } }, options: opts };
+  const mcpReq = { toolCall: { name: 'mcp_github_get_me', kind: 'read' }, options: opts };
+
+  assert.equal(isReadOnlyPermission(readReq), true);
+  assert.equal(isReadOnlyPermission(grepReq), true);
+  assert.equal(isReadOnlyPermission(bashReq), false);
+  assert.equal(isReadOnlyPermission(writeReq), false);
+  assert.equal(isReadOnlyPermission(mcpReq), false);
+
+  assert.deepEqual(readOnlyPermission(readReq, true), { allowed: true, response: { outcome: { outcome: 'selected', optionId: 'once' } } });
+  assert.deepEqual(readOnlyPermission(readReq, false), { allowed: false, response: { outcome: { outcome: 'selected', optionId: 'no' } } });
+  assert.deepEqual(readOnlyPermission(bashReq, true), { allowed: false, response: { outcome: { outcome: 'selected', optionId: 'no' } } });
+  assert.deepEqual(readOnlyPermission(writeReq, true), { allowed: false, response: { outcome: { outcome: 'selected', optionId: 'no' } } });
+  assert.deepEqual(readOnlyPermission(mcpReq, true), { allowed: false, response: { outcome: { outcome: 'selected', optionId: 'no' } } });
 });
 
 test('toolEvent maps shell, edits, the plan and MCP tools; the taskdesk tools are skipped', () => {
@@ -391,4 +412,38 @@ test("agy's subagent is an Agent step, and its state comes after the step", () =
   const ev = toolEvent({ name: 'invoke_subagent', status: 'completed', rawInput: { Role: 'Check the docs', Prompt: 'Read docs/', TypeName: 'research' }, rawOutput: { output: 'ok' } });
   assert.deepEqual(JSON.parse(ev!.input), { description: 'Check the docs', prompt: 'Read docs/', subagent_type: 'research' });
   assert.equal(ev?.result, 'ok');
+});
+
+test('agySupportsSteer detects Antigravity 1.5.0+ from initialize agentInfo', () => {
+  assert.equal(agySupportsSteer({ agentInfo: { name: 'Antigravity ACP Server', version: '1.5.0' } }), true);
+  assert.equal(agySupportsSteer({ agentInfo: { name: 'Antigravity ACP Server', version: '1.5.21' } }), true);
+  assert.equal(agySupportsSteer({ agentInfo: { name: 'Antigravity ACP Server', version: '2.0.0' } }), true);
+  assert.equal(agySupportsSteer({ agentInfo: { name: 'Antigravity ACP Server', version: '1.4.12' } }), false);
+  assert.equal(agySupportsSteer({ agentInfo: { name: 'Antigravity ACP Server' } }), false);
+  assert.equal(agySupportsSteer(null), false);
+});
+
+test('isAcpSteerDeclined separates steer-busy rejections from auth, quota, and process errors', () => {
+  assert.equal(isAcpSteerDeclined(Object.assign(new Error('Method not found'), { code: -32601 })), true);
+  assert.equal(isAcpSteerDeclined(new Error('Session is busy: active prompt in progress')), true);
+  assert.equal(isAcpSteerDeclined(new Error('Concurrent session/prompt not supported')), true);
+  assert.equal(isAcpSteerDeclined(new Error('Not logged in: authentication required')), false);
+  assert.equal(isAcpSteerDeclined(new Error('RESOURCE_EXHAUSTED: quota exceeded')), false);
+  assert.equal(isAcpSteerDeclined(new Error('Antigravity ended (exit 1)')), false);
+});
+
+test('Updates tracks active tools and fires onStepBoundary when the last tool finishes', () => {
+  let boundaries = 0;
+  const u = new Updates({ text: () => {}, tool: () => {}, context: () => {} });
+  u.onStepBoundary = () => boundaries++;
+  assert.equal(u.busy, false);
+  u.on({ sessionUpdate: 'tool_call', toolCallId: 't1', name: 'run_command', status: 'in_progress', rawInput: { CommandLine: 'ls' } });
+  u.on({ sessionUpdate: 'tool_call', toolCallId: 't2', name: 'run_command', status: 'in_progress', rawInput: { CommandLine: 'pwd' } });
+  assert.equal(u.busy, true);
+  u.on({ sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed' });
+  assert.equal(u.busy, true);
+  assert.equal(boundaries, 0);
+  u.on({ sessionUpdate: 'tool_call_update', toolCallId: 't2', status: 'completed' });
+  assert.equal(u.busy, false);
+  assert.equal(boundaries, 1);
 });

@@ -18,6 +18,7 @@ process.env.TASKDESK_ACCOUNT_USAGE = 'off'; // no calls to Anthropic with the fa
 fs.mkdirSync(process.env.HOME, { recursive: true });
 
 const TOKEN = 'sk-ant-oat01-LocalLocalLocalLocal0123456789_-abcdef'; // private-scan: allow fake token
+const TOKEN2 = 'sk-ant-oat01-SecondSecondSecond0123456789_-abcdef'; // private-scan: allow fake token
 const bin = path.join(root, 'fake-claude');
 fs.writeFileSync(
   bin,
@@ -30,6 +31,7 @@ process.stdin.on('data', (d) => {
   const s = String(d);
   if (s !== '\\r') { buf += s; return; }
   if (buf.trim() === 'good#code-1') { process.stdout.write('\\r\\nToken: ${TOKEN}\\r\\n'); setTimeout(() => process.exit(0), 50); }
+  else if (buf.trim() === 'good#code-2') { process.stdout.write('\\r\\nToken: ${TOKEN2}\\r\\n'); setTimeout(() => process.exit(0), 50); }
   else process.stdout.write('\\r\\nOAuth error: That code wasn\\'t accepted.\\r\\n');
 });
 `,
@@ -93,9 +95,17 @@ test('another flow id, a wrong code, cancel', async () => {
 });
 
 test('switching and removing: the newest account is active, switching goes back', async () => {
+  // Reusing the first account's token under a second email is refused.
+  const dup = await accounts.startAddAccountLocal({ email: 'second@example.com', plan: 'Max' });
+  await waitFor(dup.id, ['url', 'failed']);
+  accounts.addAccountCodeLocal(dup.id, 'good#code-1');
+  const dupEnd = await waitFor(dup.id, ['done', 'failed']);
+  assert.equal(dupEnd.state, 'failed');
+  assert.match(dupEnd.message ?? '', /already used by alex@example\.com/);
+
   const v0 = await accounts.startAddAccountLocal({ email: 'second@example.com', plan: 'Max' });
   await waitFor(v0.id, ['url', 'failed']);
-  accounts.addAccountCodeLocal(v0.id, 'good#code-1');
+  accounts.addAccountCodeLocal(v0.id, 'good#code-2');
   assert.equal((await waitFor(v0.id, ['done', 'failed'])).state, 'done');
   let list = await accounts.listAccounts();
   assert.deepEqual(list.map((a) => [a.email, a.active, a.plan]), [['alex@example.com', false, ''], ['second@example.com', true, 'Max']]);

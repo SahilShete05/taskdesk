@@ -54,3 +54,20 @@ test('no list of sounds yet: empty, and the first add makes it', () => {
   assert.equal(listSounds(data).length, 1);
   fs.rmSync(data, { recursive: true });
 });
+
+test('duplicate sound name or identical audio content is rejected', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'td-sounds-'));
+  const mp3Two = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(200, 1)]);
+  const first = addSound(mp3, 'Chime.mp3', 'alice', data);
+  assert.throws(() => addSound(mp3Two, 'chime.mp3', 'bob', data), /A sound named "Chime" is already there/);
+  assert.throws(() => addSound(mp3, 'Other Name.mp3', 'bob', data), /This sound is already there as "Chime"/);
+  // Legacy entries without sha256 in index.json still trigger content deduplication via on-disk hash.
+  const index = path.join(data, 'sounds', 'index.json');
+  const legacy = JSON.parse(fs.readFileSync(index, 'utf8')).map(({ sha256: _s, ...rest }: Record<string, unknown>) => rest);
+  fs.writeFileSync(index, JSON.stringify(legacy));
+  assert.throws(() => addSound(mp3, 'Third Name.mp3', 'bob', data), /This sound is already there as "Chime"/);
+  assert.equal(addSound(mp3Two, 'Chime 2.mp3', 'bob', data).name, 'Chime 2');
+  assert.equal(listSounds(data).length, 2);
+  assert.ok(first.sha256);
+  fs.rmSync(data, { recursive: true });
+});

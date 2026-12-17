@@ -11,7 +11,7 @@ settings:
     # The version name (CFBundleShortVersionString): package.json's version, on every platform the same (docs/RELEASING.md,
     # "Version names"). Kept equal to package.json (release-lib.test.mjs; promote.mjs raises both); testflight.yml sets it
     # from package.json too. The build number (CURRENT_PROJECT_VERSION) is the counter.
-    MARKETING_VERSION: "0.5.0"
+    MARKETING_VERSION: "0.5.1"
     CURRENT_PROJECT_VERSION: "1"
     # Defaults for a plain `xcodegen generate` without the TASKDESK_* variables: xcodegen leaves an unset ${VAR} as is and
     # Xcode resolves it from these. Without a bundle id the app's Info.plist has no CFBundleIdentifier and Xcode's
@@ -38,6 +38,8 @@ targets:
       # Create my server on the phone (CreateServer.swift): the desktop app's flow as one script for the hidden web
       # view, made by scripts/phonesetup-bundle.mjs. A resource, never compiled (Xcode would put a .js into Compile Sources).
       - path: Taskdesk/phonesetup.bundle.js
+        buildPhase: resources
+      - path: ../web/mobile-pick.js
         buildPhase: resources
       # The demo's sample tasks (Demo.swift), the same file the web, the desktop app and Android read.
       - path: ../web/demo.json
@@ -211,6 +213,8 @@ targets:
     sources:
       - TaskdeskTests
       - path: ../web/view.cases.json  # the same cases as web/view.test.ts
+        buildPhase: resources
+      - path: ../web/search.cases.json  # the one search rule (SearchMatch.swift), the same cases as web/search.test.ts
         buildPhase: resources
       - path: ../web/demo.json  # DemoTests: the demo shows exactly these sample tasks
         buildPhase: resources

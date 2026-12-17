@@ -124,7 +124,7 @@
 }
 .phone .bot-chat-head .chat-actions > .head-compact, .phone .bot-chat-head > .chat-title { display: none; }
 .phone .bot-chat-head .bot-title-toggle { height: 38px; max-width: min(240px, 45cqw); }
-.rim { pointer-events: all; }
+.rim { pointer-events: all; overflow: visible; }
 .rim-gaze, .rim[data-looking] .rim-eyes { display:none; }
 .rim[data-looking] .rim-gaze { display:block; transform:translate(var(--look-x),var(--look-y)); }
 .rim-head, .rim-eyes, .rim-detail { transform-box:fill-box; transform-origin:center; }
@@ -147,9 +147,9 @@
   }
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .rim:hover .rim-head { animation:rim-hop .55s ease-in-out; }
+  .rim:hover .rim-head { animation:rim-hop .55s ease-in-out 2; }
   .srow-face .rim .rim-head { animation-name:none; }
-  .srow-face .rim[data-hopping] .rim-head { animation:rim-hop .55s ease-in-out infinite; }
+  .srow-face .rim[data-hopping] .rim-head { animation:rim-hop .55s ease-in-out 2; }
 }
 @keyframes rim-blink { 43%,49% {transform:scaleY(1)} 46% {transform:scaleY(.08)} }
 @keyframes rim-look { 25% {transform:translate(4px,1px)} 75% {transform:translate(-4px,1px)} }
@@ -158,6 +158,38 @@
 @keyframes rim-detail-bob { 45% {transform:translateY(-2px)} }
 @keyframes rim-coin-turn { 30% {transform:scaleX(.4)} 62% {transform:scaleX(1)} }
 @keyframes rim-leaf-sway { 25% {transform:rotate(-10deg)} 70% {transform:rotate(8deg)} }
+@keyframes bot-zzz-float { 0%, 100% { transform: translate(0, 1.5px); opacity: .45; } 50% { transform: translate(1.5px, -2.5px); opacity: 1; } }
+@keyframes bot-work-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
+@keyframes bot-c-halo { 0% { transform: scale(1); opacity: .7; } 70%, 100% { transform: scale(1.85); opacity: 0; } }
+
+.bot-zzz-1, .bot-zzz-2, .rim-c-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.side .rim-v-c { --badge-bg: var(--sidebar); }
+.phone .side .rim-v-c { --badge-bg: var(--bg); }
+.srow:hover .rim-v-c { --badge-bg: var(--sidebar-hover); }
+.srow.sel:not(.prio, .offer) .rim-v-c { --badge-bg: var(--sidebar-sel); }
+.bot-title-toggle .rim-v-c { --badge-bg: var(--surface); }
+.bot-title-toggle:hover .rim-v-c, .bot-title-toggle[aria-expanded=true] .rim-v-c { --badge-bg: var(--surface-hover); }
+.rim-Asleep.rim-v-c .rim-head { opacity: .82; }
+/* Onboarding-mint Bot palette (Light & Dark): keeps dark eyes/mouth on soft mint faces like the onboarding mascot. */
+.rim-v-c {
+  --rim-c-ring: var(--ink);
+  --rim-c-ink: #18181b; /* design-lint: allow dark eyes/mouth on onboarding mint face */
+  --rim-c-face: #a7f3d0; /* design-lint: allow onboarding mascot mint fill (matches web/Logo.tsx) */
+}
+:where([data-theme="dark"]) .rim-v-c {
+  --rim-c-ring: var(--ink);
+  --rim-c-ink: #18181b; /* design-lint: allow dark eyes/mouth on onboarding mint face */
+  --rim-c-face: #7adba6; /* design-lint: allow dark-mode onboarding mascot mint fill */
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bot-zzz-1 { animation: bot-zzz-float 2.4s ease-in-out infinite; }
+  .bot-zzz-2 { animation: bot-zzz-float 2.4s ease-in-out 0.65s infinite; }
+  .rim-Working.rim-v-c .rim-head { animation: bot-work-bob 1.4s ease-in-out infinite; }
+  .rim-c-halo { animation: bot-c-halo 1.8s ease-out infinite; }
+}
 .bot-settings-section { border-top: 1px solid var(--line); padding-block: 4px; }
 .bot-settings-section .bot-section-toggle { width: 100%; justify-content: flex-start; }
 .bot-section-toggle[aria-expanded=true] > svg:first-child { transform: rotate(180deg); }
@@ -178,9 +210,7 @@
   .goal-card .icon-btn { width:34px; height:34px; }
 }
 .face-glyphs button > svg.rim { width: 56px; height: 56px; }
-.seg button > svg.rim { width: 19px; height: 19px; }
-:is(.seg, .pt-icon) .rim-head > rect:first-child { fill: var(--ink); }
-:is(.seg, .pt-icon) .rim-head > path:first-of-type { stroke: var(--bg); opacity: .25; }
+.seg button > svg.rim { width: 21px; height: 21px; }
 
 .bot-label-row { display: inline-flex; align-items: center; gap: 6px; }
 .bot-select { display: block; width: 100%; }
@@ -523,12 +553,13 @@
   flex: none;
   display: grid;
   place-items: center;
+  --badge-bg: color-mix(in srgb, var(--bento-face, var(--live)) 18%, var(--surface));
   background: radial-gradient(
     120% 120% at 30% 20%,
-    color-mix(in srgb, var(--bento-face, var(--tile-blue)) 26%, var(--surface)),
-    color-mix(in srgb, var(--bento-face, var(--tile-blue)) 10%, var(--surface))
+    color-mix(in srgb, var(--bento-face, var(--live)) 26%, var(--surface)),
+    color-mix(in srgb, var(--bento-face, var(--live)) 10%, var(--surface))
   );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bento-face, var(--tile-blue)) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bento-face, var(--live)) 22%, transparent);
 }
 .bento-avatar-hero { width: 96px; height: 96px; border-radius: calc(var(--radius-bubble) * 2); }
 .bento-p-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
@@ -870,20 +901,6 @@
 .bento-field > label { font-size: var(--fs-xs); font-weight: 500; color: var(--ink-muted); }
 .bento-input-row { display: flex; gap: 8px; align-items: center; }
 .bento-av-hero { align-items: center; gap: 14px; padding: 18px 12px 14px; }
-.bento-swatches { display: flex; gap: 8px; justify-content: center; }
-.bento-sw.btn {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0;
-  background: var(--bento-sw);
-  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / 0.08);
-  transition: transform 200ms var(--bento-spring), box-shadow 150ms;
-}
-.bento-sw.btn:hover { background: var(--bento-sw); transform: scale(1.12); }
-.bento-sw.btn.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--bento-sw); }
 .bento-themes { display: flex; gap: 6px; justify-content: center; }
 .bento-th.btn {
   width: 44px;
@@ -1157,8 +1174,9 @@
   box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(var(--ink-rgb) / 0.04);
 }
 
-/* ================= Bento New Bot Modal (HireBot.tsx) ================= */
-.bento-hire-modal {
+/* ================= Bento New Bot Modal & Inline (HireBot.tsx) ================= */
+.bento-hire-modal,
+.bento-hire-inline {
   --bento-r: 12px;
   --bento-gap: 10px;
   --bento-ok: var(--live);
@@ -1166,8 +1184,6 @@
   --bento-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(var(--ink-rgb) / 0.04), 0 2px 6px -2px rgb(var(--ink-rgb) / 0.04);
   --bento-lift: 0 0 0 1px var(--line-soft), 0 12px 28px -12px rgb(var(--ink-rgb) / 0.22), 0 3px 8px -3px rgb(var(--ink-rgb) / 0.08);
   --bento-spring: cubic-bezier(0.2, 0.9, 0.25, 1.05);
-  width: min(500px, calc(100vw - 24px));
-  height: min(688px, calc(100dvh - 32px));
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1175,6 +1191,17 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.bento-hire-modal {
+  width: min(500px, calc(100vw - 24px));
+  height: min(688px, calc(100dvh - 32px));
+}
+.bento-hire-inline {
+  width: min(540px, 100%);
+  height: min(610px, calc(100dvh - 180px));
+  min-height: 440px;
+  margin: 0 auto;
+  box-shadow: 0 2px 10px -4px rgb(var(--ink-rgb) / 0.08), 0 0 0 1px var(--line-soft);
 }
 @media (prefers-reduced-motion: no-preference) {
   .bento-hire-modal {

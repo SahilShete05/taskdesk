@@ -90,10 +90,10 @@ export const SIGNIN_FAILED = 'Sign in again failed: ';
 /** Why a phone-held account needs the person (its row's line and "Needs you"). */
 export const PHONE_HELD = `Sign in again on the server: its sign-in on your phone works until ${PHONE_ACCOUNTS_UNTIL}`;
 
-export function groupOf(c: { kind: string; keys?: string[]; email?: string; protected?: string }): ConnectorGroup {
+export function groupOf(c: { kind: string; keys?: string[]; email?: string; protected?: string; loginable?: boolean; codeLogin?: boolean }): ConnectorGroup {
   if (c.protected) return 'protected';
   if (c.kind === 'login') return 'login';
-  if (c.email) return 'account';
+  if (c.email || c.loginable || c.codeLogin) return 'account';
   if (c.kind === 'key' || c.keys?.length) return 'key';
   return 'server';
 }
@@ -103,13 +103,17 @@ export function summarize(status: GatewayStatus, secrets: SecretItem[], now = ne
   const connectors: ConnectorRow[] = status.connectors
     .map((c) => {
       const login = c.kind === 'login';
-      // A Google account whose sign-in the kit keeps here (kit/lib/signin.mjs): not signed in (never, or past its
-      // maximum age, when the kit deleted the token) is broken too, and Taskdesk signs it in again (googlesignin.ts).
-      const account = c.loginable === true && !c.protected;
+      // A Google or Microsoft account whose sign-in the kit keeps here (kit/lib/signin.mjs): not signed in (never, or
+      // past its maximum age, when the kit deleted the token) is broken too; Google signs in via googlesignin.ts and
+      // Microsoft with a device code (`codeLogin`, POST /api/logins/device).
+      const google = c.loginable === true && !c.protected;
+      const msCode = c.codeLogin === true && !c.protected;
+      const account = google || msCode;
       // A phone-held account (until PHONE_ACCOUNTS_UNTIL in vault.ts): it still works, but the person signs it in
       // again on the server (`protect move` keeps its name and "Asks you"). Google signs in on its page ("Sign in
       // again"), Microsoft with a code the server gets (`codeLogin`, POST /api/logins/device); both in every app.
       const phone = !!c.protected;
+      const code = msCode || (phone && c.protected === 'microsoft');
       // Sealed to devices of which none is linked now (connseal.ts): nothing opens it, a new sign-in is the way.
       const locked = !!c.locked;
       // Its "Sign in again" failed (googlesignin.ts): the old seal still answers, but the person must see that the new
@@ -124,14 +128,14 @@ export function summarize(status: GatewayStatus, secrets: SecretItem[], now = ne
         ...(failed ? { errorAt: failed.at } : c.errorAt && !phone ? { errorAt: c.errorAt } : {}),
         ...(c.expiresAt ? { expiresAt: c.expiresAt } : {}),
         ...(c.refreshedAt ? { refreshedAt: c.refreshedAt } : {}),
-        ...(account && c.maxAgeDays ? { maxAgeDays: c.maxAgeDays } : {}),
+        ...(google && c.maxAgeDays ? { maxAgeDays: c.maxAgeDays } : {}),
         // An open server (no sign-in needed) can still be signed in, e.g. for a higher rate limit: optional, never broken.
-        canLogin: login || account || c.kind === 'open' || locked || (phone && c.protected === 'google'),
+        canLogin: login || google || c.kind === 'open' || (locked && !code) || (phone && c.protected === 'google'),
         group: groupOf(c),
         ...(c.keys?.length ? { keys: c.keys.map((k) => `${KIT_SERVICE}/${k}`) } : {}),
         ...(c.email ? { email: c.email } : {}),
         ...(c.protected && c.protected !== 'yes' ? { provider: c.protected } : {}),
-        ...(phone && c.protected === 'microsoft' ? { codeLogin: true as const } : {}),
+        ...(code ? { codeLogin: true as const } : {}),
         ...(c.sealed && !locked ? { sealed: true as const } : {}),
         ...(c.unsealing ? { unsealing: true as const } : {}),
         ...levelOf(c, isMultiplayer(), device),
@@ -262,7 +266,7 @@ export function withSeal(status: GatewayStatus, person: string): GatewayStatus {
       if (c.protected) return c;
       const seal = sealOf(person, c.name);
       const locked = seal !== 'sealed' && !!c.sealed;
-      const failed = c.sealed && !locked ? signinFailedOf(person, c.name, c.signedInAt) : null;
+      const failed = !locked && (c.sealed || (c.loginable && !c.signedIn)) ? signinFailedOf(person, c.name, c.signedInAt) : null;
       return { ...c, ...(locked ? { locked: true } : {}), ...(failed ? { signinFailed: failed } : {}), ...(unsealing(person, c.name) ? { unsealing: true } : {}) };
     }),
   };

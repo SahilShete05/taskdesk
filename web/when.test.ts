@@ -254,6 +254,15 @@ test('a yearless February 29 reminder uses the next leap day', () => {
 test('"next weekend" on a Saturday or Sunday skips the weekend under way', () => {
   assert.equal(parseWhen('next weekend', new Date(2026, 10, 21, 8).getTime()), d(2026, 11, 28));
   assert.equal(parseWhen('next weekend', new Date(2026, 10, 22, 8).getTime()), d(2026, 11, 28));
+  // German: "next" and "this" change with the noun (nächstes Wochenende, dieses Wochenende, nächster Freitag).
+  assert.equal(parseWhen('nächstes wochenende', new Date(2026, 10, 21, 8).getTime()), d(2026, 11, 28));
+  assert.equal(parseWhen('dieses wochenende', new Date(2026, 10, 21, 8).getTime()), parseWhen('this weekend', new Date(2026, 10, 21, 8).getTime()));
+  assert.equal(parseWhen('nächster freitag', NOW), parseWhen('next friday', NOW));
+  assert.equal(parseWhen('nächster monat', NOW), parseWhen('next month', NOW));
+  assert.equal(parseWhen('diesen freitag', NOW), parseWhen('this friday', NOW));
+  assert.equal(parseWhen('diese woche', NOW), parseWhen('this week', NOW));
+  assert.notEqual(parseWhen('nächstes wochenende', NOW), null);
+  assert.notEqual(suggestWhen('nächstes wochenende', NOW).length, 0);
 });
 
 test('times and dates', () => {

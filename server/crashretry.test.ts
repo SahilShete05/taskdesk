@@ -138,3 +138,20 @@ test('a failed /compact shows its error: no move to another subscription, no ret
   const { provider, status, pending } = store.getTask(task.id)!;
   assert.deepEqual({ provider, status, pending }, { provider: undefined, status: 'input', pending: 'error' });
 });
+
+// Codex sends its retry notes as `error` events ("Reconnecting... 1/5"), then goes on and completes the turn.
+test('a Codex turn that completed after a dropped connection is no failed turn', async (t) => {
+  codexReady(t);
+  const task = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-fb', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+  t.after(() => { stop(task.id); store.deleteTask(task.id); });
+  fs.writeFileSync(path.join(log, `${unitForTask(task.id)}.events`), [
+    { type: 'thread.started', thread_id: `th-${task.id}` },
+    { type: 'turn.started' },
+    { type: 'error', message: 'Reconnecting... 1/5 (stream disconnected before completion: Transport error)' },
+    { type: 'item.completed', item: { type: 'agent_message', id: 'i1', text: 'All done' } },
+    { type: 'turn.completed', usage: { input_tokens: 1, cached_input_tokens: 0, output_tokens: 1 } },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+  await send(task.id, 'hello', 'wait', 'person', undefined, { person: 'sam' });
+  const cur = store.getTask(task.id)!;
+  assert.deepEqual([cur.provider, cur.pending], ['codex-fb', 'reply'], JSON.stringify(store.getEvents(task.id)));
+});

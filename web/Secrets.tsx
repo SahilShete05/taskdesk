@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api, type SecretLevel, type SecretRow, type SecretsPage as Page } from "./api.ts";
 import { SetTitle } from "./Settings.tsx";
 import type { SettingsId } from "./Settings.tsx";
-import { Badge, Button, Dot, Kbd, Notice, Segmented, SkeletonRows } from "./ui.tsx";
+import { Badge, Button, Dot, Highlight, Kbd, Notice, SearchEmpty, SearchField, Segmented, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { keyAway } from "./surface.tsx";
 import { inOverlay, isTyping } from "./typing.ts";
@@ -89,10 +89,7 @@ export function SecretsPage({ flash, onSection }: { flash: (text: string) => voi
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (keyAway() || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTyping(e)) {
-        if (e.key === "Escape" && document.activeElement === filterRef.current) (e.preventDefault(), e.stopPropagation(), filterRef.current?.blur());
-        return;
-      }
+      if (isTyping(e)) return;
       const at = rows.findIndex((r) => r.id === open);
       const move = (d: number) => {
         e.preventDefault();
@@ -132,7 +129,7 @@ export function SecretsPage({ flash, onSection }: { flash: (text: string) => voi
       )}
       <div className={`sec-split ${wide && detail ? "with-detail" : ""}`}>
         <div className="sec-list">
-          <Input ref={filterRef} className="plain sec-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Filter {n} keys", { n: page?.secrets.length ?? 0 })} aria-label={tr("Filter keys")} data-tip={tr("Filter · /")} spellCheck={false} />
+          <SearchField ref={filterRef} className="sec-filter" size="sm" value={q} onChange={setQ} placeholder={tr("Search API keys")} shortcut="/" />
           {!page && !error && (
             <div className="mgroup">
               <SkeletonRows variant="settings" rows={4} label={tr("Loading…")} leading="icon" trailing="value" />
@@ -144,7 +141,10 @@ export function SecretsPage({ flash, onSection }: { flash: (text: string) => voi
               <div className="mrow muted">{tr("No keys yet. Agents store keys here with “taskdesk secret set”, and connectors ask for theirs.")}</div>
             </div>
           )}
-          {page && rows.length === 0 && page.secrets.length > 0 && <div className="mrow muted">{tr("Nothing matches “{q}”.", { q: q.trim() })}</div>}
+          {page && rows.length === 0 && page.secrets.length > 0 && <SearchEmpty query={q} things={tr("API keys")} onClear={() => {
+            setQ("");
+            filterRef.current?.focus();
+          }} />}
           {page &&
             parts.map((p) => {
               const list = rows.filter((r) => partOf(r) === p.id);
@@ -165,8 +165,8 @@ export function SecretsPage({ flash, onSection }: { flash: (text: string) => voi
                             {(r.title || r.name).charAt(0).toUpperCase()}
                           </span>
                           <span className="sec-names">
-                            <span className="sec-title">{r.title !== r.name ? r.title : r.name}</span>
-                            {(r.title !== r.name || r.service !== "taskdesk") && <span className="sec-sub mono">{r.service === "taskdesk" ? r.name : `${r.service} / ${r.name}`}</span>}
+                            <span className="sec-title"><Highlight text={r.title || r.name} query={q} /></span>
+                            {(r.title !== r.name || r.service !== "taskdesk") && <span className="sec-sub mono"><Highlight text={r.service === "taskdesk" ? r.name : `${r.service} / ${r.name}`} query={q} /></span>}
                           </span>
                           <span className="sec-used">{usedText(r, tr)}</span>
                           <span className="sec-level">{lv ? tr(lv.label) : ""}</span>

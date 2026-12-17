@@ -1,5 +1,24 @@
 import SwiftUI
 
+/// Light, dark or the system's look (Settings › App › Appearance; this device).
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    static let key = "taskdesk.appTheme"
+
+    var id: String { rawValue }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 /// The look of the Mac app (web/styles.css): warm neutrals, black primary, green only for live, red only for errors.
 enum Palette {
     static let bg = Color(hex: 0xFAFAFA, dark: 0x0C0C0E)

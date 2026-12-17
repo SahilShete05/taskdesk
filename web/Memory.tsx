@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type MemoryMode, type MemoryNote, type MemoryNoteMeta, type MemoryState, type MemoryType } from "./api.ts";
 import { SetAdvanced, SetGroup, SetRow, SetTitle } from "./Settings.tsx";
 import { isTyping } from "./typing.ts";
-import { fold } from "./find.ts";
+import { matches } from "./search.ts";
 import { parseDay } from "./calendar.ts";
 import { uiLocale, useT } from "./i18n.ts";
-import { Empty, Segmented, Select, Badge, Button, SkeletonRows } from "./ui.tsx";
+import { Empty, Segmented, Select, Badge, Button, SkeletonRows, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
@@ -31,8 +31,7 @@ const kb = (b: number) => (b < 1024 ? `${b} B` : `${(b / 1024).toFixed(b < 10240
 
 /** The notes that match the search words (all words, in name, description or type) and the type filter, newest first. */
 export function filterNotes(notes: MemoryNoteMeta[], q: string, type: TypeFilter = "all"): MemoryNoteMeta[] {
-  const words = fold(q).split(/\s+/).filter(Boolean);
-  const hit = (n: MemoryNoteMeta) => words.every((w) => fold(`${n.name} ${n.description} ${n.type ?? ""}`).includes(w));
+  const hit = (n: MemoryNoteMeta) => matches([n.name, n.description, n.type], q);
   return notes.filter((n) => (type === "all" || n.type === type) && hit(n)).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 type TypeFilter = MemoryType | "all";
@@ -185,7 +184,7 @@ export function MemoryPage({ flash }: { flash: (text: string) => void }) {
       <SetGroup
         title={q || type !== "all" ? tr("Notes · {n} of {total}", { n: shown.length, total: state.notes.length }) : tr("Notes")}
         tip={`${l.notes} · ${kb(l.bytes)} · ${tr("index {size}", { size: kb(l.indexBytes) })} · ${state.dir}`}
-        actions={<Input ref={searchRef} className="set-input mem-search-input" placeholder={tr("Search notes  /")} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())} aria-label={tr("Search notes")} spellCheck={false} />}
+        actions={<SearchField size="sm" ref={searchRef} className="mem-search-input" placeholder={tr("Search notes")} value={q} onChange={setQ} shortcut="/" />}
       >
         {state.notes.length > NOTES_PAGE && (
           <div className="mrow mem-filter">
@@ -211,9 +210,9 @@ export function MemoryPage({ flash }: { flash: (text: string) => void }) {
             </Button>
           </div>
         )}
-        {shown.length === 0 && <Empty>{state.notes.length ? tr("No note matches.") : tr("No notes yet. Agents save what you tell them to remember, and the nightly run adds what the day taught.")}</Empty>}
+        {shown.length === 0 && (q.trim() ? <SearchEmpty query={q} things={tr("notes")} onClear={() => setQ("")} /> : <Empty>{state.notes.length ? tr("No note matches.") : tr("No notes yet. Agents save what you tell them to remember, and the nightly run adds what the day taught.")}</Empty>)}
         {visible.map((n) => (
-          <NoteRow key={n.name} note={n} open={open === n.name} onToggle={() => setOpen(open === n.name ? null : n.name)} onForget={() => forget(n.name)} onSaved={() => void load()} flash={flash} />
+          <NoteRow key={n.name} note={n} query={q} open={open === n.name} onToggle={() => setOpen(open === n.name ? null : n.name)} onForget={() => forget(n.name)} onSaved={() => void load()} flash={flash} />
         ))}
         {shown.length > visible.length && (
           <div className="mrow mem-more">
@@ -266,7 +265,7 @@ function shortDay(d: Date): string {
   return d.toLocaleDateString(uiLocale(), thisYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
-function NoteRow({ note, open, onToggle, onForget, onSaved, flash }: { note: MemoryNoteMeta; open: boolean; onToggle: () => void; onForget: () => void; onSaved: () => void; flash: (t: string) => void }) {
+function NoteRow({ note, query, open, onToggle, onForget, onSaved, flash }: { note: MemoryNoteMeta; query: string; open: boolean; onToggle: () => void; onForget: () => void; onSaved: () => void; flash: (t: string) => void }) {
   const tr = useT();
   const [full, setFull] = useState<MemoryNote | null>(null);
   const [editing, setEditing] = useState(false);
@@ -287,8 +286,8 @@ function NoteRow({ note, open, onToggle, onForget, onSaved, flash }: { note: Mem
           {tr(note.type ?? "note")}
         </Badge>
         <span className="mem-text">
-          <span className="mem-name">{note.name}</span>
-          <span className="mem-desc">{note.description}</span>
+          <span className="mem-name"><Highlight text={note.name} query={query} /></span>
+          <span className="mem-desc"><Highlight text={note.description} query={query} /></span>
         </span>
         <span className="muted mem-date" title={note.updated ?? new Date(note.mtimeMs).toISOString().slice(0, 10)}>{shortDay(noteDay(note))}</span>
       </CollapsibleTrigger>

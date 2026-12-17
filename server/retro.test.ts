@@ -30,6 +30,20 @@ test('one retro task with the nightly job, made once', () => {
   assert.equal(retroTasks().length, 1);
 });
 
+test('the nightly care job is no forgotten monitor; a monitor next to it still is', async () => {
+  const { activeNonBotJobs, nonBotScheduleNote } = await import('./straycron.ts');
+  ensureRetro();
+  const [t] = retroTasks();
+  assert.ok(t, 'the nightly care task');
+  // No note in the agent's instructions, no ask_user reminder, no turned-back report_done for it (#1572).
+  assert.deepEqual(activeNonBotJobs(t), []);
+  assert.equal(nonBotScheduleNote(t, 'Alice'), '');
+  const watch = { id: 'w1', cron: '*/10 * * * *', prompt: 'Check master CI.', nextRunAt: Date.now() + 60_000, gate: 'exit 1' };
+  assert.deepEqual(activeNonBotJobs({ ...t, workflow: { jobs: [...t.workflow!.jobs, watch] } }).map((j) => j.id), ['w1']);
+  // Only on the nightly care task: the same job on another task still counts.
+  assert.equal(activeNonBotJobs({ ...t, quiet: undefined }).length, 1);
+});
+
 test('a retro task from before the quiet flag gets it', () => {
   const [t] = retroTasks();
   store.updateTask(t.id, { quiet: undefined });

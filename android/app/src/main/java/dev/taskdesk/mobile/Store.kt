@@ -14,6 +14,7 @@ import dev.taskdesk.mobile.api.BugReportsPage
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.api.Folder
 import dev.taskdesk.mobile.api.Issue
+import dev.taskdesk.mobile.api.IssueLabel
 import dev.taskdesk.mobile.api.IssueList
 import dev.taskdesk.mobile.api.Me
 import dev.taskdesk.mobile.api.Model
@@ -91,12 +92,15 @@ class Store(app: Application) : AndroidViewModel(app) {
     val issues = MutableStateFlow<IssueList?>(null)
     private var issuesChecked = false
     /** The To-dos tab's choices, kept on this phone: Mine · Everyone (an old saved Agents reads as Mine), Ordering and
-     *  Grouping (the list's sections, "Who does it" by default; no board on a phone, like Linear's app). */
+     *  Grouping for each layout. */
     val issueView = MutableStateFlow(IssueView(
+        board = prefs.getBoolean("issueBoard", false),
+        hidden = prefs.getStringSet("issueHidden", emptySet()).orEmpty(),
         who = IssueRules.Who.of(prefs.getString("issueWho", null)),
         order = runCatching { IssueRules.OrderBy.valueOf(prefs.getString("issueOrder", null) ?: "") }.getOrDefault(IssueRules.OrderBy.PRIORITY),
         desc = prefs.getBoolean("issueDesc", false),
-        groupBy = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.WHO),
+        listGrouping = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.STATUS),
+        boardGrouping = runCatching { IssueRules.GroupBy.valueOf(prefs.getString("issueBoardGrouping", null) ?: "") }.getOrDefault(IssueRules.GroupBy.WHO),
     ))
     val bots = MutableStateFlow<List<BotStats>>(emptyList())
     val accounts = MutableStateFlow<List<AccountUsage>>(emptyList())
@@ -201,14 +205,25 @@ class Store(app: Application) : AndroidViewModel(app) {
     /** Who the phone acts as, for the team rules (single-user until /api/me answers). */
     val viewer: Viewer get() = Viewer.of(me.value)
 
-    enum class Tab { TASKS, BOTS, TODOS, ISSUES, SETTINGS }
+    enum class Tab { TASKS, BOTS, TODOS, ISSUES, INBOX, SETTINGS }
+    val inboxChannels = MutableStateFlow(false)
+    fun openInboxChannels() {
+        if (!personal.value.inboxOn) return
+        inboxChannels.value = true
+        setTab(Tab.INBOX)
+    }
     data class LoginReturn(val name: String, val ok: Boolean, val error: String?, val at: Long = System.currentTimeMillis())
     /** Display (web/issues.ts): Mine · Everyone, Ordering with its direction and the Grouping of the list's sections. */
     data class IssueView(
         val who: IssueRules.Who, val order: IssueRules.OrderBy = IssueRules.OrderBy.PRIORITY,
         val desc: Boolean = false,
-        val groupBy: IssueRules.GroupBy = IssueRules.GroupBy.WHO,
-    )
+        val listGrouping: IssueRules.GroupBy = IssueRules.GroupBy.STATUS,
+        val boardGrouping: IssueRules.GroupBy = IssueRules.GroupBy.WHO,
+        val board: Boolean = false,
+        val hidden: Set<String> = emptySet(),
+    ) {
+        val groupBy get() = if (board) boardGrouping else listGrouping
+    }
     /** `why` and `projectId`: a new task that did not start (`waitingDrafts`), with its error and project. */
     data class Shared(val text: String, val uris: List<Uri>, val why: String? = null, val projectId: String? = null)
     /** `task`: the report is about it; `offer`: an offered report (an offer card's "See it first"). */
@@ -223,7 +238,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             Tab.ISSUES -> loadIssues()
             Tab.SETTINGS -> { loadMe(); loadUsage(); loadBugReports(); loadTeam() }
             Tab.BOTS -> loadBots()
-            Tab.TASKS -> Unit
+            Tab.INBOX, Tab.TASKS -> Unit
         }
     }
 
@@ -460,7 +475,8 @@ class Store(app: Application) : AndroidViewModel(app) {
         SavedServers.setCurrent(ctx, id)
         servers.value = SavedServers.list(ctx)
         currentServer.value = id
-        browserChecked = false; hasBrowser.value = false; issuesChecked = false; issues.value = null; if (tab.value == Tab.BOTS || tab.value == Tab.ISSUES) tab.value = Tab.TASKS
+        browserChecked = false; hasBrowser.value = false; issuesChecked = false; issues.value = null; if (tab.value in setOf(Tab.BOTS, Tab.ISSUES, Tab.INBOX)) tab.value = Tab.TASKS
+        inboxChannels.value = false
         openTask.value = null
         pairing.value = next
         tasks.value = if (next != null) cache.tasks() else emptyList()
@@ -607,6 +623,8 @@ class Store(app: Application) : AndroidViewModel(app) {
             reportTimeZone(p, api)
             listEtag = etag
             if (got != null) {
+                // Once the server lists a task this phone started, it is no longer starting.
+                got.forEach { starting.remove(it.id) }
                 // Archived tasks stay only when this run loaded them in pages (an old saved list may have stale ones).
                 val list = TaskListMerge.loaded(if (archiveStarted) tasks.value.filter { it.id !in starting } else emptyList(), got)
                 tasks.value = withStarting(list)
@@ -619,7 +637,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             val list = tasks.value
             // The open chat's news is seen: mark it read with every load, not only when it opened (#1106).
             openTask.value?.let { id -> list.firstOrNull { it.id == id }?.takeIf { Unread.seeOpen(it, viewer.person ?: "", id in starting) }?.let { markSeen(it, false) } }
-            openTask.value?.takeIf { it !in starting || list.any { t -> t.id == it } }?.let { id ->
+            openTask.value?.takeIf { NewTaskRules.canRead(it, starting.keys) }?.let { id ->
                 // A notification can outlive the task's place on the active list. Ask for that one task
                 // before loading its chat, so an archived task still has a title and working controls.
                 if (list.none { it.id == id }) {
@@ -708,6 +726,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun reply(text: String, askId: String? = null, files: List<Uri> = emptyList(), voice: ByteArray? = null, failed: (String) -> Unit = {}) {
         val p = pairing.value ?: return
         val id = openTask.value ?: return
+        val serverId = currentServer.value
         if (text.isBlank() && files.isEmpty() && voice == null) return
         // A voice message goes through the outbox: kept until Taskdesk has it, also while offline or across a restart.
         if (voice != null && files.isEmpty()) { VoiceOutbox.send(ctx, id, voice, text, askId); return }
@@ -726,8 +745,14 @@ class Store(app: Application) : AndroidViewModel(app) {
                 refreshNow()
             } catch (e: Exception) {
                 if (e !is ApiException) ErrorLog.add("Reply failed", e)
-                error.value = e.message
-                failed(text)
+                if (currentServer.value == serverId) {
+                    error.value = e.message
+                    failed(text)
+                } else if (serverId != null) {
+                    // The old composer's callback writes live preferences, which now belong to another server.
+                    runCatching { ServerFiles.restoreReply(ctx, serverId, id, text) }
+                        .onFailure { ErrorLog.add("Could not restore reply", it) }
+                }
             } finally {
                 sending.value = false
             }
@@ -769,6 +794,58 @@ class Store(app: Application) : AndroidViewModel(app) {
     /** The model's options of a task (reasoning, speed, …): the whole set of picks, {} = the model's defaults. */
     fun setTraits(id: String, traits: Map<String, kotlinx.serialization.json.JsonPrimitive>) {
         action(id, "traits", mapOf("traits" to traits))
+    }
+
+    /** Automatic's mode for this task only (`economy`, `balanced`, `quality`; POST /api/tasks/:id/route-mode). */
+    fun setRouteMode(id: String, mode: String) {
+        tasks.value = tasks.value.map { if (it.id == id && it.route != null) it.copy(route = it.route.copy(mode = mode)) else it }
+        action(id, "route-mode", mapOf("mode" to mode))
+    }
+
+    /** Continues a limited chat on another ready provider (POST /api/tasks/:id/model with model ""). */
+    fun continueOn(id: String, offer: dev.taskdesk.mobile.api.LimitOffer, done: (Boolean) -> Unit) {
+        act(id, "model", mapOf("provider" to offer.id, "model" to "")) { ok ->
+            if (ok) toast.value = Toast(tr("Switched to {name}", "name" to offer.name))
+            done(ok)
+        }
+    }
+
+    /** Linear issues mentioned in this chat (GET /api/tasks/:id/linear). */
+    suspend fun linearIssues(id: String): List<dev.taskdesk.mobile.api.LinearIssue> {
+        val p = pairing.value?.takeUnless { it.isDemo } ?: return emptyList()
+        return runCatching { Api(p).linearIssues(id) }.getOrDefault(emptyList())
+    }
+
+    /** Ready providers offered to continue a limited chat (GET /api/providers?offersFor=...). */
+    suspend fun limitOffers(provider: String?, away: Boolean): List<dev.taskdesk.mobile.api.LimitOffer> {
+        val p = pairing.value?.takeUnless { it.isDemo } ?: return emptyList()
+        return runCatching { Api(p).limitOffers(provider, away) }.getOrDefault(emptyList())
+    }
+
+    /** The latest unanswered, unclosed question card of a priority task, for Quick answer on the heads-up banner. */
+    suspend fun openAskOf(taskId: String): Pair<String, String?>? {
+        val p = pairing.value ?: return null
+        val evs = runCatching { Api(p).events(taskId) }.getOrNull() ?: return null
+        for (i in evs.lastIndex downTo 0) {
+            val e = evs[i]
+            if (e.kind == "ask" && e.answered != true && e.closed == null) return e.id to e.question
+            if (e.kind == "done" || e.kind == "error") return null
+        }
+        return null
+    }
+
+    /** Sends a quick answer directly from the priority heads-up banner (web/Peek.tsx). */
+    suspend fun quickAnswer(t: TaskItem, text: String, askId: String): String? {
+        val p = pairing.value ?: return tr("Offline")
+        return try {
+            Api(p).reply(t.id, text, mode = "continue", askId = askId)
+            laterHeadsUp()
+            toast.value = Toast(tr("Sent to {title}.", "title" to t.title))
+            refresh()
+            null
+        } catch (e: Exception) {
+            e.message ?: tr("Could not send")
+        }
     }
 
     /** False until the first model list answered (or failed): an empty picker before it means "still loading". */
@@ -896,6 +973,11 @@ class Store(app: Application) : AndroidViewModel(app) {
         var made: dev.taskdesk.mobile.api.TodoGroup? = null
         todoCall { made = it.addTodoGroup(name.trim()) }.invokeOnCompletion { viewModelScope.launch { done(made) } }
     }
+    fun editTodoGroup(g: dev.taskdesk.mobile.api.TodoGroup, name: String, color: String) = todoCall { api ->
+        api.editTodoGroup(g.id, name, color)
+        toast.value = Toast(tr("Saved"), undo = { todoCall { it.editTodoGroup(g.id, g.name, g.color) } })
+    }
+
     fun deleteTodoGroup(id: String) = todoCall { it.deleteTodoGroup(id) }
 
     /** The to-do being handed to an agent right now (its row's key or its issue's id; one at a time). */
@@ -938,7 +1020,9 @@ class Store(app: Application) : AndroidViewModel(app) {
     fun setIssueView(v: IssueView) {
         issueView.value = v
         prefs.edit().putString("issueWho", v.who.name).putString("issueOrder", v.order.name)
-            .putBoolean("issueDesc", v.desc).putString("issueGrouping", v.groupBy.name).apply()
+            .putBoolean("issueBoard", v.board).putStringSet("issueHidden", v.hidden)
+            .putBoolean("issueDesc", v.desc).putString("issueGrouping", v.listGrouping.name)
+            .putString("issueBoardGrouping", v.boardGrouping.name).apply()
     }
 
     fun loadIssues() {
@@ -987,16 +1071,85 @@ class Store(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val api = Api(p)
-            try { api.editIssue(i.key, fields); then?.invoke() } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            try {
+                api.editIssue(i.id, fields)
+                then?.invoke()
+                issueUndo(api, tr("Saved")) { api.editIssue(i.id, IssueRules.previousFields(i, fields.keys)) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
             readIssues(api)
         }
     }
 
     /** Swipe or tick: done, with Undo (back to the status it had). */
     fun issueDone(i: Issue) {
-        val was = i.status
         editIssue(i, mapOf("status" to "done"))
-        toast.value = Toast(tr("{key} done", "key" to i.key), undo = { editIssue(i.copy(status = "done"), mapOf("status" to was)) })
+    }
+
+    private fun issueUndo(api: Api, message: String, action: suspend () -> Unit) {
+        toast.value = Toast(message, undo = {
+            viewModelScope.launch {
+                try { action() } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+                readIssues(api)
+            }
+        })
+    }
+
+    fun deleteIssue(i: Issue) {
+        val api = Api(pairing.value ?: return)
+        if (offline.value) return
+        viewModelScope.launch {
+            try {
+                api.deleteIssue(i.id)
+                issueUndo(api, tr("Deleted “{text}”", "text" to i.text.take(40))) { api.restoreIssue(i.id) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            readIssues(api)
+        }
+    }
+
+    fun changeTag(before: IssueLabel?, name: String?, color: String?) {
+        val api = Api(pairing.value ?: return)
+        val list = issues.value ?: return
+        if (offline.value) return
+        if (name != null && list.labels.any { it != before && it.name.equals(name, true) }) {
+            toast.value = Toast(tr("This tag already exists."))
+            return
+        }
+        viewModelScope.launch {
+            try {
+                if (name == null && before != null) {
+                    val members = list.issues.filter { before.name in it.labels }.map { it.id }.toSet()
+                    api.deleteIssueLabel(before.name)
+                    issueUndo(api, tr("Tags")) {
+                        api.setIssueLabel(before.name, before.color, null)
+                        api.issues().issues.filter { it.id in members && before.name !in it.labels }.forEach {
+                            api.editIssue(it.id, mapOf("labels" to it.labels + before.name))
+                        }
+                    }
+                } else if (name != null) {
+                    val saved = api.setIssueLabel(name, color, before?.name)
+                    issueUndo(api, tr("Tags")) {
+                        if (before == null) api.deleteIssueLabel(saved.name)
+                        else api.setIssueLabel(before.name, before.color, saved.name)
+                    }
+                }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+            readIssues(api)
+        }
+    }
+
+    fun newIssueGroup(name: String, select: (String) -> Unit) {
+        val api = Api(pairing.value ?: return)
+        if (offline.value) return
+        viewModelScope.launch {
+            try {
+                val existing = issues.value?.groups?.firstOrNull { it.name.equals(name.trim(), true) }
+                if (existing != null) { select(existing.id); return@launch }
+                val g = api.addIssueGroup(name.trim())
+                readIssues(api)
+                select(g.id)
+                issueUndo(api, tr("New group")) { api.removeIssueGroup(g.id) }
+            } catch (e: Exception) { toast.value = Toast(e.message ?: tr("Not saved")) }
+        }
     }
 
     /** A new to-do (the + button). */
@@ -1008,7 +1161,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             try {
                 val i = api.addIssue(body)
                 readIssues(api)
-                toast.value = Toast(if (body["tidy"] == true) tr("{key} added: an agent files and labels it", "key" to i.key) else tr("{key} added", "key" to i.key))
+                issueUndo(api, if (body["tidy"] == true) tr("{key} added: an agent files and labels it", "key" to i.key) else tr("{key} added", "key" to i.key)) { api.deleteIssue(i.id) }
             } catch (e: Exception) {
                 toast.value = Toast(e.message ?: tr("Not added"))
             }
@@ -1506,6 +1659,7 @@ class Store(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val page = Api(p).archive(if (first) null else archiveCursor)
+                if (p != pairing.value) return@launch
                 archiveStarted = true
                 tasks.value = TaskListMerge.some(tasks.value, page.tasks)
                 archiveCursor = page.next
@@ -1551,7 +1705,7 @@ class Store(app: Application) : AndroidViewModel(app) {
      * text and files back to New task and says "Not started". A voice task goes through the voice outbox
      * (`newVoiceTask`). `provider`/`model`: the picked model ("auto": Automatic; null: the default).
      */
-    fun newTask(prompt: String, cwd: String, place: String?, provider: String? = null, model: String? = null, files: List<Uri> = emptyList(), voice: ByteArray? = null, incognito: Boolean = false, traits: Map<String, kotlinx.serialization.json.JsonPrimitive>? = null, projectId: String? = null, done: () -> Unit) {
+    fun newTask(prompt: String, cwd: String, place: String?, provider: String? = null, model: String? = null, files: List<Uri> = emptyList(), voice: ByteArray? = null, incognito: Boolean = false, traits: Map<String, kotlinx.serialization.json.JsonPrimitive>? = null, projectId: String? = null, repeatCron: String? = null, done: () -> Unit) {
         val p = pairing.value ?: return
         if ((prompt.isBlank() && voice == null && files.isEmpty()) || (cwd.isBlank() && !incognito)) return
         val project = projectId?.takeIf { !incognito }
@@ -1573,7 +1727,7 @@ class Store(app: Application) : AndroidViewModel(app) {
             try {
                 val api = Api(p)
                 val paths = files.map { upload(api, it) }
-                api.newTask(Attachments.compose(text, paths), cwd, place, provider = provider, model = model, id = id, incognito = incognito, traits = traits, projectId = project)
+                api.newTask(Attachments.compose(text, paths), cwd, place, provider = provider, model = model, id = id, incognito = incognito, traits = traits, projectId = project, repeatCron = repeatCron)
                 starting.remove(id)
                 refreshNow()
             } catch (e: Exception) {

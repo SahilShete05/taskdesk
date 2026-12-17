@@ -30,6 +30,15 @@
       "ids": ["b"]
     },
     {
+      "name": "quoted phrase matches a title across extra whitespace",
+      "query": "„tax invoice“",
+      "tasks": [
+        { "id": "a", "title": "Tax   invoice" },
+        { "id": "b", "title": "Invoice for tax" }
+      ],
+      "ids": ["a"]
+    },
+    {
       "name": "search with only spaces lists everything",
       "query": "   ",
       "tasks": [

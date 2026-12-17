@@ -15,11 +15,10 @@ object ShareTargets {
         return tasks.filter { matches(it.title, it.cwd, want) }.map { it.id }
     }
 
-    fun words(query: String): List<String> = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun words(query: String): List<String> = SearchMatch.terms(query)
 
     fun matches(title: String, cwd: String?, want: List<String>): Boolean {
         val folder = cwd.orEmpty().split('/').lastOrNull { it.isNotEmpty() }.orEmpty()
-        val hay = "$title $folder".lowercase()
-        return want.all { hay.contains(it) }
+        return SearchMatch.matchesTerms(listOf(title, folder), want)
     }
 }

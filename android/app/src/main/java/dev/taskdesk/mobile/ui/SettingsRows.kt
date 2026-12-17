@@ -146,15 +146,14 @@ internal fun DefaultFolderRow(s: PersonalSettings, folders: (suspend () -> List<
             title = { Text(tr(SettingsTree.Behavior.DEFAULT_FOLDER)) },
             text = {
                 Column {
-                    OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search folders, or type a path")) }, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done))
+                    SearchField(q, { q = it }, tr("Search folders, or type a path"))
                     LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                         if (q.isBlank()) item { FolderPick(tr("No default folder"), null, current == null) { pick(null) } }
                         items(rows, key = { (if (it.typed) "t:" else "f:") + it.path }) { r ->
                             if (r.typed) FolderPick(tr("Use {path}", "path" to r.path), null, false) { pick(r.path) }
-                            else FolderPick(r.path.trimEnd('/').substringAfterLast('/'), r.path + if (r.recent) " · " + tr("Recent") else "", r.path == current) { pick(r.path) }
+                            else FolderPick(r.path.trimEnd('/').substringAfterLast('/'), r.path + if (r.recent) " · " + tr("Recent") else "", r.path == current, query = q) { pick(r.path) }
                         }
-                        if (rows.isEmpty() && q.isNotBlank()) item { Text(tr("No folder matches."), color = LocalPalette.current.inkFaint, modifier = Modifier.padding(8.dp)) }
+                        if (rows.isEmpty() && q.isNotBlank()) item { SearchEmpty(q, tr("folders"), { q = "" }) }
                     }
                 }
             },
@@ -165,12 +164,12 @@ internal fun DefaultFolderRow(s: PersonalSettings, folders: (suspend () -> List<
 }
 
 @Composable
-private fun FolderPick(title: String, sub: String?, on: Boolean, onClick: () -> Unit) {
+private fun FolderPick(title: String, sub: String?, on: Boolean, query: String = "", onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.ink, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(highlighted(title, query, searchHitColor()), color = p.ink, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(highlighted(sub, query, searchHitColor()), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (on) Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(18.dp))
     }

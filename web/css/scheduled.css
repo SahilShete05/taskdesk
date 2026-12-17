@@ -19,16 +19,40 @@
 .rp-sum { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--ink-muted); }
 .rp-sum.bad { color: var(--danger); }
 
-/* The Scheduled page: one row per schedule; its buttons stay in view (no hover needed). */
+/* The Scheduled page: a table, one row per schedule. Columns Job (its state as a mark: a dot while it runs, a pause
+   icon when paused, the needs-you mark), Schedule (hidden when narrow), Next, Last (an icon: check reported, minus
+   nothing new, x failed, and the time; the report in the tooltip) and a menu with the row's actions. Chat, owner and
+   place are in the job name's tooltip. */
 .sch-top { display: flex; justify-content: flex-end; padding: 2px 4px 8px; }
 .sch-top .btn { display: inline-flex; align-items: center; gap: 6px; }
 .sch-top .btn svg { width: 14px; height: 14px; }
+.sch-list { container: sched / inline-size; }
+.sch-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 128px 92px; column-gap: 12px; align-items: center; }
+.sch-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-2xs); font-weight: 600; color: var(--ink-muted); }
+.sch-head .sch-cols { flex: 1; min-width: 0; padding: 0 6px 0 10px; }
+.sch-head .sch-job { padding-left: 24px; }
+.sch-more-sp { flex: none; width: 28px; }
+.sch-row { min-height: 44px; }
+.sch-row + .sch-row, .sch-head + .sch-row { box-shadow: 0 -0.5px 0 var(--line); }
+.tp-main.sch-cols { display: grid; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+.tp-main.sch-cols > :first-child { margin-top: 0; }
 .sch-row.sel { background: var(--surface-hover); box-shadow: inset 2px 0 0 var(--ink-muted); }
 .sch-row.paused .tp-title { color: var(--ink-muted); }
-.sch-when { color: var(--ink); font-weight: 500; }
-.sch-runs { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--fs-xs); color: var(--ink-muted); min-width: 0; }
-.sch-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.sch-runs .bad { color: var(--danger); }
-.sch-acts { flex: none; display: flex; align-items: center; gap: 2px; }
+.sch-job { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sch-mark { flex: none; width: 16px; height: 20px; display: grid; place-items: center; }
+.sch-job .tp-title { min-width: 0; }
+.sch-sched, .sch-next, .sch-ago { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--ink-muted); }
+.sch-row.paused .sch-next { color: var(--ink-faint); }
+.sch-last { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--ink-muted); }
+.sch-ico { flex: none; display: grid; place-items: center; width: 16px; height: 16px; color: var(--ink-muted); }
+.sch-ico svg { width: 14px; height: 14px; }
+.sch-ico.warn { color: var(--warn); }
+.sch-last.ok .sch-ico { color: var(--live); }
+.sch-last.bad .sch-ico, .sch-last.bad .sch-ago { color: var(--danger); }
+.sch-acts { flex: none; width: 28px; display: flex; align-items: center; justify-content: center; position: relative; }
 .sch-acts .icon-btn svg { width: 15px; height: 15px; }
-.phone .sch-row { flex-wrap: wrap; }
+.sch-anchor { position: absolute; inset: 0; pointer-events: none; }
+@container sched (max-width: 560px) {
+  .sch-cols { grid-template-columns: minmax(0, 1fr) 96px 76px; column-gap: 8px; }
+  .sch-sched { display: none; }
+}

@@ -108,10 +108,9 @@
     "text": "Waiting for room: the server is busy. This task starts by itself as soon as the server or your computer has room (on the server after 10 min at the latest), or start it now on the server (Start now in the chat)."
    },
    "item": {
-    "labelKey": "Waiting for room: {reason}. This task starts by itself as soon as the server or your computer has room (on the server after {n} min at the latest), or start it now on the server (Start now in the chat).",
+    "labelKey": "Waiting for room: {reason}.",
     "labelVars": {
-     "reason": "the server is busy",
-     "n": "10"
+     "reason": "the server is busy"
     },
     "labelSubs": {
      "reason": {
@@ -121,8 +120,8 @@
     "icon": "clock",
     "tone": "info"
    },
-   "en": "Waiting for room: the server is busy. This task starts by itself as soon as the server or your computer has room (on the server after 10 min at the latest), or start it now on the server (Start now in the chat).",
-   "de": "Wartet auf Platz: der Server ist ausgelastet. Dieser Chat startet von selbst, sobald der Server oder dein Computer Platz hat (auf dem Server spätestens nach 10 Min.), oder starte ihn jetzt auf dem Server (Jetzt starten im Chat)."
+   "en": "Waiting for room: the server is busy.",
+   "de": "Wartet auf Platz: der Server ist ausgelastet."
   },
   {
    "name": "a dropped message: a warning",
@@ -209,15 +208,15 @@
     "by": "system"
    },
    "item": {
-    "labelKey": "The {engine} process stopped unexpectedly. Check where you stopped and continue.",
+    "labelKey": "{engine} restarted.",
     "labelVars": {
      "engine": "Claude Code"
     },
     "icon": "retry",
     "tone": "retry"
    },
-   "en": "The Claude Code process stopped unexpectedly. Check where you stopped and continue.",
-   "de": "Der Claude Code-Prozess hat unerwartet angehalten. Prüfe, wo du aufgehört hast, und mach weiter."
+   "en": "Claude Code restarted.",
+   "de": "Claude Code neu gestartet."
   },
   {
    "name": "Taskdesk's long prompt: no key, info",
@@ -259,12 +258,12 @@
     "by": "system"
    },
    "item": {
-    "labelKey": "The Taskdesk service restarted while you were working. Check where you stopped and continue.",
+    "labelKey": "Service restarted.",
     "icon": "retry",
     "tone": "retry"
    },
-   "en": "The Taskdesk service restarted while you were working. Check where you stopped and continue.",
-   "de": "Der Taskdesk-Dienst wurde neu gestartet, während du gearbeitet hast. Prüfe, wo du aufgehört hast, und mach weiter."
+   "en": "Service restarted.",
+   "de": "Dienst neu gestartet."
   },
   {
    "name": "a refused tool",

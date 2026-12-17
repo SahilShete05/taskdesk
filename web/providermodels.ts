@@ -1,7 +1,7 @@
 // Pure rules for editing a provider's pinned models ("Models shown first in the model picker"):
 // display names from the provider's model catalog, ordering, toggling, search and custom IDs.
 // Mirrored in ios/Taskdesk/ProviderWizard.swift and android/.../ProviderWizardRules.kt.
-import { score } from './modelpicker.ts';
+import { score, terms } from './search.ts';
 
 export type CatalogModel = { id: string; label?: string };
 
@@ -54,8 +54,7 @@ export function filterProviderCatalog(
 ): { id: string; label: string; selected: boolean }[] {
   const picked = new Set(selected);
   const items = catalog.filter((m) => m.id.trim().length > 0);
-  const needle = query.trim().toLowerCase();
-  if (!needle) {
+  if (!terms(query).length) {
     // Unselected models first so the picker immediately shows models that can be added instead of repeating the pinned list above.
     const unselected = items.filter((m) => !picked.has(m.id));
     const already = items.filter((m) => picked.has(m.id));
@@ -65,15 +64,14 @@ export function filterProviderCatalog(
       selected: picked.has(m.id),
     }));
   }
-  const words = needle.split(/\s+/);
   return items
     .map((m, i) => {
       const label = m.label?.trim() || m.id;
-      const s = score(words, [label, m.id], picked.has(m.id));
+      const s = score([label, m.id], query);
       return { id: m.id, label, selected: picked.has(m.id), i, s };
     })
     .filter((h): h is { id: string; label: string; selected: boolean; i: number; s: number } => h.s !== null)
-    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .sort((a, b) => a.s - b.s || Number(b.selected) - Number(a.selected) || a.i - b.i)
     .slice(0, limit)
     .map(({ id, label, selected: isSelected }) => ({ id, label, selected: isSelected }));
 }

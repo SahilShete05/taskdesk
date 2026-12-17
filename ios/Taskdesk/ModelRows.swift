@@ -82,25 +82,9 @@ enum ModelRows {
         return cur?.id ?? providers.first?.id ?? fav
     }
 
-    /// How well a model matches a search: lower is better, nil = no match (web `score`).
-    static func score(_ words: [String], _ fields: [String], fav: Bool) -> Int? {
-        var total = 0
-        let all = fields.joined(separator: " ").lowercased()
-        for w in words {
-            var best: Int?
-            for (i, f) in fields.enumerated() {
-                let s = f.lowercased()
-                guard let r = s.range(of: w) else { continue }
-                let at = s.distance(from: s.startIndex, to: r.lowerBound)
-                let before: Character? = at > 0 ? s[s.index(before: r.lowerBound)] : nil
-                let v = (s == w ? 0 : at == 0 ? 10 : before.map { " \t\n-_./:".contains($0) } == true ? 20 : 30) + i * 2
-                if best == nil || v < best! { best = v }
-            }
-            if best == nil && !all.contains(w) { return nil }
-            total += best ?? 40
-        }
-        if fields.first?.lowercased() == words.joined(separator: " ") { total -= 1000 }
-        return total - (fav ? 24 : 0)
+    /// Shared search score first, with favorite models first among equally relevant results.
+    static func score(_ query: String, _ fields: [String?], fav: Bool) -> Int? {
+        SearchMatch.score(fields, query).map { $0 * 2 + (fav ? 0 : 1) }
     }
 
     static func rows(models: [Model], providers: [Provider], favs: [Pick], recents: [Pick] = [], tab: String, q: String, open: Set<String>, auto: Bool, current: Pick) -> [Row] {
@@ -117,19 +101,17 @@ enum ModelRows {
             let d = m.isDefault == true || (m.id.isEmpty && defaults.contains(m.provider))
             return Row(kind: "model", provider: m.provider, id: m.id, label: label, isDefault: d ? true : nil)
         }
-        let needle = q.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !needle.isEmpty {
-            let words = needle.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        if !SearchMatch.terms(q).isEmpty {
             func name(_ id: String) -> String { providers.first { $0.id == id }?.name ?? id }
             let hits = list.enumerated()
                 .compactMap { i, m -> (Model, Int, Int)? in
-                    guard let s = score(words, [m.label ?? "", m.id, name(m.provider), kindOf(m.provider) ?? ""], fav: isFav(m.provider, m.id)) else { return nil }
+                    guard let s = score(q, [m.label, m.id, name(m.provider), kindOf(m.provider)], fav: isFav(m.provider, m.id)) else { return nil }
                     return (m, i, s)
                 }
                 .sorted { $0.2 != $1.2 ? $0.2 < $1.2 : $0.1 < $1.1 }
                 .prefix(60)
                 .map { row($0.0) }
-            let autoRow = auto && "automatic auto".contains(needle) ? [Self.auto] : []
+            let autoRow = auto && SearchMatch.matches(["Automatic", "auto"], q) ? [Self.auto] : []
             // A typed id the lists do not have: on the provider in view (or the current model's), never Claude.
             let target: String? = tab != fav && tab != "claude" ? tab : current.provider != "claude" && ids.contains(current.provider) ? current.provider : nil
             let raw = q.trimmingCharacters(in: .whitespacesAndNewlines)

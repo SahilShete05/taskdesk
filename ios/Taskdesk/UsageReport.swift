@@ -51,6 +51,9 @@ struct UsageSummary: Codable {
     var otherAgents: [String]?
     var actual: Breakdown?
     var plansPending: Bool?
+    /// The vendors whose plans are still being read (server routes/usage.ts `plansLoading`): their subscriptions are
+    /// missing from this answer, so their rows, the totals and the paid splits show as loading.
+    var plansLoading: [String]?
 
     func showing(actual showActual: Bool) -> Self {
         guard let actual else { return self }
@@ -77,6 +80,30 @@ struct UsageSummary: Codable {
 /// The page's words and numbers, the same rules as web/Usage.tsx.
 enum UsageReport {
     static let vendorName: [String: String] = ["claude": "Anthropic", "openai": "OpenAI", "google": "Google"]
+    /// The vendor of a provider kind's plans (web `VENDOR_OF`).
+    static let vendorOf: [String: String] = ["claude": "claude", "codex": "openai", "antigravity": "google"]
+    /// The row of a vendor whose plans are still being read and that has no row yet (web `VENDOR_ROW`).
+    static let vendorRow: [String: (kind: String, label: String)] = ["claude": ("claude", "Claude"), "openai": ("codex", "OpenAI Codex"), "google": ("antigravity", "Google Antigravity")]
+
+    /// The vendors whose plans are still being read, in Actual cost (List price needs no plans): until they are in, their
+    /// rows, the totals and everything split by what was paid show as loading instead of numbers without them.
+    static func waiting(_ s: UsageSummary, actual: Bool) -> Set<String> {
+        guard actual else { return [] }
+        // Older servers only flag the whole lookup. Mask costs, but add no speculative provider rows.
+        if s.plansLoading == nil && s.plansPending == true { return Set(vendorRow.keys) }
+        return Set(s.plansLoading ?? [])
+    }
+
+    /// A provider row whose cost is not known yet.
+    static func loading(_ p: UsageSummary.Provider, waiting: Set<String>) -> Bool {
+        vendorOf[p.kind].map { waiting.contains($0) } ?? false
+    }
+
+    /// The vendors still being read that have no row yet: a loading row each, in the vendors' order.
+    static func loadingRows(_ s: UsageSummary, waiting: Set<String>) -> [(kind: String, label: String)] {
+        guard s.plansLoading != nil else { return [] }
+        return ["claude", "openai", "google"].filter { v in waiting.contains(v) && !(s.providers ?? []).contains { vendorOf[$0.kind] == v } }.compactMap { vendorRow[$0] }
+    }
     /// How many tasks show before "Show more".
     static let tasksFirst = 5
 
@@ -124,8 +151,9 @@ enum UsageReport {
     /// Claude accounts without a known plan. Empty when all is well: then the page shows no note.
     static func planNotes(_ s: UsageSummary) -> [String] {
         let fees = s.fees ?? []
+        let loading = waiting(s, actual: true)
         var used: [String] = []
-        for f in fees where !used.contains(f.vendor ?? "claude") { used.append(f.vendor ?? "claude") }
+        for f in fees where !used.contains(f.vendor ?? "claude") && !loading.contains(f.vendor ?? "claude") { used.append(f.vendor ?? "claude") }
         var notes = used.filter { s.plans?[$0]?.error != nil }.map { v in
             tr("Plan prices can't be read from {source} right now ({error}). {vendor} subscriptions don't count until an update fixes it.", ["source": s.plans?[v]?.source ?? v, "error": s.plans?[v]?.error ?? "", "vendor": vendorName[v] ?? v])
         }
@@ -133,7 +161,7 @@ enum UsageReport {
             guard let p = s.plans?[v], p.stale == true, let at = p.fetched else { continue }
             notes.append(tr("Prices from {date}, the pricing page could not be read ({source}). {vendor} subscriptions count at the last known prices.", ["date": dateText(at), "source": p.source, "vendor": vendorName[v] ?? v]))
         }
-        if planUnknown(s, kind: "claude") {
+        if !loading.contains("claude") && planUnknown(s, kind: "claude") {
             notes.append(s.feesEditable == true
                 ? tr("Anthropic doesn't tell Taskdesk the plan of some Claude accounts. Pick it for each, so the page knows what you pay.")
                 : tr("Anthropic doesn't tell Taskdesk the plan of some Claude accounts. An admin can pick it here."))
@@ -357,34 +385,72 @@ struct UsageReportView: View {
     }
 
     @ViewBuilder private func content(_ s: UsageSummary) -> some View {
-        let notes = actual && s.plansPending != true ? UsageReport.planNotes(s) : []
+        let notes = actual ? UsageReport.planNotes(s) : []
+        let waiting = UsageReport.waiting(s, actual: actual)
+        let provisional = !waiting.isEmpty
+        // Could not be read in time (the error line says so, with Retry): unknown, no longer loading.
+        let stalled = provisional && error != nil
         ReportGroup(title: actual ? tr(U.whatYouPay) : tr("Value at API prices"), note: notes.isEmpty ? nil : notes.joined(separator: " ")) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(UsageReport.money(actual ? s.total.paid : s.total.cost))
-                    .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
-                if actual {
+                if stalled {
+                    Text("–").font(.largeTitle.weight(.bold)).foregroundStyle(Palette.inkMuted)
+                } else if provisional {
+                    Skeleton(width: 140, height: 34, radius: 8)
+                } else {
+                    Text(UsageReport.money(actual ? s.total.paid : s.total.cost))
+                        .font(.largeTitle.weight(.bold).monospacedDigit()).foregroundStyle(Palette.ink)
+                }
+                if provisional {
+                    if !stalled { ShimmerText(tr("Reading the subscription plans…")) }
+                    Text(tr("Pay per use {perUse}", ["perUse": UsageReport.money(s.total.perUse ?? s.total.paid)]))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.ink)
+                } else if actual {
                     Text(tr("Plans {plans} + pay per use {perUse}", ["plans": UsageReport.money(s.total.subscriptions ?? 0), "perUse": UsageReport.money(s.total.perUse ?? s.total.paid)]))
                         .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.ink)
                     if s.actual == nil {
                         Text(tr("At pay-per-token API prices this work would cost {cost}.", ["cost": UsageReport.money(s.total.cost)]))
                             .font(.subheadline).foregroundStyle(Palette.inkMuted)
                     }
-                    if s.plansPending == true && error == nil {
-                        Text(tr("Updating subscription costs…")).font(.footnote).foregroundStyle(Palette.inkMuted)
-                    }
                 }
             }
         }
-        if let providers = s.providers, !providers.isEmpty {
+        let loadingRows = UsageReport.loadingRows(s, waiting: waiting)
+        if !(s.providers ?? []).isEmpty || !loadingRows.isEmpty {
             ReportGroup(title: tr(U.byProvider)) {
-                ForEach(providers) { p in
-                    ProviderRow(p: p, unknown: actual && s.plansPending != true && UsageReport.planUnknown(s, kind: p.kind))
-                    if p.kind == "claude" {
+                ForEach(s.providers ?? []) { p in
+                    let rowLoading = UsageReport.loading(p, waiting: waiting)
+                    ProviderRow(p: p, unknown: actual && !rowLoading && UsageReport.planUnknown(s, kind: p.kind), loading: rowLoading, barLoading: provisional, stalled: stalled)
+                    if p.kind == "claude" && !rowLoading {
                         ForEach(UsageReport.editable(s)) { f in PlanPick(fee: f, plans: s.plans?["claude"]?.list ?? []) { await load() } }
                     }
                 }
+                ForEach(loadingRows, id: \.kind) { r in LoadingProviderRow(kind: r.kind, label: r.label, stalled: stalled) }
             }
         }
+        if provisional {
+            if !stalled {
+                ReportGroup(title: tr(U.perDay)) { SkeletonBarChart(height: 120) }
+                if !UsageReport.people(s).isEmpty {
+                    ReportGroup(title: tr(U.perPerson)) { SkeletonRows(count: min(UsageReport.people(s).count, 4), label: tr("Reading the subscription plans…"), meta: false, leading: .circle, trailing: .value) }
+                }
+                if !UsageReport.tasks(s, all: false).isEmpty {
+                    ReportGroup(title: tr(U.perTask)) { SkeletonRows(count: UsageReport.tasks(s, all: false).count, label: tr("Reading the subscription plans…"), meta: false, trailing: .value) }
+                }
+            }
+        } else {
+            breakdown(s)
+        }
+        NavigationLink { AIModelsView() } label: {
+            Text(tr("Limits are on AI providers ›")).font(.subheadline).foregroundStyle(Palette.inkMuted)
+        }
+        if let other = s.otherAgents, !other.isEmpty {
+            Text(tr("Not counted: {agents}. They report no usage.", ["agents": other.joined(separator: ", ")]))
+                .font(.caption).foregroundStyle(Palette.inkFaint)
+        }
+    }
+
+    /// Per day, per person and per task: in Actual cost they include the subscriptions, so they show only once all plans are in.
+    @ViewBuilder private func breakdown(_ s: UsageSummary) -> some View {
         if let days = s.perDay, days.contains(where: { $0.cost > 0 }) {
             let tip = actual && s.actual != nil
                 ? tr("Subscription fees are allocated by recorded usage. Fees without matching usage appear as unassigned.")
@@ -423,13 +489,6 @@ struct UsageReportView: View {
                         .font(.subheadline).tint(Palette.inkMuted)
                 }
             }
-        }
-        NavigationLink { AIModelsView() } label: {
-            Text(tr("Limits are on AI providers ›")).font(.subheadline).foregroundStyle(Palette.inkMuted)
-        }
-        if let other = s.otherAgents, !other.isEmpty {
-            Text(tr("Not counted: {agents}. They report no usage.", ["agents": other.joined(separator: ", ")]))
-                .font(.caption).foregroundStyle(Palette.inkFaint)
         }
     }
 
@@ -501,6 +560,12 @@ private struct ShareBar: View {
 private struct ProviderRow: View {
     let p: UsageSummary.Provider
     let unknown: Bool
+    /// Its plans are still being read: its cost is not known yet.
+    var loading = false
+    /// Another provider's cost is not known yet, so no share is.
+    var barLoading = false
+    /// The plans could not be read: unknown, no shimmer.
+    var stalled = false
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             ProviderLogo(key: p.kind, size: 16)
@@ -512,13 +577,46 @@ private struct ProviderRow: View {
                     Badge(UsageReport.paidAs(p))
                     Spacer(minLength: 4)
                     if unknown { Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(Palette.warn).accessibilityLabel(tr("Plan unknown")) }
-                    Text(UsageReport.cost(p)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)
+                    if loading && stalled {
+                        Text("–").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.inkMuted)
+                    } else if loading {
+                        Skeleton(width: 52, height: 13)
+                    } else {
+                        Text(UsageReport.cost(p)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.ink)
+                    }
                 }
-                if p.paidAs != "local" { ShareBar(share: p.share, color: Palette.provider(p.kind)) }
+                if p.paidAs != "local" {
+                    if (loading || barLoading) && !stalled { Skeleton(height: 6, radius: 3) }
+                    else if !loading && !barLoading { ShareBar(share: p.share, color: Palette.provider(p.kind)) }
+                }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(tr("{share} of the total", ["share": UsageReport.pct(p.share)]))
+        .accessibilityValue(stalled ? tr("Subscription costs are still unavailable.") : loading || barLoading ? tr("Reading the subscription plans…") : tr("{share} of the total", ["share": UsageReport.pct(p.share)]))
+    }
+}
+
+/// A provider whose plans are still being read and that has no row yet: its mark and name, the cost loading.
+private struct LoadingProviderRow: View {
+    let kind: String
+    let label: String
+    var stalled = false
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            ProviderLogo(key: kind, size: 16)
+                .frame(width: 28, height: 28)
+                .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if stalled { Text("–").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.inkMuted) } else { Skeleton(width: 52, height: 13) }
+                }
+                if !stalled { Skeleton(height: 6, radius: 3) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(stalled ? tr("Subscription costs are still unavailable.") : tr("Reading the subscription plans…"))
     }
 }
 

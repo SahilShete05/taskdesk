@@ -20,6 +20,8 @@ export const DM_MAX = 40
 export const IMG_MAX_N = 12
 export const IMG_MAX_BYTES = 1_500_000
 const MAX_TEXT = 40_000
+// Slack's named attachment colors: Slack documents only the names, these are the hex values commonly used for them.
+const SLACK_COLORS = new Map([['good', '#2eb886'], ['warning', '#daa038'], ['danger', '#a30200']])
 
 /** A message's link in Slack (pure). A reply in a thread links into that thread. */
 export function permalink(teamUrl, channel, ts, threadTs) {
@@ -36,20 +38,25 @@ export function channelInfo(c, fallbackId) {
   return { id: c.id, kind: c.is_private || c.is_group ? 'private' : 'channel', name: c.name ?? c.id }
 }
 
+/** The words an attachment shows: pretext, title and its body, which is `fallback` when it has no `text` (as in viewMessage). */
+function attachmentWords(a) {
+  return `${a.pretext ?? ''} ${a.title ?? ''} ${a.text || a.fallback || ''}`
+}
+
 /** The user ids a message names: its author, mentions in the text and attachments, and who reacted (pure). */
 export function userIds(m) {
   const ids = new Set()
   if (m.user) ids.add(m.user)
   for (const x of String(m.text ?? '').matchAll(/<@([UW][A-Z0-9]+)/g)) ids.add(x[1])
   for (const r of m.reactions ?? []) for (const u of r.users ?? []) ids.add(u)
-  for (const a of m.attachments ?? []) for (const x of String(`${a.pretext ?? ''} ${a.title ?? ''} ${a.text ?? ''}`).matchAll(/<@([UW][A-Z0-9]+)/g)) ids.add(x[1])
+  for (const a of m.attachments ?? []) for (const x of attachmentWords(a).matchAll(/<@([UW][A-Z0-9]+)/g)) ids.add(x[1])
   return ids
 }
 
 /** The :shortcodes: a message uses, in its text and its reactions (pure; skin tones dropped). */
 export function emojiNames(m) {
   const out = new Set()
-  const text = [m.text, ...(m.attachments ?? []).map(a => `${a.pretext ?? ''} ${a.title ?? ''} ${a.text ?? ''}`)].join(' ')
+  const text = [m.text, ...(m.attachments ?? []).map(attachmentWords)].join(' ')
   for (const x of String(text).matchAll(/:([a-z0-9_+'-]{1,100}):/gi)) out.add(x[1].toLowerCase())
   for (const r of m.reactions ?? []) out.add(String(r.name).split('::')[0])
   for (const n of [...out]) if (n.startsWith('skin-tone-')) out.delete(n)
@@ -102,7 +109,7 @@ export function viewMessage(m, me, teamUrl, channel) {
     attachments: (m.attachments ?? [])
       .slice(0, 5)
       .map(a => ({
-        ...(a.color ? { color: /^#?[0-9a-f]{3,8}$/i.test(a.color) ? `#${String(a.color).replace(/^#/, '')}` : undefined } : {}),
+        ...(a.color ? { color: SLACK_COLORS.get(a.color) ?? (/^#?[0-9a-f]{3,8}$/i.test(a.color) ? `#${String(a.color).replace(/^#/, '')}` : undefined) } : {}),
         ...(a.author_name ? { author: String(a.author_name).slice(0, 200) } : {}),
         ...(a.pretext ? { pretext: String(a.pretext).slice(0, 2000) } : {}),
         ...(a.title ? { title: String(a.title).slice(0, 500) } : {}),

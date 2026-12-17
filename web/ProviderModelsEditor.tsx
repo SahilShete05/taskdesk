@@ -4,7 +4,6 @@
 import { useMemo, useState, type ButtonHTMLAttributes } from 'react';
 import type { Model } from './api.ts';
 import { Button as UiButton } from './components/ui/button.tsx';
-import { Input } from './components/ui/input.tsx';
 import { useT } from './i18n.ts';
 import { I } from './icons.tsx';
 import {
@@ -15,7 +14,7 @@ import {
   providerModelLabel,
   toggleProviderModel,
 } from './providermodels.ts';
-import { SkeletonRows } from './ui.tsx';
+import { Highlight, SearchEmpty, SearchField, SkeletonRows } from './ui.tsx';
 
 function Btn(props: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <UiButton type="button" variant={null} size={null} {...props} />;
@@ -98,34 +97,17 @@ export function ProviderModelsEditor({
         <div className="pme-empty">{tr('No pinned models yet. Pick models below to show them first.')}</div>
       )}
 
-      <div className="pme-search">
-        <span className="pme-search-ic" aria-hidden="true">
-          <I.search />
-        </span>
-        <Input
-          className="pme-search-in"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && customId) {
-              e.preventDefault();
-              addCustom();
-            } else if (e.key === 'Escape' && query) {
-              e.preventDefault();
-              e.stopPropagation();
-              setQuery('');
-            }
-          }}
-          placeholder={tr('Search models or type an ID…')}
-          aria-label={tr('Search models or type an ID…')}
-          spellCheck={false}
-        />
-        {query && (
-          <Btn className="pme-search-clear" aria-label={tr('Clear')} onClick={() => setQuery('')}>
-            <I.close />
-          </Btn>
-        )}
-      </div>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && customId && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            addCustom();
+          }
+        }}
+        placeholder={tr('Search models, or type a model id')}
+      />
 
       {loading && catalog.length === 0 ? (
         <div className="pme-catalog pme-catalog-loading">
@@ -148,8 +130,8 @@ export function ProviderModelsEditor({
                   {m.selected ? <I.check /> : null}
                 </span>
                 <span className="pme-names">
-                  <span className="pme-name">{m.label}</span>
-                  {showId && <span className="pme-id">{m.id}</span>}
+                  <span className="pme-name"><Highlight text={m.label} query={query} /></span>
+                  {showId && <span className="pme-id"><Highlight text={m.id} query={query} /></span>}
                 </span>
               </Btn>
             );
@@ -165,9 +147,8 @@ export function ProviderModelsEditor({
             </Btn>
           )}
           {filtered.length === 0 && !customId && (
-            <div className="pme-none">
-              {query.trim() ? tr('No matching models.') : tr('Type a model ID above to add one.')}
-            </div>
+            query.trim() ? <SearchEmpty query={query} things={tr('models')} onClear={() => setQuery('')} />
+              : <div className="pme-none">{tr('Type a model ID above to add one.')}</div>
           )}
         </div>
       )}

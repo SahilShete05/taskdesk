@@ -350,7 +350,7 @@ struct ServerUpdatesSections: View {
         var parts: [String] = []
         if let u, u.installed {
             if u.admin == true {
-                parts.append(tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 45 minutes") + ". " + (ServerInfo.channels.first { $0.id == ServerInfo.channelId(u.channel) }?.tip ?? ""))
+                parts.append(tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 15 minutes") + ". " + (ServerInfo.channels.first { $0.id == ServerInfo.channelId(u.channel) }?.tip ?? ""))
             } else {
                 parts.append(u.admins?.isEmpty == false ? tr("{admins} can change the channel and automatic updates.", ["admins": u.admins!.joined(separator: ", ")]) : tr("An admin of the server can change the channel and automatic updates."))
             }

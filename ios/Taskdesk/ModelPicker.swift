@@ -10,11 +10,17 @@ struct ModelPicker: View {
     let current: ModelRows.Pick
     /// The picks of the model's options so far (a task's `traits`, or New task's).
     var picked: ModelOptions.Traits? = nil
+    /// Automatic's mode for this task (`economy`, `balanced`, `quality`), when routing is on.
+    var autoMode: String? = nil
+    /// The person's default Automatic mode (Settings › AI providers › Automatic choice prefers).
+    var personMode: String = "balanced"
     let api: API
     /// The tab to open on instead of the usual one (the simulator shots' `-demoModelTab`).
     var startTab: String? = nil
     /// The model's options changed (the whole set of picks; the `traits` task action).
     var onTraits: (ModelOptions.Traits) -> Void = { _ in }
+    /// Automatic's mode changed for this task (the `route-mode` task action).
+    var onAutoMode: ((String) -> Void)? = nil
     let onPick: (_ provider: String, _ model: String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var models: [ModelItem]?
@@ -27,6 +33,10 @@ struct ModelPicker: View {
     @State private var open: Set<String> = []
     /// The picks shown in the options bar: the task's, then every change here at once.
     @State private var traits: ModelOptions.Traits?
+    /// Automatic's mode picked here while the sheet is open.
+    @State private var pickedAutoMode: String?
+    /// The person's default Automatic mode fetched from `/api/settings/personal`.
+    @State private var loadedPersonMode: String?
 
     /// A task's model as the picker shows it (Automatic while its routing is on).
     static func current(of task: TaskItem) -> ModelRows.Pick {
@@ -48,8 +58,31 @@ struct ModelPicker: View {
         let list = models.map { ModelRows.Model(provider: $0.provider, id: $0.id, label: $0.label, isDefault: $0.isDefault) }
         return ModelRows.rows(models: list, providers: shown, favs: favs, recents: recents, tab: tab ?? ModelRows.fav, q: q, open: open, auto: true, current: here)
     }
-    /// The options of the task's model (Reasoning, Speed, Ultracode, …), from its row of `GET /api/models`.
-    private var options: [ModelOptions.Descriptor] { Self.options(models ?? [], here) }
+    private static let routeModeId = "routeMode"
+    private static func routeModeDescriptor(personMode: String) -> ModelOptions.Descriptor {
+        let choices: [(id: String, label: String, tip: String)] = [
+            ("economy", "Economy", "More chats on the fast model, Low or Medium effort (never High)"), // i18n-ignore: translated where shown
+            ("balanced", "Balanced", "The fast model only when sure; Low, Medium (preferred for standard tasks) or High effort"), // i18n-ignore: translated where shown
+            ("quality", "Quality", "Every chat on the strong model, Medium or High effort (never Low)"), // i18n-ignore: translated where shown
+        ]
+        return ModelOptions.Descriptor(
+            id: routeModeId,
+            label: "Mode", // i18n-ignore: translated where shown
+            description: nil,
+            type: "select",
+            options: choices.map { ModelOptions.Choice(id: $0.id, label: $0.label, description: $0.tip, isDefault: $0.id == personMode ? true : nil) },
+            promptInjectedValues: nil,
+            role: "reasoning"
+        )
+    }
+
+    private var autoCol: Bool { here.provider == "auto" && onAutoMode != nil }
+    private var activePersonMode: String { loadedPersonMode ?? personMode }
+
+    /// The options of the task's model (Reasoning, Speed, Ultracode, …), or Automatic's Mode when routing is on.
+    private var options: [ModelOptions.Descriptor] {
+        autoCol ? [Self.routeModeDescriptor(personMode: activePersonMode)] : Self.options(models ?? [], here)
+    }
 
     /// The options of a model (from its row of `GET /api/models`); none for Automatic and the default model.
     static func options(_ models: [ModelItem], _ current: ModelRows.Pick) -> [ModelOptions.Descriptor] {
@@ -58,7 +91,7 @@ struct ModelPicker: View {
         let m = mine.first { $0.id == current.model } ?? (current.model.isEmpty ? mine.first { $0.isDefault == true } : nil)
         return m?.options ?? []
     }
-    private var searching: Bool { !q.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var searching: Bool { !SearchMatch.terms(q).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -91,11 +124,13 @@ struct ModelPicker: View {
         async let m = api.models()
         async let p = api.providers()
         async let f = api.favorites()
+        async let personal = api.personalSettings()
         var fresh: [ModelItem]?
         do { fresh = try await m } catch { if models == nil { failed = tr("Could not load the models: {error}", ["error": error.localizedDescription]) } }
         let freshProviders = try? await p
         // An older server has no favourites route: the picker works without them.
         let freshFavs = try? await f
+        if let rm = (try? await personal)?.routeMode { loadedPersonMode = rm }
         if let fresh { models = fresh }
         if let freshProviders { providers = freshProviders }
         if let freshFavs { favs = freshFavs }
@@ -110,7 +145,7 @@ struct ModelPicker: View {
     /// Recommended), a switch turns on and off. Each change goes out at once (a task's action, or New task's pick).
     private var optionsBar: some View {
         let opts = options
-        let picks = traits ?? picked
+        let picks: ModelOptions.Traits? = autoCol ? [Self.routeModeId: .choice(pickedAutoMode ?? autoMode ?? activePersonMode)] : (traits ?? picked)
         return VStack(spacing: 0) {
             Divider()
             ScrollView(.horizontal, showsIndicators: false) {
@@ -118,10 +153,11 @@ struct ModelPicker: View {
                     ForEach(opts, id: \.id) { d in
                         if d.isSelect {
                             let v = ModelOptions.current(d, picks).string ?? ""
+                            let defaultTag = d.id == Self.routeModeId ? tr("Default") : tr("Recommended")
                             Menu {
                                 Picker(tr(d.label), selection: Binding(get: { v }, set: { setOption(d.id, .choice($0)) })) {
                                     ForEach(d.choices.filter { !(d.promptInjectedValues ?? []).contains($0.id) }, id: \.id) { o in
-                                        Text(o.isDefault == true ? "\(tr(o.label)) · \(tr("Recommended"))" : tr(o.label)).tag(o.id)
+                                        Text(o.isDefault == true ? "\(tr(o.label)) · \(defaultTag)" : tr(o.label)).tag(o.id)
                                     }
                                 }
                             } label: {
@@ -161,27 +197,21 @@ struct ModelPicker: View {
     }
 
     private func setOption(_ id: String, _ v: ModelOptions.Value) {
+        if autoCol, id == Self.routeModeId, let mode = v.string {
+            pickedAutoMode = mode
+            onAutoMode?(mode)
+            return
+        }
         let next = ModelOptions.next(options, traits ?? picked, id: id, value: v)
         traits = next
         onTraits(next)
     }
 
     private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkFaint)
-            TextField(tr("Search models"), text: $q)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit { if let r = rows.first(where: \.isModel) { pick(r) } }
-            if !q.isEmpty {
-                Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.inkFaint) }
-                    .accessibilityLabel(tr("Clear"))
-            }
+        SearchField(text: $q, prompt: tr("Search models")) {
+            if let r = rows.first(where: \.isModel) { pick(r) }
         }
-        .padding(.horizontal, 10).padding(.vertical, 9)
-        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.vertical, 8)
     }
 
     /// ♥ first, then one logo per provider (a number on a logo two providers share), scrolling sideways.
@@ -197,9 +227,8 @@ struct ModelPicker: View {
                     railButton(id: p.id, label: p.ready == false ? tr("{name}: Not ready", ["name": p.name]) : p.name, dim: p.ready == false) { on in
                         ProviderLogo(key: ModelRows.logoKey(p), size: 22, tint: on ? Palette.onInk : nil)
                             .overlay(alignment: .bottomTrailing) {
-                                if let t = tags[p.id] {  // i18n-ignore: a number
-                                    Text(t).font(.system(size: 9, weight: .bold)).foregroundStyle(on ? Palette.ink : Palette.onInk)
-                                        .padding(.horizontal, 3).background(on ? Palette.onInk : Palette.ink, in: Capsule()).offset(x: 6, y: 5)
+                                if let t = tags[p.id], let n = Int(t) {
+                                    Count(n, strong: !on, size: .compact).offset(x: 6, y: 5)
                                 }
                             }
                     }
@@ -247,7 +276,8 @@ struct ModelPicker: View {
             List {
                 let all = rows
                 if all.isEmpty {
-                    Text(tab == ModelRows.fav && !searching ? tr("No favorites yet") : tr("No models found")).foregroundStyle(.secondary)
+                    if searching { SearchEmptyView(query: q, things: tr("models")) { q = "" } }
+                    else { Text(tab == ModelRows.fav ? tr("No favorites yet") : tr("No models found")).foregroundStyle(.secondary) }
                 } else if tab == ModelRows.fav && !searching {
                     // Automatic and the favourites, then each provider's last used and recommended model.
                     let isFav = { (r: ModelRows.Row) in r.provider == "auto" || favs.contains(.init(provider: r.provider, model: r.id)) }
@@ -298,10 +328,10 @@ struct ModelPicker: View {
                     else { ProviderLogo(key: provider.map(ModelRows.logoKey) ?? "anthropic", size: 20) }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(isAuto ? tr("Automatic") : r.label).foregroundStyle(Palette.ink).lineLimit(1)
+                            Text(isAuto ? tr("Automatic") : r.label, highlighting: q).foregroundStyle(Palette.ink).lineLimit(1)
                             if !inFav && !searching, let why { tag(why) }
                         }
-                        if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        if let sub { Text(sub, highlighting: q).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer(minLength: 4)
                     if sel { Image(systemName: "checkmark").foregroundStyle(Palette.turn).fontWeight(.semibold) }

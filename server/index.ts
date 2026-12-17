@@ -38,7 +38,7 @@ import { runMigrations } from './migrate.ts';
 import { DATA_DIR, broadcast, getEvents, getTask, indexPrs, listTasks, onChange, ownerOnlyTask } from './store.ts';
 import { hiddenRow } from '../shared/items/hiddenrows.ts';
 import { syncOfferCard } from './handover.ts';
-import { attachTerminal, isPersonTerminal, personTerminalPids } from './terminal.ts';
+import { attachTerminal, isPersonTerminal } from './terminal.ts';
 import { isRevealPath, startMobile } from './mobile.ts';
 import { startSigninReturn } from './signinreturn.ts';
 import { notifyPerson, notifyTodo, startPush } from './push.ts';
@@ -51,9 +51,9 @@ import { startCleanup } from './cleanup.ts';
 import { isServer } from './mode.ts';
 import { handleLiveView, planBrowsers, startBrowsers, stopBrowsers } from './browser.ts';
 import { LOCAL_CTX, byAgent, type Ctx } from './ctx.ts';
-import { checksLocalCaller, ctxOfCaller, forwardedHost, fromThisMachine, localRefused, resolveCtx, viaUnixSocket, withLocalCaller } from './identity.ts';
-import { callerOf, ownCgroup, type Rules, unixCallerKnown, unixCallerOf } from './localcaller.ts';
-import { profileDir as macChromeProfile } from './macbrowser.ts';
+import { checksLocalCaller, ctxOfCaller, forwardedHost, fromThisMachine, localRefused, resolveCtx, viaUnixSocket } from './identity.ts';
+import { callerOf, unixCallerKnown, unixCallerOf } from './localcaller.ts';
+import { callerRules, exactCtx } from './localctx.ts';
 import { getPerson, isMultiplayer, listPeople, onPersonRemoved, personByLogin } from './people.ts';
 import { asPerson } from './settings.ts';
 import { MCP_TOKEN_HEADER, can, canAttachTerminal, isAdmin, mcpAllowed, visibleTo } from './authz.ts';
@@ -126,6 +126,7 @@ import { startTodoReminders } from './todos.ts';
 import { watchTasks } from './issues.ts';
 import { watchTaskApprovals } from './taskapprovals.ts';
 import { startStreams } from './streams.ts';
+import { startOverlap } from './overlap.ts';
 import { ensureRetro } from './retro.ts';
 import { startTaskTmpSweep } from './tasktmp.ts';
 import { requestRelogin } from './relogin.ts';
@@ -199,17 +200,6 @@ function ctxOf(req: http.IncomingMessage, opts: { allowLocal?: boolean } = {}): 
   }
   return resolveCtx(req, opts);
 }
-
-/** Who is a local caller (identity.ts withLocalCaller, localcaller.ts). Browsers Taskdesk runs for agents keep their
- *  profiles in its data folder (the server browser, the re-login Chrome) or in the Taskdesk Chrome profile. */
-const AGENT_DIRS = [DATA_DIR, macChromeProfile()];
-let agentCgroups: string[] = [];
-void ownCgroup().then((cg) => {
-  // The service's own unit, and the browser host's next to it (its Chromes are the agents' server browser).
-  if (cg) agentCgroups = [cg, path.posix.join(path.posix.dirname(cg), 'taskdesk-browser.service')];
-});
-const callerRules = (): Rules => ({ self: process.pid, personTerminals: personTerminalPids(), knownTask: (id) => !!getTask(id), agentDirs: AGENT_DIRS, agentCgroups });
-const exactCtx = (req: http.IncomingMessage, ctx: Ctx) => withLocalCaller(req, ctx, callerRules);
 
 const isLoopback = (req: http.IncomingMessage) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
 
@@ -572,12 +562,18 @@ const sentCommands = new Map<string, unknown>();
 /** Whether a new or changed event is a row the chat leaves out (shared/items/hiddenrows.ts), as the event lists do.
  *  Only Taskdesk's own messages need the event before them, so only those read the chat. */
 function liveHidden(taskId: string | undefined, ev: ItemEvent): boolean {
-  if (ev.kind === 'status' || ev.kind === 'error') return hiddenRow(ev);
-  if (ev.kind !== 'user' || ev.by !== 'system' || !taskId) return false;
+  const t = taskId ? getTask(taskId) : undefined;
+  const limitBanner = t?.pending === 'limit' && t.status === 'input';
+  const opts = { limitLogin: limitBanner && !!t?.limitLogin, limitBanner };
+  if (ev.kind === 'error') return hiddenRow(ev, null, opts);
+  if (ev.kind === 'assistant') return hiddenRow(ev, null, opts);
+  if (ev.kind !== 'status' && (ev.kind !== 'user' || ev.by !== 'system')) return false;
+  if (hiddenRow(ev, null, opts)) return true;
+  if (!taskId) return false;
   const list = getEvents(taskId);
   let i = list.length - 1;
   while (i >= 0 && list[i].id !== ev.id) i--;
-  return i > 0 && hiddenRow(ev, list[i - 1]);
+  return i > 0 && hiddenRow(ev, list[i - 1], opts);
 }
 function liveTask(msg: unknown): unknown {
   const m = msg as { type?: string; id?: string; taskId?: string; task?: { id: string; commands?: unknown[] }; event?: ItemEvent };
@@ -788,6 +784,7 @@ server.listen(PORT, '127.0.0.1', () => {
     if (n) console.log(`Ended ${n} process(es) an earlier 1Password call left behind.`);
   }
   startStreams();
+  startOverlap();
   // Sessions that resume now wait for the server browser (browserReady in runner.ts), so they keep their browser tools.
   if (isServer() && !DEMO) planBrowsers();
   recover();

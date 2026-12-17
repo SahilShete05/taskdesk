@@ -77,7 +77,7 @@ import java.io.File
  * Picked files show as chips above the box until they are sent.
  */
 @Composable
-fun AttachButton(files: List<Uri>, onFiles: (List<Uri>) -> Unit, enabled: Boolean = true) {
+fun AttachButton(files: List<Uri>, onFiles: (List<Uri>) -> Unit, enabled: Boolean = true, onFolderRef: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     var shot by remember { mutableStateOf<Uri?>(null) }
@@ -98,6 +98,7 @@ fun AttachButton(files: List<Uri>, onFiles: (List<Uri>) -> Unit, enabled: Boolea
                 if (cameraAllowed(ctx)) takePhoto() else allowCamera.launch(Manifest.permission.CAMERA)
             })
             DropdownMenuItem(text = { Text(tr("File")) }, onClick = { menu = false; docs.launch(arrayOf("*/*")) })
+            if (onFolderRef != null) DropdownMenuItem(text = { Text(tr("Reference a folder")) }, onClick = { menu = false; onFolderRef() })
             // An image or file on the clipboard (copied in another app): the same as pasting it into the box.
             if (menu && Paste.clipboardHasFile(ctx)) DropdownMenuItem(text = { Text(tr("Paste")) }, onClick = {
                 menu = false
@@ -118,15 +119,32 @@ private fun cameraUri(ctx: Context): Uri {
 /** A picked or shared file's name (FileNames.kt: the provider's display name, never a gallery's bare id). */
 fun displayName(ctx: Context, uri: Uri): String = dev.taskdesk.mobile.FileNames.of(ctx, uri)
 
-/** The picked files, each with an optional image thumbnail and a remove button. */
+/** Whether a picked URI is an image (for `[image #n]` composer chips). */
+internal fun isImageUri(ctx: Context, uri: Uri): Boolean {
+    val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()
+    if (mime != null) return mime.startsWith("image/")
+    return dev.taskdesk.mobile.Media.isImage(displayName(ctx, uri))
+}
+
+/** The picked files, each with an optional image thumbnail, an `#n` reference chip for images, and a remove button. */
 @Composable
-fun FileChips(files: List<Uri>, onFiles: (List<Uri>) -> Unit) {
+fun FileChips(
+    files: List<Uri>,
+    onFiles: (List<Uri>) -> Unit,
+    onInsertRef: ((Int) -> Unit)? = null,
+    onRemoveImage: ((Int) -> Unit)? = null,
+) {
     if (files.isEmpty()) return
     val p = LocalPalette.current
     val ctx = LocalContext.current
+    val imageNums = remember(files) {
+        var n = 0
+        files.map { u -> if (isImageUri(ctx, u)) ++n else null }
+    }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        files.forEach { u ->
+        files.forEachIndexed { idx, u ->
             val label = remember(u) { displayName(ctx, u) }
+            val imgNum = imageNums[idx]
             val thumb by produceState<ImageBitmap?>(null, u) {
                 value = withContext(Dispatchers.IO) { dev.taskdesk.mobile.FileNames.thumbnail(ctx, u, 96)?.asImageBitmap() }
             }
@@ -138,8 +156,23 @@ fun FileChips(files: List<Uri>, onFiles: (List<Uri>) -> Unit) {
                 if (thumb != null) {
                     Image(thumb!!, null, Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop)
                 }
-                Text(label, style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp))
-                IconButton(onClick = { onFiles(files - u) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("Remove"), Modifier.size(16.dp)) }
+                if (imgNum != null) {
+                    Text(
+                        "#$imgNum",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.ink,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(p.surface)
+                            .clickable(enabled = onInsertRef != null) { onInsertRef?.invoke(imgNum) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
+                IconButton(onClick = {
+                    onFiles(files - u)
+                    if (imgNum != null) onRemoveImage?.invoke(imgNum)
+                }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, tr("Remove"), Modifier.size(16.dp)) }
             }
         }
     }
@@ -291,6 +324,14 @@ fun ReplyBox(
     focus: androidx.compose.ui.focus.FocusRequester? = null,
     /** The box this composer records for (the task id): its recording lives in `Recordings`, not here. */
     box: String = "",
+    /** Opens the `@` folder reference picker. */
+    onFolderRef: (() -> Unit)? = null,
+    /** Tap an image chip `#n` to insert `[image #n]`. */
+    onInsertRef: ((Int) -> Unit)? = null,
+    /** Removing an image drops and renumbers `[image #n]` in the text. */
+    onRemoveImage: ((Int) -> Unit)? = null,
+    /** Optional model trigger pill rendered in the composer bar. */
+    modelTrigger: (@Composable () -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     ShowsRecordingBox(box)
@@ -299,13 +340,18 @@ fun ReplyBox(
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val send = { dev.taskdesk.mobile.Haptics.send(haptic); onSend() }
     Column {
-        FileChips(files, onFiles)
+        FileChips(files, onFiles, onInsertRef = onInsertRef, onRemoveImage = onRemoveImage)
+        if (modelTrigger != null && rec == null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                modelTrigger()
+            }
+        }
         val r = rec?.recorder
         if (rec != null && r != null) {
             RecordingBar(r, rec.level, onCancel = Recordings::end, onText = { Recordings.end(); onDictate(it) }, onSend = { Recordings.end(); onVoice(it) }, live = rec.live, started = rec.started)
         } else {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
-                AttachButton(files, onFiles, enabled = canSend)
+                AttachButton(files, onFiles, enabled = canSend, onFolderRef = onFolderRef)
                 PasteField(
                     text = text,
                     onText = onText,

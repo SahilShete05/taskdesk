@@ -18,17 +18,17 @@ import { answerOffer, buildReport, getStored, mask, previewOf, reportRepo, repor
 import { githubReportPrompt } from '../prompts.ts';
 import type { Router } from './router.ts';
 import { expandHome, json, jsonCached, jsonCachedBy, jsonVersioned, readBody, route } from './router.ts';
-import { archivePage, archiveQuery, listOf, slimTask } from '../tasklist.ts';
+import { archiveCounts, archivePage, archiveQuery, listOf, slimTask } from '../tasklist.ts';
 import { modelFor } from './accounts.ts';
 import { listAccounts } from '../accounts.ts';
 import { folders, gitInfoAs } from './system.ts';
 import { FileError, allFiles, changesOf, grepFiles, readPath, writePath } from '../taskfiles.ts';
 import { jobZone, personZone, timeLabel, zoneOrNull } from '../cronzone.ts';
-import { askSmall, nextCron, stateFileOf, cancelQueued, runJobNow, sendNow, setTaskRouteMode, forkAt, handoverNote, laterTitle, renameForLater, rewind, rewindPreview, retryVoiceMessage, cancelVoiceMessage, send, startHeld, stop, takeUnread, isRunning, summarize, transcript, HANDOVER_CHARS, backOf } from '../runner.ts';
+import { askSmall, nextCron, stateFileOf, cancelQueued, runJobNow, sendNow, setTaskRouteMode, forkAt, handoverNote, laterTitle, renameForLater, rewind, rewindPreview, retryVoiceMessage, cancelVoiceMessage, goOnAfterMove, send, startHeld, stop, takeUnread, isRunning, summarize, transcript, HANDOVER_CHARS, backOf } from '../runner.ts';
 import { ownerName } from '../tools.ts';
 import { baseIdOf, elsewhereProblem, engineOf, getProvider, runsElsewhere, inferProvider, listProviders, providerModels, providerStatus, label as modelLabel } from '../providers.ts';
 import { hubName, isServer } from '../mode.ts';
-import { unsupported } from '../engines.ts';
+import { can as engineCan, unsupported } from '../engines.ts';
 import { autoStart, defaultProvider, looksReady, subscriptionOf } from '../modelready.ts';
 import { afterCardCommand, explainText, withNote } from '../asks.ts';
 import { askOnCard } from '../cardqaflow.ts';
@@ -36,7 +36,9 @@ import { approveCardCommand, autoBy, log as logMac, macAuto, setMacAuto, setMacN
 import { addEvent, copyEvents, createTask, eventsPage, eventsSince, eventsVersion, getEvents, getTask, listTasks, tasksFor, tasksVersion, patchEvent, updateTask, deleteTask, type ChatEvent, type Command, type CreatedBy, type Task } from '../store.ts';
 import { isEmoji, toggleReaction, reactTarget } from '../../web/reactions.ts';
 import { issueKeys, linearIssues } from '../linear.ts';
-import { openTerminal, plainTail } from '../terminal.ts';
+import { phonePanel } from '../phonepanel.ts';
+import { shellBlock } from '../phoneterminal.ts';
+import { openTerminal, phoneSession, phoneIO, plainTail } from '../terminal.ts';
 import { botsShown, currentPerson, getSettings, noteGitFolder, saveSettings, userName } from '../settings.ts';
 import { getPlace, isRemote, listPlaces } from '../places.ts';
 import { AUTO, choosePlace } from '../auto.ts';
@@ -289,8 +291,12 @@ function actionOf(method: string, action: string | undefined, body: Record<strin
   if (action === 'voice-cancel' && method === 'POST') return 'reply';
   // The folder's files and changes (side pane): they live in the owner's home, so the owner's alone, like the terminal.
   if (action === 'files' || action === 'changes' || action === 'file') return 'terminal';
-  if (method === 'GET') return action === 'events' || action === 'export.md' || action === 'info' || action === 'bot' || action === 'work' ? 'read' : action === 'linear' ? 'linear' : null;
+  if (method === 'GET') return action === 'events' || action === 'export.md' || action === 'panel' || action === 'info' || action === 'bot' || action === 'work' ? 'read' : action === 'linear' ? 'linear' : null;
   switch (action) {
+    case 'phone-terminal':
+    case 'phone-terminal-input':
+    case 'phone-terminal-read':
+      return 'terminal';
     case 'card-command':
       return 'command';
     case 'reply':
@@ -351,6 +357,8 @@ function actionOf(method: string, action: string | undefined, body: Record<strin
     case 'resume-job':
     case 'pause-job':
     case 'run-job':
+    case 'schedule-title':
+    case 'schedule-time':
     case 'name-job':
     case 'move-job':
     case 'bot': // a Bot's settings: like its schedule
@@ -416,7 +424,12 @@ const LOCAL_ONLY = 'On a shared server chats run on this server only.';
 function setTaskModel(ctx: Ctx, task: Task, provider: string, model: string, back?: string) {
   const p = getProvider(provider);
   // A model picked by hand (or by the task's agent) wins: Automatic routing ends for this task.
-  updateTask(task.id, { provider: p.id === 'claude' ? undefined : p.id, model, route: null });
+  updateTask(task.id, {
+    provider: p.id === 'claude' ? undefined : p.id,
+    model,
+    route: null,
+    ...(!isRunning(task.id) ? { liveMessages: engineCan(engineOf(p), 'liveMessages') } : {}),
+  });
   activity(task.id, 'provider', `Model: ${modelLabel(p, model)}${back ? `; back to ${back} when it has room` : ''}`, { by: byOf(ctx, task.id) });
 }
 
@@ -482,7 +495,7 @@ async function chooseFolder(ctx: Ctx, task: Task, me: Person | undefined): Promi
   const name = userName(task.owner ?? currentPerson());
   let choice: FolderChoice | null = null;
   try {
-    const out = await askSmall(rules(name, root, fallback), `${facts(candidates, root, fallback)}\n\nThe request as ${name} wrote it:\n${task.prompt.slice(0, 4000)}`, task);
+    const out = await askSmall(rules(name, root, fallback), `${facts(candidates, root, fallback)}\n\nThe request as ${name} wrote it:\n${clip(task.prompt, 4000)}`, task);
     choice = readChoice(out, candidates, root, undefined, fallback);
   } catch {
     // no answer: the default folder below
@@ -1162,8 +1175,10 @@ export function register(router: Router) {
     }
     // One page of the archive, newest first (tasklist.ts archivePage): `before` (the last page's `next`), `limit`, `q`.
     if (parts[1] === 'tasks' && parts[2] === 'archive' && parts.length === 3 && method === 'GET') {
-      const page = archivePage(listFor(ctx), archiveQuery(url));
-      return jsonCached(req, res, { tasks: page.tasks.map(slimTask), next: page.next });
+      const list = listFor(ctx);
+      if (url.searchParams.get('counts') === '1') return jsonCached(req, res, archiveCounts(list, ctx.person, isAdmin(ctx)));
+      const page = archivePage(list, archiveQuery(url));
+      return jsonCached(req, res, { tasks: page.tasks.map(slimTask), next: page.next, total: page.total });
     }
     if (parts[1] === 'tasks' && parts[2]) {
       const task = getTask(parts[2]);
@@ -1196,6 +1211,13 @@ export function register(router: Router) {
       // The whole task (the list leaves out its session details, tasklist.ts): the open task's chat and panel.
       if (method === 'GET' && action === undefined && parts.length === 3) return can(ctx, task, 'read') ? json(res, 200, task) : json(res, 404, { error: 'No such chat' });
       if (method === 'GET' && action === 'events') {
+        // One tool step's raw JSON input for "Copy the input as JSON" on the phones (mobile.ts slimEvents omits `input`).
+        if (parts.length === 6 && parts[5] === 'input') {
+          const ev = getEvents(task.id).find((e) => e.id === parts[4]);
+          if (!ev || ev.kind !== 'tool' || ev.hidden) return json(res, 404, { error: 'No such step' });
+          return json(res, 200, { input: ev.input });
+        }
+        if (parts.length !== 4) return json(res, 404, { error: 'Not found' });
         // `?since=<version>`: only what changed after that version (a reconnect, web/chatload.ts). `?limit=N`
         // (`tail` is its older name) with `before=<event id>`: a page, the chat's end without `before` (loading a chat
         // ahead, older pages as the person scrolls up). `?v=1`: the whole chat with its version. None: the whole chat
@@ -1228,7 +1250,24 @@ export function register(router: Router) {
             const start = Math.max(0, end - limit);
             const slice = all.slice(start, end);
             const from = slice.length ? slice[0].id : undefined;
-            return { events: slice, older: start, version: eventsVersion(task.id), ...(from ? { from } : {}) };
+            let older = start;
+            if (!before && start > 0) {
+              const extra: number[] = [];
+              for (const kind of ['ask', 'done', 'stack'] as const) {
+                if (slice.some((e) => e.kind === kind)) continue;
+                for (let j = start - 1; j >= 0; j--) {
+                  if (all[j].kind !== kind) continue;
+                  extra.push(j);
+                  older--;
+                  break;
+                }
+              }
+              if (extra.length) {
+                extra.sort((a, b) => a - b);
+                slice.unshift(...extra.map((j) => all[j]));
+              }
+            }
+            return { events: slice, older, version: eventsVersion(task.id), ...(from ? { from } : {}) };
           }
           const page = eventsPage(task.id, { limit, before });
           return { ...page, events: withItems(page.events, opts) };
@@ -1253,6 +1292,10 @@ export function register(router: Router) {
         res.end(md);
         return true;
       }
+      if (method === 'GET' && action === 'panel' && parts.length === 4) {
+        res.setHeader('Cache-Control', 'no-store');
+        return json(res, 200, phonePanel(task, getEvents(task.id), getSettings().fullContext));
+      }
       if (method === 'GET' && action === 'info') {
         const g = await gitInfoAs(task.owner ? getPerson(task.owner) : undefined, task.cwd);
         // A task in a git folder turns Developer on for its owner (web/features.ts).
@@ -1261,6 +1304,7 @@ export function register(router: Router) {
       }
       // The side pane's Files and Changes (taskfiles.ts): the task's folder on this server, read and saved as its owner.
       if (action === 'files' || action === 'changes' || action === 'file') {
+        res.setHeader('Cache-Control', 'no-store');
         if (task.incognito) return json(res, 400, { error: 'Not for an incognito chat: it has no folder on this server.' });
         if (task.place && task.place !== 'mac') return json(res, 409, { error: 'This chat runs on another computer: its files are there.' });
         const owner = task.owner && isMultiplayer() ? getPerson(task.owner) : undefined;
@@ -1497,6 +1541,8 @@ export function register(router: Router) {
           return json(res, 200, { ok: true, newTaskId: nextId });
         }
         if (action === 'todo') {
+          // The person turned off agent edits of their to-dos (settings.ts `agentTodos`).
+          if ((ctx.actor.kind === 'agent' || !!ctx.via) && getSettings(task.owner ?? null).agentTodos === 'off') return json(res, 403, { error: 'This person turned off agent edits of their to-dos (Settings › To-dos › AI agents).' });
           // Ticks or unticks a to-do of the latest done card. The card offers Archive only when none is open.
           const done = [...getEvents(task.id)].reverse().find((e): e is Extract<ChatEvent, { kind: 'done' }> => e.kind === 'done' && !e.hidden);
           const index = Number(body.index);
@@ -1528,7 +1574,12 @@ export function register(router: Router) {
             if (task.route) return json(res, 200, { ok: true });
             const start = autoStart(task.owner ?? currentPerson());
             if (!start) return json(res, 400, { error: 'Automatic needs a subscription that is ready: Claude, ChatGPT (Codex) or Google (Antigravity). Add one in ⇧A.' });
-            updateTask(task.id, { provider: start.provider === 'claude' ? undefined : start.provider, model: start.model, route: { pick: 'pending' } });
+            updateTask(task.id, {
+              provider: start.provider === 'claude' ? undefined : start.provider,
+              model: start.model,
+              route: { pick: 'pending' },
+              ...(!isRunning(task.id) ? { liveMessages: engineCan(engineOf(getProvider(start.provider)), 'liveMessages') } : {}),
+            });
             activity(task.id, 'provider', 'Model: Automatic', { by: byOf(ctx, task.id) });
             return json(res, 200, { ok: true });
           }
@@ -1697,6 +1748,7 @@ export function register(router: Router) {
           }
           updateTask(task.id, { place: p.id === 'mac' ? undefined : p.id });
           activity(task.id, 'place', `Moved to ${p.name}${isRunning(task.id) ? ' from the next message' : ''}`, { by: byOf(ctx, task.id) });
+          goOnAfterMove(task.id, p.name);
           // Every place runs with this Mac's account, so a move does not help at a usage limit: the task still waits.
           return json(res, 200, { ok: true, place: p.id });
         }
@@ -1930,7 +1982,15 @@ export function register(router: Router) {
           activity(into.id, 'schedule', `Took over the schedule "${name}" from "${task.title}"`, { by: byOf(ctx, into.id) });
           return json(res, 200, { ok: true });
         }
-        if (action === 'name-job') {
+        if (action === 'schedule-title' || action === 'schedule-time' || action === 'name-job') {
+          // A phone can rename a routine without gaining the gate (shell command) field.
+          if (action === 'schedule-title' && (typeof body.jobId !== 'string' || !body.jobId || typeof body.title !== 'string' ||
+              Object.keys(body).some(k => k !== 'jobId' && k !== 'title'))) {
+            return json(res, 400, { error: 'Only the title of a routine can be changed here.' });
+          }
+          if (action === 'schedule-time' && (typeof body.cron !== 'string' || Object.keys(body).some(k => !['jobId', 'cron', 'tz'].includes(k)))) {
+            return json(res, 400, { error: 'Only the time of the schedule can be changed here.' });
+          }
           // The person names a scheduled job (shown instead of its prompt). With `gate` (a shell command, or '' to remove
           // it) the same call sets the job's gate, so an existing job gets cheap skips without a new schedule; with `cron` a new time.
           const jobs = task.workflow?.jobs ?? [];
@@ -2086,9 +2146,36 @@ export function register(router: Router) {
           }
           return json(res, 200, { ok: true });
         }
+        if (action === 'phone-terminal' || action === 'phone-terminal-input' || action === 'phone-terminal-read') {
+          if (parts.length !== 4 || personOnly(ctx) || task.status === 'archived' || task.incognito || (task.place && task.place !== 'mac') || (ctx.person && task.owner !== ctx.person)) {
+            return json(res, 403, { error: 'Only the owner can use a terminal in a local chat folder.' });
+          }
+          res.setHeader('Cache-Control', 'no-store');
+          if (action !== 'phone-terminal') {
+            const read = action === 'phone-terminal-read';
+            if (!read && body.stop !== true && (typeof body.data !== 'string' || body.data.length > 16384)) return json(res, 400, { error: 'Invalid input.' });
+            const answer = phoneIO(ctx.person, task.id, body.token, read ? undefined : body.stop === true ? null : body.data as string);
+            return answer ? json(res, 200, answer) : json(res, 404, { error: 'No such terminal.' });
+          }
+          if (body.kind === 'shell') return json(res, 200, phoneSession(openTerminal({ cwd: task.cwd, taskId: task.id, person: true }), false));
+          if (body.kind === 'block') {
+            const cmd = shellBlock(getEvents(task.id).find(e => e.id === body.eventId), body.block);
+            if (!cmd) return json(res, 400, { error: 'This shell block is no longer available.' });
+            return json(res, 200, phoneSession(runCommand(ctx, task.id, { command: cmd, label: cmd.split('\n')[0].slice(0, 80) }), false));
+          }
+          if (body.kind === 'secret' && typeof body.askId === 'string' && typeof body.index === 'number' && Number.isInteger(body.index)) {
+            const ask = found0(task.id, body.askId);
+            const cmd = ask?.commands[body.index];
+            if (ask && !ask.answered && !ask.deciding && !ask.hidden && !ask.closed && cmd?.secret && cmd.where !== 'mac' && cmd.command === body.command) {
+              const id = runCommand(ctx, task.id, cmd, { askId: ask.id, index: body.index });
+              return json(res, 200, phoneSession(id, true));
+            }
+          }
+          return json(res, 400, { error: 'This command is not on an open card.' });
+        }
         if (action === 'card-command') {
           // A command of a question card, run from the iPhone (or any client): only what the agent put on the card,
-          // never free text. Secret commands need the terminal to type into, so they stay on the web.
+          // never free text. A secret needs the interactive phone-terminal path.
           const index = Number(body.index);
           const ask = typeof body.askId === 'string' ? getEvents(task.id).find((e): e is AskEv => e.kind === 'ask' && e.id === body.askId) : undefined;
           const cmd = ask?.commands[index];

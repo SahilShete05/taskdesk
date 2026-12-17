@@ -43,6 +43,9 @@ object NewTaskRules {
     fun notYet(code: Int, id: String?, startedAt: Map<String, Long>, now: Long): Boolean =
         code == 404 && id != null && startedAt[id]?.let { now - it in 0 until STARTING_GRACE_MS } == true
 
+    /** Whether the open chat may be read from the server now: not while its POST /api/tasks is still in flight. */
+    fun canRead(id: String?, starting: Set<String>): Boolean = id != null && id !in starting
+
     /** The error line after a read that worked: an error an earlier read put there (`fromRead`) goes; one of an
      *  action (a send, a swipe) stays until the next one. */
     fun afterGoodRead(shown: String?, fromRead: String?): String? = if (shown != null && shown == fromRead) null else shown

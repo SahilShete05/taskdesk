@@ -2,16 +2,19 @@
 // any task can call `schedule` to watch a build or check a status, and then forget the cron is still
 // firing after the wait is over (even Archive leaves `workflow.jobs` running).
 // Bots (`task.bot`) and channel tasks (`task.channel`, e.g. WhatsApp/Inbox) are meant to have
-// standing schedules and are excluded.
+// standing schedules and are excluded, and so is the nightly care job of the nightly care task (retro.ts).
 import type { Task } from './store.ts';
+import { isRetroJob } from './retro.ts';
+import { careForJob } from './care.ts';
 
 export type WorkflowJob = NonNullable<Task['workflow']>['jobs'][number];
-type ScheduleTask = Pick<Task, 'bot' | 'channel' | 'workflow'>;
+type ScheduleTask = Pick<Task, 'bot' | 'channel' | 'workflow' | 'owner' | 'quiet'>;
 
-/** Active (unpaused) scheduled jobs on a normal (non-Bot, non-channel) task; empty for Bots/channels. */
+/** Active (unpaused) scheduled jobs on a normal (non-Bot, non-channel) task; empty for Bots/channels. The nightly care
+ *  job never counts: on the nightly care task (`quiet`), a retro job for the task's owner (the scheduler's check). */
 export function activeNonBotJobs(task: ScheduleTask | undefined | null): WorkflowJob[] {
   if (!task || task.bot || task.channel) return [];
-  return (task.workflow?.jobs ?? []).filter((j) => !j.paused);
+  return (task.workflow?.jobs ?? []).filter((j) => !j.paused && !(task.quiet && isRetroJob(j.prompt) && careForJob(j.prompt, task.owner ?? null)));
 }
 
 /** Short human-readable label for a scheduled job: its title, or the first line of its prompt. */

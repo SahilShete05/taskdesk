@@ -135,6 +135,35 @@ test('with a home IP: Try puts the site on it for 2 hours, Always for good, only
   delete process.env.TASKDESK_BROWSER_EXITS;
 });
 
+test('a trial ends back on the named exit the site had before, not on the server address', async () => {
+  const { saveSiteRoute } = await import('./browsernet.ts');
+  process.env.TASKDESK_BROWSER_EXITS = 'careful=http://127.0.0.1:9,vpn=http://127.0.0.1:10';
+  saveSiteRoute('example.org', 'vpn');
+  sb.startTrial('example.org');
+  assert.equal(loadSiteRoutes()['example.org'], 'careful');
+  const end = loadHomeIp().trials?.['example.org'] ?? 0;
+  assert.deepEqual(sb.endTrials(process.env, end + 1), ['example.org']);
+  assert.equal(loadSiteRoutes()['example.org'], 'vpn', 'back to its old exit');
+  assert.equal(loadHomeIp().trialFrom?.['example.org'], undefined);
+
+  // The old exit is gone by the trial's end: the default one.
+  sb.startTrial('example.org');
+  process.env.TASKDESK_BROWSER_EXITS = 'careful=http://127.0.0.1:9';
+  assert.deepEqual(sb.endTrials(process.env, Date.now() + 10 * sb.TRIAL_MS), ['example.org']);
+  assert.equal(loadSiteRoutes()['example.org'], undefined);
+
+  // Always during a trial: stays on the home IP, nothing to go back to.
+  process.env.TASKDESK_BROWSER_EXITS = 'careful=http://127.0.0.1:9,vpn=http://127.0.0.1:10';
+  saveSiteRoute('example.org', 'vpn');
+  sb.startTrial('example.org');
+  sb.keepOnHomeIp('example.org');
+  assert.equal(loadHomeIp().trialFrom?.['example.org'], undefined);
+  assert.deepEqual(sb.endTrials(process.env, Date.now() + 10 * sb.TRIAL_MS), []);
+  assert.equal(loadSiteRoutes()['example.org'], 'careful');
+  saveSiteRoute('example.org', null);
+  delete process.env.TASKDESK_BROWSER_EXITS;
+});
+
 test('reports: once a day per site, kind and exit; the server id differs per site', async () => {
   const { queueSiteReport, serverIdFor } = await import('./sitereport.ts');
   assert.equal(queueSiteReport({ site: 'once.example', how: 'denied', exit: 'server' }), true);

@@ -173,3 +173,22 @@ test('the local proxy logs in to an HTTP upstream (Proxy-Authorization) and a SO
   httpProxy.close();
   socks.close();
 });
+
+test("Remove: the Chrome that runs goes out the server's own way at once", async () => {
+  const { applyBrowserNetwork } = await import('./browser.ts');
+  const { localProxyPort } = await import('./browsernet.ts');
+  const asked: string[] = [];
+  const homeIp = net.createServer((c) => c.once('data', (d) => (asked.push(d.toString().split(' ')[1]), c.end('HTTP/1.1 200 OK\r\n\r\n')))).listen(0, '127.0.0.1');
+  await new Promise((r) => homeIp.once('listening', r));
+  saveUpstream(`http://127.0.0.1:${(homeIp.address() as net.AddressInfo).port}`, 'ann');
+  saveSiteRoute('shop.invalid', 'careful');
+  await applyBrowserNetwork();
+  const port = localProxyPort()!; // in the running Chrome's flags, so it never changes
+  const visit = () => new Promise((r) => net.connect(port, '127.0.0.1', function (this: net.Socket) { this.write('CONNECT shop.invalid:443 HTTP/1.1\r\n\r\n'); }).once('data', r));
+  await visit();
+  removeUpstream();
+  await applyBrowserNetwork();
+  await visit();
+  assert.deepEqual(asked, ['shop.invalid:443'], 'only before Remove');
+  homeIp.close();
+});

@@ -52,6 +52,7 @@ data class LiveContext(val handled: Boolean, val link: String?, val linkText: St
 }
 
 sealed class LiveMsg {
+    data class Tools(val payload: BrowserTools) : LiveMsg()
     /** A JPEG picture (base64) of the page; `w`/`h` the page's size in CSS pixels (0: the picture's own). */
     data class Frame(val jpegBase64: String, val w: Double, val h: Double) : LiveMsg()
     data class State(val state: LiveState) : LiveMsg()
@@ -97,6 +98,8 @@ object Live {
             }
             "meta" -> { val w = num("w"); val h = num("h"); if (w != null && h != null) LiveMsg.Meta(w, h) else null }
             "rtc" -> LiveMsg.Rtc(text)
+            "suggest", "downloads", "steps", "step", "pins", "file", "picked", "shot" ->
+                runCatching { LiveMsg.Tools(BrowserTools.json.decodeFromJsonElement(BrowserTools.serializer(), o)) }.getOrNull()
             else -> null
         }
     }

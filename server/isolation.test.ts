@@ -33,7 +33,7 @@ const RUNAS_OK: [RegExp, RegExp, string][] = [
 ];
 /** Fields of Ann's shared task that a teammate's shared actions (reply, answer, stop, read...) change by design. Any other field must stay. */
 const TEAMMATE_FIELDS = [
-  ...['status', 'busy', 'pending', 'asking', 'queue', 'updatedAt', 'viewAt', 'lastMode', 'turnStartedAt', 'unread'],
+  ...['status', 'busy', 'pending', 'asking', 'queue', 'updatedAt', 'viewAt', 'lastMode', 'turnStartedAt', 'unread', 'liveMessages'],
   ...['limitLogin', 'limitNoModel', 'limitSignedOut', 'limitResetsAt', 'pinned', 'seen', 'pins'],
 ];
 const SHARED_TASKS = ['annt', 'annt2'];

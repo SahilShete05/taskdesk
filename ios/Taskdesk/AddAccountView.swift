@@ -420,8 +420,7 @@ private struct Step: View {
     let text: String
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(n)").font(.caption.weight(.bold)).foregroundStyle(Palette.inkMuted)
-                .frame(width: 18, height: 18).overlay(Circle().strokeBorder(Palette.line))
+            Count(n, size: .step).firstLineCentered(.footnote)
             Text(text).font(.footnote).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
         }
     }

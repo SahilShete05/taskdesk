@@ -20,7 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { CONFIG_DIR, HOME, fill, readJson, writeJson } from './util.mjs'
-import { tokenFile } from './signin.mjs'
+import { ms365EmailOf, tokenFile } from './signin.mjs'
 
 export const CRED_V = 1
 /** The env names of a local connector that point to its sign-in: a folder (its account's file in it) or one file. */
@@ -59,13 +59,94 @@ export function defOf(c) {
   return createHash('sha256').update(JSON.stringify(c?.type === 'stdio' ? ['stdio', c.command ?? '', args] : [c?.type ?? '', c?.url ?? ''])).digest('hex').slice(0, 32)
 }
 
+const MS365_SECTIONS = ['Account', 'RefreshToken', 'AccessToken', 'IdToken']
+
+function isSharedPath(name, filePath, dir, connectors) {
+  const all = connectors ?? readJson(path.join(dir, 'connectors.json'), { connectors: {} }).connectors
+  for (const [otherName, other] of Object.entries(all)) {
+    if (otherName === name) continue
+    if (credFiles(other, dir).some(f => f.path === filePath)) return true
+  }
+  return false
+}
+
+function selectedMatches(selected, expected) {
+  const want = typeof expected === 'string' ? expected.trim().toLowerCase() : ''
+  if (!want) return true
+  const who = String(selected?.username ?? selected?.account?.username ?? '').trim().toLowerCase()
+  return Boolean(who && who === want)
+}
+
+function matchingMs365Account(cache, expected) {
+  const want = typeof expected === 'string' ? expected.trim().toLowerCase() : ''
+  const entries = Object.entries(cache?.Account ?? {}).filter(([, a]) => a && typeof a === 'object')
+  const matched = want ? entries.filter(([, a]) => typeof a.username === 'string' && a.username.trim().toLowerCase() === want) : entries
+  const keys = new Set(matched.map(([k]) => k))
+  const homeIds = new Set(matched.map(([, a]) => a.home_account_id).filter(Boolean))
+  return { keys, homeIds, count: matched.length }
+}
+
+function filterMs365Cache(cache, expected) {
+  if (!cache || typeof cache !== 'object') return null
+  const want = typeof expected === 'string' ? expected.trim().toLowerCase() : ''
+  if (!want) return cache
+  const { keys, homeIds, count } = matchingMs365Account(cache, want)
+  if (!count) return null
+  const keep = (section, k, v) => {
+    if (section === 'Account') return keys.has(k)
+    if (homeIds.size) return Boolean(v?.home_account_id && homeIds.has(v.home_account_id))
+    return !v?.home_account_id
+  }
+  const out = {}
+  for (const [k, v] of Object.entries(cache)) {
+    if (MS365_SECTIONS.includes(k) && v && typeof v === 'object') {
+      out[k] = Object.fromEntries(Object.entries(v).filter(([ek, ev]) => keep(k, ek, ev)))
+    } else out[k] = v
+  }
+  const hasRt = Object.values(out.RefreshToken ?? {}).some(e => e?.secret && e.client_id)
+  return hasRt ? out : null
+}
+
+function stripMs365Cache(cache, expected) {
+  if (!cache || typeof cache !== 'object') return { next: cache, empty: true }
+  const want = typeof expected === 'string' ? expected.trim().toLowerCase() : ''
+  if (!want) return { next: {}, empty: true }
+  const { keys, homeIds, count } = matchingMs365Account(cache, want)
+  if (!count) return { next: cache, empty: false }
+  const allAccounts = Object.keys(cache.Account ?? {}).length
+  const drop = (section, k, v) => {
+    if (section === 'Account') return keys.has(k)
+    if (homeIds.size) return Boolean(v?.home_account_id && homeIds.has(v.home_account_id))
+    return allAccounts === count && !v?.home_account_id
+  }
+  const next = {}
+  for (const [k, v] of Object.entries(cache)) {
+    if (MS365_SECTIONS.includes(k) && v && typeof v === 'object') {
+      next[k] = Object.fromEntries(Object.entries(v).filter(([ek, ev]) => !drop(k, ek, ev)))
+    } else next[k] = v
+  }
+  const empty = !Object.keys(next.Account ?? {}).length && !Object.keys(next.RefreshToken ?? {}).length
+  return { next, empty }
+}
+
+function mergeMs365Cache(base, incoming) {
+  const out = { ...base }
+  for (const [k, v] of Object.entries(incoming ?? {})) {
+    if ((MS365_SECTIONS.includes(k) || k === 'AppMetadata') && v && typeof v === 'object') {
+      out[k] = { ...(base?.[k] && typeof base[k] === 'object' ? base[k] : {}), ...v }
+    } else out[k] = v
+  }
+  return out
+}
+
 /** The connector's credential as it is in the clear here now, or null (nothing here: never signed in, or sealed). */
-export function exportCred(name, c, { dir = CONFIG_DIR } = {}) {
+export function exportCred(name, c, { dir = CONFIG_DIR, connectors } = {}) {
   if (!sealable(c)) return null
   const bundle = { v: CRED_V, def: defOf(c) }
   const login = readJson(loginsFile(dir), {})[name]
   if (login?.accessToken || login?.refreshToken) bundle.logins = login
   const files = []
+  const expected = ms365EmailOf(c)
   for (const f of credFiles(c, dir)) {
     let st
     try {
@@ -74,7 +155,27 @@ export function exportCred(name, c, { dir = CONFIG_DIR } = {}) {
       continue
     }
     if (!st.isFile() || st.size > MAX_FILE) continue
-    files.push({ env: f.env, ...(f.name ? { name: f.name } : {}), content: fs.readFileSync(f.path, 'utf8') })
+    let content = fs.readFileSync(f.path, 'utf8')
+    if (isSharedPath(name, f.path, dir, connectors)) {
+      if (f.env === 'MS365_MCP_TOKEN_CACHE_PATH') {
+        let j
+        try {
+          j = JSON.parse(content)
+        } catch {
+          continue
+        }
+        const filtered = filterMs365Cache(j, expected)
+        if (!filtered) continue
+        content = JSON.stringify(filtered)
+      } else if (f.env === 'MS365_MCP_SELECTED_ACCOUNT_PATH') {
+        try {
+          if (!selectedMatches(JSON.parse(content), expected)) continue
+        } catch {
+          continue
+        }
+      }
+    }
+    files.push({ env: f.env, ...(f.name ? { name: f.name } : {}), content })
   }
   if (files.length) bundle.files = files
   return bundle.logins || bundle.files ? bundle : null
@@ -85,11 +186,32 @@ export const credHash = bundle => createHash('sha256').update(JSON.stringify(bun
 
 /** Deletes the clear copies once Taskdesk sealed them; only while they are still what was sealed (`hash`), so a new
  *  sign-in in between is never lost. Returns whether it deleted them. */
-export function dropCred(name, c, { dir = CONFIG_DIR, hash } = {}) {
-  const now = exportCred(name, c, { dir })
+export function dropCred(name, c, { dir = CONFIG_DIR, hash, connectors } = {}) {
+  const now = exportCred(name, c, { dir, connectors })
   if (!now) return false
   if (hash && credHash(now) !== hash) return false
-  for (const f of credFiles(c, dir)) fs.rmSync(f.path, { force: true })
+  const expected = ms365EmailOf(c)
+  for (const f of credFiles(c, dir)) {
+    if (!isSharedPath(name, f.path, dir, connectors)) {
+      fs.rmSync(f.path, { force: true })
+      continue
+    }
+    if (f.env === 'MS365_MCP_TOKEN_CACHE_PATH' && expected) {
+      let j
+      try {
+        j = JSON.parse(fs.readFileSync(f.path, 'utf8'))
+      } catch {
+        continue
+      }
+      const { next, empty } = stripMs365Cache(j, expected)
+      if (empty) fs.rmSync(f.path, { force: true })
+      else writeJson(f.path, next, { indent: 0, mode: 0o600 })
+    } else if (f.env === 'MS365_MCP_SELECTED_ACCOUNT_PATH' && expected) {
+      try {
+        if (selectedMatches(JSON.parse(fs.readFileSync(f.path, 'utf8')), expected)) fs.rmSync(f.path, { force: true })
+      } catch {}
+    }
+  }
   const all = readJson(loginsFile(dir), {})
   if (all[name]) {
     // The state of the sign-in stays (refreshedAt, errors); the tokens go.
@@ -102,7 +224,7 @@ export function dropCred(name, c, { dir = CONFIG_DIR, hash } = {}) {
 
 /** Writes a bundle back in the clear (the person took the connector to "Fills at once" again). Throws, writing nothing,
  *  when a file of it has no place in the connector any more (it changed since): Taskdesk then keeps it sealed. */
-export function importCred(name, c, bundle, { dir = CONFIG_DIR } = {}) {
+export function importCred(name, c, bundle, { dir = CONFIG_DIR, connectors } = {}) {
   if (!bundle || bundle.v !== CRED_V) throw new Error('Not a connector credential.')
   const files = credFiles(c, dir)
   const place = f => files.find(x => x.env === f.env && (x.name ?? null) === (f.name ?? null))
@@ -111,6 +233,16 @@ export function importCred(name, c, bundle, { dir = CONFIG_DIR } = {}) {
   for (const f of bundle.files ?? []) {
     const to = place(f)
     fs.mkdirSync(path.dirname(to.path), { recursive: true, mode: 0o700 })
+    if (f.env === 'MS365_MCP_TOKEN_CACHE_PATH' && isSharedPath(name, to.path, dir, connectors) && fs.existsSync(to.path)) {
+      try {
+        const existing = JSON.parse(fs.readFileSync(to.path, 'utf8'))
+        const incoming = JSON.parse(f.content)
+        if (existing && typeof existing === 'object' && incoming && typeof incoming === 'object') {
+          writeJson(to.path, mergeMs365Cache(existing, incoming), { indent: 0, mode: 0o600 })
+          continue
+        }
+      } catch {}
+    }
     fs.writeFileSync(to.path, f.content, { mode: 0o600 })
   }
   if (bundle.logins) {
@@ -138,6 +270,13 @@ export function mintOf(c, bundle, { secret = () => null } = {}) {
     if (l.accessToken && !l.refreshToken) return { kind: 'static', accessToken: l.accessToken, ...(l.expiresAt ? { expiresAt: l.expiresAt } : {}) }
     return null
   }
+  let selected = null
+  const selFile = (bundle?.files ?? []).find(f => f.env === 'MS365_MCP_SELECTED_ACCOUNT_PATH')
+  if (selFile) {
+    try {
+      selected = JSON.parse(selFile.content)
+    } catch {}
+  }
   for (const f of bundle?.files ?? []) {
     let j
     try {
@@ -150,12 +289,36 @@ export function mintOf(c, bundle, { secret = () => null } = {}) {
       return { kind: 'oauth', tokenUrl: j.token_uri || GOOGLE_TOKEN_URL, clientId: j.client_id, ...(j.client_secret ? { clientSecret: j.client_secret } : {}), refreshToken: j.refresh_token, ...(scope ? { scope } : {}), ...(f.name ? { account: f.name.replace(/\.json$/, '') } : {}) }
     }
     if (f.env === 'MS365_MCP_TOKEN_CACHE_PATH' && j?.RefreshToken && typeof j.RefreshToken === 'object') {
-      const rt = Object.values(j.RefreshToken).find(e => e?.secret && e.client_id)
+      const expected = ms365EmailOf(c)?.trim().toLowerCase() || ''
+      const accounts = Object.values(j.Account ?? {}).filter(a => a && typeof a === 'object')
+      const named = accounts.filter(a => typeof a.username === 'string' && a.username.trim())
+      let acct = null
+      if (expected && named.length) {
+        acct = named.find(a => a.username.trim().toLowerCase() === expected)
+        if (!acct) continue
+      } else if (selected) {
+        const selHome = selected.homeAccountId ?? selected.home_account_id ?? selected.account?.homeAccountId
+        const selUser = String(selected.username ?? selected.account?.username ?? '').trim().toLowerCase()
+        acct = (selHome && accounts.find(a => a.home_account_id === selHome)) || (selUser && named.find(a => a.username.trim().toLowerCase() === selUser)) || named[0] || null
+      } else {
+        acct = named[0] ?? null
+      }
+      const allRts = Object.values(j.RefreshToken).filter(e => e?.secret && e.client_id)
+      let rts = allRts
+      if (acct?.home_account_id && allRts.some(e => e.home_account_id)) {
+        rts = allRts.filter(e => e.home_account_id === acct.home_account_id)
+      }
+      if (c?.env?.MS365_MCP_CLIENT_ID) {
+        const byClient = rts.filter(e => e.client_id === c.env.MS365_MCP_CLIENT_ID)
+        if (byClient.length) rts = byClient
+      }
+      const rt = rts[0]
       if (!rt) continue
       const tenant = String(c?.env?.MS365_MCP_TENANT_ID || 'common').replace(/[^A-Za-z0-9.-]/g, '') || 'common'
-      const targets = Object.values(j.AccessToken ?? {}).map(e => e?.target).filter(t => typeof t === 'string')
+      const accessEntries = Object.values(j.AccessToken ?? {}).filter(e => !acct?.home_account_id || !e?.home_account_id || e.home_account_id === acct.home_account_id)
+      const targets = accessEntries.map(e => e?.target).filter(t => typeof t === 'string')
       const scopes = [...new Set(targets.join(' ').split(/\s+/).filter(Boolean).filter(x => !/^(openid|profile|offline_access|email)$/i.test(x)))]
-      const account = Object.values(j.Account ?? {}).find(a => a?.username)?.username
+      const account = acct?.username
       return { kind: 'oauth', tokenUrl: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, clientId: rt.client_id, refreshToken: rt.secret, scope: [...scopes, 'offline_access'].join(' '), ...(account ? { account } : {}) }
     }
   }

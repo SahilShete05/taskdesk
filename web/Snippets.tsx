@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api.ts";
-import { Button, Dialog, Empty, IconButton, Switch } from "./ui.tsx";
+import { Button, Dialog, Empty, Highlight, IconButton, SearchEmpty, SearchField, Switch } from "./ui.tsx";
 import { I } from "./icons.tsx";
 import { useT } from "./i18n.ts";
 import { Page } from "./Page.tsx";
@@ -254,7 +254,7 @@ function SnippetPicker({ anchor, mode, query, setQuery, hits, active, setActive,
     const take = () => (e.preventDefault(), e.stopPropagation());
     if (e.key === "ArrowDown") return take(), setActive((i) => Math.min(hits.length - 1, i + 1));
     if (e.key === "ArrowUp") return take(), setActive((i) => Math.max(0, i - 1));
-    if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") return take(), hits.length ? onPick(hits[active] ?? hits[0]) : undefined;
+    if (hits.length && ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab")) return take(), onPick(hits[active] ?? hits[0]);
     if (e.key === "Escape") return take(), onClose();
   };
   return createPortal(
@@ -262,17 +262,18 @@ function SnippetPicker({ anchor, mode, query, setQuery, hits, active, setActive,
       ref={box}
       className={`snip-picker ${at?.up ? "up" : ""}`}
       style={at ? { left: at.left, top: at.top } : { opacity: 0 }}
-      onKeyDown={onKey}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" || e.target === input.current) onKey(e);
+      }}
       onMouseDown={(e) => {
         // Keep the cursor in the text box while the person clicks a row (typed mode).
         if (mode === "typed") e.preventDefault();
       }}
     >
       {mode === "cmd" ? (
-        <div className="snip-search">
-          <I.search />
-          <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Search snippets")} aria-label={tr("Search snippets")} role="combobox" aria-expanded aria-controls="snip-list" autoComplete="off" spellCheck={false} />
-        </div>
+        <SearchField ref={input} className="snip-search" value={query} onChange={setQuery} placeholder={tr("Search snippets")} role="combobox" aria-expanded aria-controls="snip-list" onKeyDown={(e) => {
+          if (e.key === "Escape" && !query) onKey(e);
+        }} />
       ) : (
         <div className="snip-typed muted">
           {tr("Snippets")}
@@ -282,16 +283,19 @@ function SnippetPicker({ anchor, mode, query, setQuery, hits, active, setActive,
       <div className="snip-list" role="listbox" id="snip-list" aria-label={tr("Snippets")}>
         {hits.map((s, i) => (
           <div key={s.id} role="option" aria-selected={i === active} className={`snip-opt ${i === active ? "on" : ""}`} onMouseMove={() => setActive(() => i)} onClick={() => onPick(s)}>
-            <span className="snip-name">{s.name}</span>
-            <span className="snip-prev">{(s.subject ? `${s.subject} · ` : "") + preview(s).replace(/\s+/g, " ").slice(0, 140)}</span>
+            <span className="snip-name"><Highlight text={s.name} query={query} /></span>
+            <span className="snip-prev"><Highlight text={(s.subject ? `${s.subject} · ` : "") + preview(s).replace(/\s+/g, " ").slice(0, 140)} query={query} /></span>
           </div>
         ))}
-        {!hits.length && (
-          <div className="snip-none muted">{empty ? tr("No snippets yet. Make one with Save as snippet, or on the Snippets page.") : tr("No snippet fits “{q}”.", { q: query })}</div>
-        )}
       </div>
+      {!hits.length && (empty || mode === "typed" ? (
+        <div className="snip-none muted">{empty ? tr("No snippets yet. Make one with Save as snippet, or on the Snippets page.") : tr("No snippet fits “{q}”.", { q: query })}</div>
+      ) : <SearchEmpty query={query} things={tr("snippets")} onClear={() => {
+        setQuery("");
+        input.current?.focus();
+      }} />)}
       <div className="snip-foot muted">
-        <span>{tr("↵ insert · Esc close")}</span>
+        <span>{mode === "cmd" && query ? tr("↵ insert · Esc clear") : tr("↵ insert · Esc close")}</span>
         <span className="snip-sp" />
         <a href="#/inbox/snippets" onMouseDown={(e) => e.preventDefault()}>{tr("Manage snippets")}</a>
       </div>

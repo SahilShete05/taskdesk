@@ -14,16 +14,14 @@
   --pv-lmstudio: #008a17; /* design-lint: allow provider series colour (validated categorical palette) */
   display: flex; flex-direction: column; gap: inherit; min-width: 0;
 }
-@media (prefers-color-scheme: dark) {
-  .aic {
-    --pv-claude: #e76624; /* design-lint: allow provider series colour, dark step */
-    --pv-codex: #338ced; /* design-lint: allow provider series colour, dark step */
-    --pv-antigravity: #00a888; /* design-lint: allow provider series colour, dark step */
-    --pv-openrouter: #9887ef; /* design-lint: allow provider series colour, dark step */
-    --pv-anthropic: #d28e05; /* design-lint: allow provider series colour, dark step */
-    --pv-ollama: #e24d8b; /* design-lint: allow provider series colour, dark step */
-    --pv-lmstudio: #0aac23; /* design-lint: allow provider series colour, dark step */
-  }
+:where([data-theme="dark"]) .aic {
+  --pv-claude: #e76624; /* design-lint: allow provider series colour, dark step */
+  --pv-codex: #338ced; /* design-lint: allow provider series colour, dark step */
+  --pv-antigravity: #00a888; /* design-lint: allow provider series colour, dark step */
+  --pv-openrouter: #9887ef; /* design-lint: allow provider series colour, dark step */
+  --pv-anthropic: #d28e05; /* design-lint: allow provider series colour, dark step */
+  --pv-ollama: #e24d8b; /* design-lint: allow provider series colour, dark step */
+  --pv-lmstudio: #0aac23; /* design-lint: allow provider series colour, dark step */
 }
 
 .aic-cost { flex: none; font-weight: 600; font-size: var(--fs-md); font-variant-numeric: tabular-nums; text-align: right; min-width: 56px; }

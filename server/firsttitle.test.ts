@@ -78,3 +78,9 @@ test('briefTitlePrompt: the task language by default, a fixed one when given', (
   assert.ok(!/language the request is written in/.test(en));
   assert.ok(!/English sentence/.test(briefTitlePrompt('Alice', 'Hallo')));
 });
+
+test('briefTitlePrompt: the task cut at 6000 never ends in half an emoji (strict model APIs refuse a lone surrogate)', () => {
+  const p = briefTitlePrompt('Alex', `${'a'.repeat(5999)}😀 and more`);
+  assert.ok(p.includes(`${'a'.repeat(5999)}\n`), 'the emoji is left out whole');
+  assert.doesNotMatch(p, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});

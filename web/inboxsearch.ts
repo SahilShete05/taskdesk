@@ -7,6 +7,7 @@
 // in:inbox, in:done (in:archive), in:later (in:snoozed), in:anywhere. A value may be quoted: from:"Jane Weber".
 // Gmail's other operators (after:, label:, …) are left to Gmail's own search of the whole mailbox.
 import type { InboxMessage, InboxThread } from "./inbox-rules.ts";
+import { fold, foldMap, hitParts } from "./search.ts";
 
 export type InboxSearch = {
   /** Plain words and phrases, normalized (norm). */
@@ -31,13 +32,9 @@ export type InboxSearch = {
 
 type Token = { raw: string; neg: boolean; key: string | null; value: string };
 
-/** Lower case, no accents (é → e, ü → u), ß → ss. */
-export const norm = (s: string) =>
-  s
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/ß/g, "ss");
+/** The shared folding rule, also used for Inbox operator values. */
+export const norm = fold;
+const searchText = (text: string) => fold(text).replace(/ +/g, " ");
 
 const TOKEN = /(-?)(?:([a-z_]+):)?(?:"([^"]*)"?|(\S+))/gi;
 /** Operators: the Inbox's own and Gmail's. "re:" or "Note:" is a plain word. */
@@ -45,7 +42,7 @@ const OPERATORS = new Set(["from", "to", "cc", "bcc", "subject", "is", "has", "i
 
 function tokens(q: string): Token[] {
   const out: Token[] = [];
-  for (const m of q.matchAll(TOKEN)) {
+  for (const m of q.replace(/[“”„]/g, '"').matchAll(TOKEN)) {
     const key = m[2] ? m[2].toLowerCase() : null;
     const value = m[3] ?? m[4] ?? "";
     if (key && !OPERATORS.has(key)) {
@@ -80,7 +77,7 @@ export function searchParticipants(messages: InboxMessage[]) {
 export function parseSearch(q: string): InboxSearch {
   const s: InboxSearch = { terms: [], not: [], from: [], notFrom: [], to: [], notTo: [], subject: [], notSubject: [], tokens: tokens(q) };
   for (const t of s.tokens) {
-    const v = norm(t.value.trim());
+    const v = searchText(t.value.trim());
     if (!t.key) {
       if (!/[\p{L}\p{N}]/u.test(v)) continue;
       (t.neg ? s.not : s.terms).push(v);
@@ -108,7 +105,7 @@ export function parseSearch(q: string): InboxSearch {
 export const searchesLocally = (s: InboxSearch) =>
   !!(s.terms.length || s.not.length || s.from.length || s.notFrom.length || s.to.length || s.notTo.length || s.subject.length || s.notSubject.length || s.unread !== undefined || s.starred !== undefined || s.attachment !== undefined || s.in || s.excludeLater);
 
-const has = (hay: string, v: string) => norm(hay).includes(v);
+const has = (hay: string, v: string) => searchText(hay).includes(v);
 /** A from:/to: value. A bare domain matches only an address's own domain or a subdomain of it (not
  *  evil-example.com or example.com.attacker.net); anything else matches as text. */
 const personHas = (hay: string, v: string) =>
@@ -140,7 +137,7 @@ export function matchThread(t: InboxThread & { starred?: boolean }, s: InboxSear
     if (!s.to.every(to) || s.notTo.some(to)) return false;
   }
   if (s.terms.length || s.not.length) {
-    const hay = norm([subject, t.people.join("\n"), t.summary ?? "", ...t.messages.map(textOf)].join("\n"));
+    const hay = searchText([subject, t.people.join("\n"), t.summary ?? "", ...t.messages.map(textOf)].join("\n"));
     if (!s.terms.every((v) => hay.includes(v))) return false;
     if (s.not.some((v) => hay.includes(v))) return false;
   }
@@ -158,37 +155,7 @@ export function searchThreads<T extends InboxThread>(threads: T[], q: string | I
 export const marksOf = (s: InboxSearch) => [...new Set([...s.terms, ...s.from, ...s.to, ...s.subject].filter((v) => v && v !== "me"))];
 
 /** `text` in parts, the found words marked (`hit`), matched without case and accents. Pure. */
-export function highlight(text: string, words: string[]): { text: string; hit: boolean }[] {
-  if (!text || !words.length) return [{ text, hit: false }];
-  // The normalized text and, for each of its characters, where it came from in `text`.
-  let flat = "";
-  const from: number[] = [];
-  for (let i = 0; i < text.length; ) {
-    const cp = text.codePointAt(i)!;
-    const ch = String.fromCodePoint(cp);
-    for (const c of norm(ch)) {
-      flat += c;
-      for (let k = 0; k < c.length; k++) from.push(i);
-    }
-    i += ch.length;
-  }
-  from.push(text.length);
-  const hit = new Array<boolean>(text.length).fill(false);
-  for (const w of words) {
-    for (let at = flat.indexOf(w); at >= 0; at = flat.indexOf(w, at + w.length)) {
-      const a = from[at];
-      const b = from[at + w.length];
-      for (let i = a; i < b; i++) hit[i] = true;
-    }
-  }
-  const out: { text: string; hit: boolean }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const last = out.at(-1);
-    if (last && last.hit === hit[i]) last.text += text[i];
-    else out.push({ text: text[i], hit: hit[i] });
-  }
-  return out;
-}
+export const highlight = (text: string, words: string[]) => hitParts(text, words);
 
 /** The row's gray line for a search: the newest message that has a searched word, cut around it ("…around the word"),
  *  or null when none has one (the row shows its usual line). Pure. */
@@ -196,10 +163,10 @@ export function snippetOf(t: Pick<InboxThread, "messages">, words: string[], wid
   if (!words.length) return null;
   for (const m of [...t.messages].reverse()) {
     const text = m.text.replace(/\s+/g, " ").trim();
-    const flat = norm(text);
-    const at = Math.min(...words.map((w) => flat.indexOf(w)).filter((i) => i >= 0));
-    if (!Number.isFinite(at)) continue;
-    // Accents can make the normalized text a little longer; the cut only needs to be near the word.
+    const map = foldMap(text);
+    const found = Math.min(...words.map((w) => map.text.indexOf(w)).filter((i) => i >= 0));
+    const at = map.from[found];
+    if (at === undefined) continue;
     const start = at > 40 ? text.lastIndexOf(" ", at - 30) + 1 || at - 30 : 0;
     return (start > 0 ? "…" : "") + text.slice(start, start + width);
   }

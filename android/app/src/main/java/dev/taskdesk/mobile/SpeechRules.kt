@@ -3,7 +3,6 @@ package dev.taskdesk.mobile
 import dev.taskdesk.mobile.api.SpeechPrefs
 import dev.taskdesk.mobile.api.SpeechStatus
 import dev.taskdesk.mobile.api.SpeechTestResult
-import java.text.Normalizer
 import java.util.Locale
 
 /** Settings › Voice's rules, the web's (web/VoiceSettings.tsx, web/speech.ts): which local models show, the server's
@@ -124,28 +123,18 @@ object LanguageAdd {
 
     data class Row(val code: String, val name: String, val native: String)
 
-    /** Lower case without accents, so "maori" finds "Māori" and "francais" finds "Français". */
-    fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").lowercase(Locale.ROOT)
-
-    /** How well a row matches: 0 best, -1 no match. Code and name starts beat word starts beat a match inside (from 3 letters). */
+    /** Exact matches for an alternate name or language code rank beside an exact display name. */
     fun score(row: Row, query: String): Int {
-        val q = fold(query.trim())
-        if (q.isEmpty()) return 0
-        val name = fold(row.name)
-        val native = fold(row.native)
-        if (row.code == q || name == q || native == q) return 0
-        if (name.startsWith(q)) return 1
-        if (native.startsWith(q)) return 2
-        if ("$name $native".split(Regex("[\\s(),-]+")).any { it.startsWith(q) }) return 3
-        if (q.length >= 3 && (name.contains(q) || native.contains(q))) return 4
-        return -1
+        val full = SearchMatch.terms(query).joinToString(" ")
+        if (full.isEmpty() || SearchMatch.fold(row.code) == full || SearchMatch.fold(row.native) == full) return 0
+        return SearchMatch.score(listOf(row.name, row.native, row.code), query) ?: -1
     }
 
     private val az = Comparator<Row> { a, b -> java.text.Collator.getInstance(Locale.ROOT).compare(a.name, b.name) }
 
     /** Empty query: the suggested ones first (in their order), then the others A–Z. A query: best matches first, then A–Z. */
     fun list(rows: List<Row>, query: String, suggested: List<String>): Pair<List<Row>, List<Row>> {
-        if (query.isBlank()) {
+        if (SearchMatch.terms(query).isEmpty()) {
             val top = suggested.mapNotNull { c -> rows.firstOrNull { it.code == c } }
             return top to rows.filter { it.code !in suggested }.sortedWith(az)
         }

@@ -36,6 +36,7 @@ object SetupFlow {
     /** The person's answers (web `Answers`); null: not answered. */
     data class Answers(
         val where: String? = null,
+        val ownServer: String? = null,
         val host: String? = null,
         val byHand: Boolean? = null,
         val other: String? = null,
@@ -45,7 +46,7 @@ object SetupFlow {
     ) {
         /** These answers with the patch's given ones on top (web `{ ...a, ...patch }`). */
         fun with(p: Answers) = Answers(
-            where = p.where ?: where, host = p.host ?: host, byHand = p.byHand ?: byHand, other = p.other ?: other,
+            where = p.where ?: where, ownServer = p.ownServer ?: ownServer, host = p.host ?: host, byHand = p.byHand ?: byHand, other = p.other ?: other,
             useKey = p.useKey ?: useKey, dev = p.dev ?: dev, computerUse = p.computerUse ?: computerUse,
         )
     }
@@ -80,9 +81,12 @@ object SetupFlow {
     val SCREENS: List<Screen> = listOf(
         Screen("where", "S1", "server", "Your agents need a computer that never sleeps", "Continue", shown = noServer, next = listOf(
             Edge("host", { _, a -> (a.where ?: "rent") == "rent" }),
-            Edge("command", { _, a -> a.where == "own" }),
-            Edge("invite", { _, a -> a.where == "invite" }),
+            Edge("own-server", { _, a -> a.where == "existing" }),
             Edge("practice", { c, a -> a.where == "local" && c.canLocal }),
+        )),
+        Screen("own-server", "S2b", "server", "Is Taskdesk already on your server?", "Continue", shown = noServer, next = listOf(
+            Edge("command", { _, a -> (a.ownServer ?: "install") == "install" }),
+            Edge("invite", { _, a -> a.ownServer == "invite" }),
         )),
         Screen("host", "S2", "server", "Which hosting company should run your server?", "Continue", shown = noServer, next = listOf(
             Edge("host-key", { _, a -> a.host != "other" }),
@@ -221,6 +225,7 @@ object SetupFlow {
         put("history", JsonArray(f.history.map { JsonPrimitive(it) }))
         put("answers", buildJsonObject {
             f.answers.where?.let { put("where", it) }
+            f.answers.ownServer?.let { put("ownServer", it) }
             f.answers.host?.let { put("host", it) }
             f.answers.byHand?.let { put("byHand", it) }
             f.answers.other?.let { put("other", it) }
@@ -244,6 +249,6 @@ object SetupFlow {
         if (o == null) return Answers()
         fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
         fun b(k: String) = (o[k] as? JsonPrimitive)?.booleanOrNull
-        return Answers(where = s("where"), host = s("host"), byHand = b("byHand"), other = s("other"), useKey = b("useKey"), dev = b("dev"), computerUse = b("computerUse"))
+        return Answers(where = s("where"), ownServer = s("ownServer"), host = s("host"), byHand = b("byHand"), other = s("other"), useKey = b("useKey"), dev = b("dev"), computerUse = b("computerUse"))
     }
 }

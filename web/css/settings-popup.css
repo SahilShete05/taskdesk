@@ -8,10 +8,8 @@
 .settings.popup .settings-top h1 { text-align: center; padding-left: 64px; }
 .electron .settings.popup .settings-top { padding-left: 16px; -webkit-app-region: no-drag; }
 /* Dark: the backdrop keeps the blur with a darker wash, and the window's edge goes lighter. */
-@media (prefers-color-scheme: dark) {
-  .settings-scrim { background: color-mix(in srgb, var(--scrim) 70%, transparent); }
-  .settings.popup { box-shadow: var(--shadow-dialog), 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
-}
+:where([data-theme="dark"]) .settings-scrim { background: color-mix(in srgb, var(--scrim) 70%, transparent); }
+:where([data-theme="dark"]) .settings.popup { box-shadow: var(--shadow-dialog), 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent); }
 @keyframes set-scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes set-pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @media (prefers-reduced-motion: reduce) { .settings-scrim, .settings.popup { animation: none; } }

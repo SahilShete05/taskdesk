@@ -138,3 +138,37 @@ test('day of week: forms that already worked read the same', async (t) => {
     assert.equal(nextCron('0 9 * * 0-8', MONDAY), null);
   });
 });
+
+test('schedule-title changes only the named routine, never its time or shell gate', async () => {
+  const t = store.createTask({ prompt: 'Check', cwd: dir, model: 'sonnet' });
+  addJob(t.id, { cron: '15 * * * *', title: 'Check', prompt: 'Check', tz: 'UTC' });
+  const job = () => store.getTask(t.id)!.workflow!.jobs[0];
+  const before = { ...job() };
+  const edit = (patch: Record<string, unknown>) => callApi(LOCAL_CTX, 'POST', `/api/tasks/${t.id}/schedule-title`, { jobId: before.id, title: 'New', ...patch });
+  for (const patch of [{ gate: 'echo bad' }, { cron: '0 * * * *' }, { jobId: '' }, { title: null }]) {
+    assert.equal((await edit(patch)).status, 400);
+    assert.deepEqual(job(), before);
+  }
+  assert.equal((await edit({})).status, 200);
+  assert.deepEqual(job(), { ...before, title: 'New' });
+});
+
+test('schedule tool: a job made fresh with the same cron gets no connectors, as the tool says (#3728)', async () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'sonnet' });
+  const schedule = taskdeskTools(t.id, () => ({ ask: null, done: null }) as never).find((x) => x.name === 'schedule')!;
+  const said = (r: unknown) => (r as { content: { text: string }[] }).content[0].text;
+  await schedule.handler({ cron: '0 9 * * 1-5', prompt: 'Write the report', fresh: false });
+  assert.equal(store.getTask(t.id)!.workflow!.jobs[0].connectors, undefined, 'a run in the task session has no list');
+  const r = await schedule.handler({ cron: '0 9 * * 1-5', prompt: 'Write the report', fresh: true });
+  const job = store.getTask(t.id)!.workflow!.jobs[0];
+  assert.equal(job.fresh, true);
+  assert.deepEqual(job.connectors, [], 'no list would give its runs every connector');
+  assert.match(said(r), /Fresh runs with no connectors/);
+
+  // A fresh job without a list (New task's Repeat) keeps every connector, and the tool says so.
+  const p = store.createTask({ prompt: 'p', cwd: dir, model: 'sonnet' });
+  addJob(p.id, { cron: '0 9 * * 1-5', prompt: 'Write the report', fresh: true, connectors: null });
+  const again = await taskdeskTools(p.id, () => ({ ask: null, done: null }) as never).find((x) => x.name === 'schedule')!.handler({ cron: '0 9 * * 1-5', prompt: 'Write the report' });
+  assert.equal(store.getTask(p.id)!.workflow!.jobs[0].connectors, undefined);
+  assert.match(said(again), /Fresh runs with every connector of the task/);
+});

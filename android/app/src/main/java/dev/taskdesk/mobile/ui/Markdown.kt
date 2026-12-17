@@ -186,14 +186,40 @@ fun Markdown(text: String, modifier: Modifier = Modifier, muted: Boolean = false
                 }
                 flushRun()
             }
-            is MdBlock.Code -> Text(
-                b.code,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = p.ink,
-                modifier = Modifier.fillMaxWidth().background(p.bubble, RoundedCornerShape(8.dp)).horizontalScroll(rememberScrollState()).padding(10.dp),
-            )
+            is MdBlock.Code -> CodeBlock(b.code)
         }
+    }
+}
+
+/** A code block with a Copy code button (like the web and iPhone); tapping the button copies the whole block. */
+@Composable
+private fun CodeBlock(code: String) {
+    val p = LocalPalette.current
+    val clip = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1200); copied = false } }
+    val copy = { clip.setText(AnnotatedString(code)); copied = true }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(p.bubble, RoundedCornerShape(8.dp))
+            .border(0.5.dp, p.line, RoundedCornerShape(8.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = copy, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text(if (copied) tr("Copied") else tr("Copy code"), fontSize = 12.sp, color = if (copied) p.live else p.inkFaint)
+            }
+        }
+        Text(
+            code,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            color = p.ink,
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+        )
     }
 }
 

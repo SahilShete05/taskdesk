@@ -229,7 +229,7 @@ const tokens = new Map<string, { token: string; scope?: string; cred?: Cred }>()
 export type Cred = { v: number; minted?: { accessToken: string; expiresAt: number; scope?: string; account?: string }; keys?: Record<string, string>; /** what the connector was when sealed (kit/lib/credseal.mjs defOf) */ def?: string };
 /** connseal.ts: links a new request of a sealed connector to a key request on the person's devices (its id), or null
  *  for a connector whose credential the kit keeps. */
-let linker: ((g: Grant) => string | null) | null = null;
+let linker: ((g: Grant, again?: boolean) => string | null) | null = null;
 export const setLinker = (fn: typeof linker) => (linker = fn);
 /** The tokens of approvals that just ended, for two minutes (`tokenOk`). Memory only. */
 const endedTokens = new Map<string, { token: string; at: number }>();
@@ -440,6 +440,9 @@ export function grantsOf(person: string): Grant[] {
   return mine.filter((g) => g.state === 'pending' || g.state === 'active' || over.has(g)).reverse();
 }
 
+/** The newest connector request that waited for this key request. */
+export const grantOfLogin = (person: string, loginId: string) => load().grants.findLast((g) => g.person === person && g.linked === loginId);
+
 /** Snapshot after the synchronous key handoff. A consumed key alone says nothing about connector access. */
 export function connectorResults(person: string, loginId: string) {
   sweep();
@@ -462,19 +465,19 @@ export function accountOfConnector(person: string, connector: string): Account |
   return CONNECTOR.test(connector) ? allAccountsOf(person).find((a) => a.connector === connector) : undefined;
 }
 
-/** The task's active grant for this account that covers the mode (write covers read). */
-export function activeGrant(taskId: string, accountId: string, mode: Mode): Grant | undefined {
+/** The task's active grant for this person's account that covers the mode (write covers read). */
+export function activeGrant(taskId: string, accountId: string, mode: Mode, person: string): Grant | undefined {
   sweep();
-  return load().grants.find((g) => g.taskId === taskId && g.account === accountId && g.state === 'active' && (mode === 'read' || g.mode === 'write') && tokens.has(g.id));
+  return load().grants.find((g) => g.person === person && g.taskId === taskId && g.account === accountId && g.state === 'active' && (mode === 'read' || g.mode === 'write') && tokens.has(g.id));
 }
 
-/** The task's open request for this account that covers the mode, if any. */
-export function pendingGrant(taskId: string, accountId: string, mode: Mode): Grant | undefined {
+/** The task's open request for this person's account that covers the mode, if any. */
+export function pendingGrant(taskId: string, accountId: string, mode: Mode, person: string): Grant | undefined {
   sweep();
-  return load().grants.find((g) => g.taskId === taskId && g.account === accountId && g.state === 'pending' && (mode === 'read' || g.mode === 'write'));
+  return load().grants.find((g) => g.person === person && g.taskId === taskId && g.account === accountId && g.state === 'pending' && (mode === 'read' || g.mode === 'write'));
 }
 
-export function request(input: { person: string; taskId: string; taskTitle: string; account: Account; mode?: Mode; reason: string; minutes?: number }): Grant {
+export function request(input: { person: string; taskId: string; taskTitle: string; account: Account; mode?: Mode; reason: string; minutes?: number; /** the person's own "Try again" (`retry`) */ again?: boolean }): Grant {
   const reason = input.reason.trim().slice(0, 300);
   if (reason.length < 3) throw new Error('Say what you need the access for (reason).');
   const mode: Mode = input.mode === 'write' ? 'write' : 'read';
@@ -498,7 +501,7 @@ export function request(input: { person: string; taskId: string; taskTitle: stri
   };
   // A sealed connector: its key request first (it may refuse: too many requests of the task).
   if (input.account.kind === 'connector' && linker) {
-    const to = linker(g);
+    const to = linker(g, input.again);
     if (to) g.linked = to;
   }
   load().grants.push(g);
@@ -621,11 +624,12 @@ export function retry(person: string, grantId: string, now = Date.now()): Grant 
   const g = getGrant(grantId);
   if (!g || g.person !== person) throw new Error('No such request.');
   if (g.state !== 'ended' || g.endedBy !== 'error' || now - (g.decidedAt ?? g.createdAt) > RETRY_MS) throw new Error('This request cannot be tried again: the agent asks again if it still needs it.');
-  const open = load().grants.find((x) => x.retryOf === g.id && x.state === 'pending');
+  // Also the agent's own next request, when it asked again first.
+  const open = load().grants.find((x) => x.state === 'pending' && x.person === person && x.taskId === g.taskId && x.account === g.account && x.mode === g.mode);
   if (open) return open;
   const account = allAccountsOf(person).find((a) => a.id === g.account);
   if (!account) throw new Error('This account is no longer set up.');
-  const copy = request({ person, taskId: g.taskId, taskTitle: g.taskTitle, account, mode: g.mode, reason: g.reason, minutes: g.minutes });
+  const copy = request({ person, taskId: g.taskId, taskTitle: g.taskTitle, account, mode: g.mode, reason: g.reason, minutes: g.minutes, again: true });
   copy.retryOf = g.id;
   save();
   return copy;

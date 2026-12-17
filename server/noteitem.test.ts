@@ -111,3 +111,16 @@ test('activity rows get their item (web/activityitem.ts): made, patched, read an
   const slim = slimEvents(store.getEvents(t.id)) as It[];
   assert.deepEqual(slim.filter((e) => e.kind === 'activity').map((e) => [e.icon, e.whoKey]), [['archive', 'by {name}']]);
 });
+
+test('slimEvents strips object action on status notes while keeping item.action and string action on orchestrator', () => {
+  const t = task();
+  store.addEvent(t.id, { kind: 'status', text: 'Out of credits. Switch the account or provider (⇧A) to go on.', action: { key: 'switchAccount' } });
+  store.addEvent(t.id, { kind: 'orchestrator', action: 'continue', text: 'Go on.' });
+  const slim = slimEvents(store.getEvents(t.id)) as (Record<string, unknown> & { kind: string; item?: { action?: { key?: string } } })[];
+  const status = slim.find((e) => e.kind === 'status');
+  const orch = slim.find((e) => e.kind === 'orchestrator');
+  assert.ok(status);
+  assert.equal('action' in status, false, 'top-level object action is stripped so older phone builds do not fail decoding');
+  assert.deepEqual(status.item?.action, { key: 'switchAccount' }, 'structured action stays on item');
+  assert.equal(orch?.action, 'continue', 'orchestrator string action is preserved');
+});

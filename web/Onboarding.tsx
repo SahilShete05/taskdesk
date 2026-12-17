@@ -592,6 +592,11 @@ export function Onboarding({
       )}
 
       {at === 'intro' && <Ready first={first} ready={!firstRun || ready} launching={launching} onStart={launch} onLater={() => finish('none')} />}
+      {at === END && (
+        <div className="tour-body">
+          <Shimmer>{tr('Finishing setup…')}</Shimmer>
+        </div>
+      )}
     </SetupFrame>
   );
 }

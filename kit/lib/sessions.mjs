@@ -43,21 +43,34 @@ const CLAUDE_NOISE = /^\s*(<command-name>|<command-message>|<local-command-stdou
 const clip = (s, n = MAX_TEXT) => (s.length > n ? `${s.slice(0, n)}…` : s)
 const oneLine = (s, n = 120) => clip(s.replace(/\s+/g, ' ').trim(), n)
 
+/** How far the list reads into a session for the person's first words. */
+const MAX_HEAD = 32 * 1024 * 1024
+
+/** Whether an entry holds words the person wrote. */
+const hasWords = (e) => {
+  const m = e?.type === 'user' && !e.isSidechain && !e.isMeta && !e.isCompactSummary ? e.message : e?.payload?.role === 'user' ? e.payload : null
+  const text = textOf(m?.content).trim()
+  return !!text && !CLAUDE_NOISE.test(text) && !CODEX_CONTEXT.test(text)
+}
+
 /** The first and last `n` bytes of a file as lines (a transcript can be hundreds of MB; the list needs only its
- *  start: entrypoint, folder, first message, and its end: the newest title). Whole lines only. */
+ *  start: entrypoint, folder, first message, and its end: the newest title). Whole lines only. The start goes on to
+ *  the person's first words: a picture in that message, or what hooks printed before it, can be longer than `n`. */
 function headTail(file, n = 128 * 1024) {
   let fd
   try {
     fd = fs.openSync(file, 'r')
     const size = fs.fstatSync(fd).size
-    if (size <= 2 * n) return fs.readFileSync(fd, 'utf8').split('\n')
-    const head = Buffer.alloc(n)
-    const tail = Buffer.alloc(n)
-    fs.readSync(fd, head, 0, n, 0)
-    fs.readSync(fd, tail, 0, n, size - n)
-    const h = head.toString('utf8').split('\n').slice(0, -1)
-    const t = tail.toString('utf8').split('\n').slice(1)
-    return [...h, ...t]
+    const part = (from, to) => {
+      const b = Buffer.alloc(to - from)
+      fs.readSync(fd, b, 0, b.length, from)
+      return b.toString('utf8').split('\n')
+    }
+    for (let to = n; to + n < size; to *= 4) {
+      const head = part(0, to).slice(0, -1).map(parse)
+      if (to >= MAX_HEAD || head.some(hasWords)) return [...head, ...part(size - n, size).slice(1)]
+    }
+    return part(0, size)
   } catch {
     return []
   } finally {
@@ -84,12 +97,15 @@ function parse(line) {
   }
 }
 
+/** What Codex's terminal writes around a picture or a sound in a message: `<image name=[Image #1] path="…">`, `</image>`. */
+const CODEX_MEDIA = /^<\/?(?:image|audio)\b.*>$/
+
 /** The text of a message's content (a string, or blocks of which only text counts). */
 export function textOf(content) {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
   return content
-    .filter((b) => b && (b.type === 'text' || b.type === 'input_text' || b.type === 'output_text') && typeof b.text === 'string')
+    .filter((b) => b && (b.type === 'text' || b.type === 'input_text' || b.type === 'output_text') && typeof b.text === 'string' && !CODEX_MEDIA.test(b.text))
     .map((b) => b.text)
     .join('\n')
 }
@@ -277,7 +293,7 @@ function codexFiles(home) {
 }
 
 /** The first `n` decompressed bytes of a zstd file as whole lines, without decompressing the rest (a compressed
- *  rollout can hold hundreds of MB). */
+ *  rollout can hold hundreds of MB); on to the person's first words, as in headTail. */
 async function zstHead(file, n = 128 * 1024) {
   const chunks = []
   let got = 0
@@ -288,7 +304,10 @@ async function zstHead(file, n = 128 * 1024) {
     for await (const c of src.pipe(unzip)) {
       chunks.push(c)
       got += c.length
-      if (got >= n) break
+      if (got < n) continue
+      const head = Buffer.concat(chunks).toString('utf8').split('\n').slice(0, -1).map(parse)
+      if (n >= MAX_HEAD || head.some(hasWords)) return head
+      n *= 4
     }
   } catch {
     return []
@@ -296,8 +315,7 @@ async function zstHead(file, n = 128 * 1024) {
     src.destroy()
     unzip.destroy()
   }
-  const lines = Buffer.concat(chunks).toString('utf8').split('\n')
-  return got >= n ? lines.slice(0, -1) : lines
+  return Buffer.concat(chunks).toString('utf8').split('\n')
 }
 
 /** What the list reads of a rollout: head and tail of a plain one, the head of a compressed one (its mtime is the

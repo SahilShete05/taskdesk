@@ -94,6 +94,14 @@ test('www, apex, http and https of one site are one site entry', () => {
 test('the preview bar opens an address, else searches Google for the words', () => {
   assert.equal(addressOrSearch('example.com'), 'https://example.com');
   assert.equal(addressOrSearch('localhost:5173'), 'http://localhost:5173');
+  assert.equal(addressOrSearch('localhost'), 'http://localhost');
+  assert.equal(addressOrSearch('[::1]:5173/a'), 'http://[::1]:5173/a');
+  // A subdomain of localhost is this computer too (a dev server's app.localhost), so it opens over http.
+  assert.equal(addressOrSearch('app.localhost:5173'), 'http://app.localhost:5173');
+  assert.equal(addressOrSearch('api.app.localhost/x'), 'http://api.app.localhost/x');
+  // A site whose name only starts with "localhost" is a site like any other.
+  assert.equal(addressOrSearch('localhost.run'), 'https://localhost.run');
+  assert.equal(addressOrSearch('localhosting.com:8443'), 'https://localhosting.com:8443');
   assert.equal(addressOrSearch('10.0.0.1:80/x'), 'http://10.0.0.1:80/x');
   assert.equal(addressOrSearch('https://x.y/z'), 'https://x.y/z');
   assert.equal(addressOrSearch('what is 1.5'), 'https://www.google.com/search?q=what%20is%201.5');

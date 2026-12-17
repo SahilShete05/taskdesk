@@ -727,3 +727,29 @@ test('a thread write refused for its draft changes nothing (the person pressed S
   assert.throws(() => inbox.upsertThread(null, { source: src.id, ext: 'r2', messages: [{ id: 'r2a', from: 'Eve', at: 3000, text: 'Hi' }], draft: { text: ' ' } }), /draft text is empty/);
   assert.equal(inbox.readInbox(null).threads.length, count);
 });
+
+test('a conversation brought back on purpose stays, though the person wrote last, until they write again', () => {
+  const { source: src } = inbox.addSource(null, { channel: 'email', account: 'back@example.com' });
+  const now = Date.now();
+  const add = (ext: string) => inbox.upsertThread(null, { source: src.id, ext, messages: [
+    { id: `${ext}-1`, from: 'A', at: now - 7_200_000, text: 'An offer?' },
+    { id: `${ext}-2`, from: 'Me', fromMe: true, at: now - 3_600_000, text: 'Here it is.' },
+  ] }).id;
+  const state = (id: string) => inbox.findThread(null, id)!.state;
+  const [woken, button, gmail] = [add('b1'), add('b2'), add('b3')];
+  inbox.answeredToDone(null);
+  assert.deepEqual([woken, button, gmail].map(state), ['done', 'done', 'done']);
+
+  inbox.updateThread(null, woken, { snoozeUntil: now - 1 }, 'person');
+  inbox.wakeSnoozed(null);
+  inbox.updateThread(null, button, { state: 'needs' }, 'person');
+  inbox.applyMirror(null, src.id, { inbox: ['b1', 'b2', 'b3'], unread: [], complete: true });
+  inbox.answeredToDone(null);
+  assert.deepEqual([woken, button, gmail].map(state), ['needs', 'needs', 'needs']);
+
+  for (const ext of ['b1', 'b2', 'b3']) inbox.upsertThread(null, { source: src.id, ext, messages: [
+    { id: `${ext}-3`, from: 'Me', fromMe: true, at: Date.now() + 1000, text: 'Any news?' },
+  ] });
+  inbox.answeredToDone(null);
+  assert.deepEqual([woken, button, gmail].map(state), ['done', 'done', 'done'], 'the next message of the person closes it');
+});

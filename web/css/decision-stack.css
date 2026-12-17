@@ -59,12 +59,19 @@
 .stack-overview tr.go { cursor: pointer; }
 .stack-overview tr.go:hover td { background: var(--surface-hover); }
 
-/* Where the stack was put up in the chat: one line, a click shows the overview. */
+/* Where the stack was put up in the chat: one line, a click shows the overview and lets the person inspect every card. */
 .stack-row { margin: 6px 0; border-radius: var(--radius-md); box-shadow: 0 0 0 1px var(--line-soft); background: var(--surface); }
-.stack-row-line { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.stack-row-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.stack-row-line .card-icon { width: 18px; height: 18px; flex: none; background: var(--surface-strong); color: var(--ink-muted); }
+.stack-row-line .chev { display: inline-flex; flex: none; color: var(--ink-faint); transition: transform 0.15s; }
+.stack-row-line .chev.open { transform: rotate(90deg); }
 .stack-row-title { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stack-row-counts { margin-left: auto; flex: none; color: var(--ink-faint); font-size: var(--fs-xs); }
 .stack-row .stack-overview { padding: 0 8px 8px; }
+.stack-past { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; border-top: 0.5px solid var(--line-soft); }
+.stack-past-nav { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.stack-past-body { display: flex; flex-direction: column; gap: 8px; }
+.stack-item.skipped { color: var(--ink-faint); text-decoration: line-through; }
 /* Questions on a card (CardQA.tsx): the card with an open question, and the note after asking. */
 .stack-banner.asking { background: var(--info-soft); color: var(--ink); }
 .stack-banner.info { background: var(--surface-hover); color: var(--ink-muted); }

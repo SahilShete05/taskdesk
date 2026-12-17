@@ -51,6 +51,12 @@ const startTurn = (m) => {
   ev('tool-start');
   const timer = setInterval(() => {
     if (fs.existsSync(L + '/' + unit + '.fail')) { process.stderr.write(fs.readFileSync(L + '/' + unit + '.fail', 'utf8') + '\\n'); process.exit(1); }
+    if (fs.existsSync(L + '/' + unit + '.limit')) {
+      clearInterval(timer);
+      out({ ...msg('assistant', [{ type: 'text', text: "You've hit your session limit" }]), error: 'rate_limit' });
+      out({ type: 'result', subtype: 'success', is_error: true, duration_ms: 1, duration_api_ms: 1, num_turns: 1, result: '', session_id: sid, total_cost_usd: 0, usage: {}, uuid: 'r-' + Math.random() });
+      return;
+    }
     if (!fs.existsSync(L + '/' + unit + '.release')) return;
     clearInterval(timer);
     out(msg('user', [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'ok' }]));
@@ -134,7 +140,7 @@ user=$1 mode=$2 unit=$3; shift 3
 # The orchestrator's judge starts as a turn ends: it must write nothing.
 case "$unit" in td-judge-*) exit 0 ;; esac
 if [ "$mode" = codex ]; then
-  case "$*" in *"login status") echo "Logged in using ChatGPT"; exit 0;; *"mcp list --json") echo '[]'; exit 0;; *app-server*) exit 1;; esac
+  case "$*" in *"login status") if [ -e "$L/hold-login" ]; then touch "$L/login-started"; while [ -e "$L/hold-login" ]; do sleep 0.05; done; touch "$L/login-done"; fi; echo "Logged in using ChatGPT"; exit 0;; *"mcp list --json") echo '[]'; exit 0;; *app-server*) exit 1;; esac
 fi
 n=0
 while [ $# -gt 0 ] && [ "$1" != -- ]; do [ "$1" = --secrets ] && n=$2; shift; done
@@ -166,7 +172,7 @@ writeProviderKey('sam', 'OPENAI_API_KEY', 'oa-sam-secret');
 
 const store = await import('./store.ts');
 const accounts = await import('./accounts.ts');
-const { send, stop, cancelQueued, sendNow, isRunning } = await import('./runner.ts');
+const { send, stop, cancelQueued, sendNow, isRunning, runJobNow } = await import('./runner.ts');
 const { unitForTask } = await import('./runas.ts');
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -409,8 +415,8 @@ describe('a message queued when the session fails', { concurrency: true }, () =>
     // Then
     const read = reads('claude', unit, 1)[0];
     assert.deepEqual(
-      { queued, reads: reads('claude', unit, 1).length, after: after(read), held: times(read, 'and check the logs'), first: times(read, 'start the long job') },
-      { queued: true, reads: 1, after: 'and check the logs  Continue where you stopped.', held: 1, first: 1 },
+      { queued, reads: reads('claude', unit, 1).length, after: after(read), held: times(read, 'and check the logs'), firstInHandover: times(read, 'start the long job') >= 1, firstResent: times(after(read), 'start the long job') },
+      { queued: true, reads: 1, after: 'and check the logs  Continue where you stopped.', held: 1, firstInHandover: true, firstResent: 0 },
     );
     await finish('claude', id, unit);
   });
@@ -426,8 +432,8 @@ describe('a message queued when the session fails', { concurrency: true }, () =>
     // Then
     const read = reads('claude', unit, 0)[0];
     assert.deepEqual(
-      { after: after(read), held: times(read, 'and check the logs'), first: times(read, 'start the long job') },
-      { after: 'and check the logs  OpenAI Codex could not finish the turn. Continue where you stopped and check which actions already completed.', held: 1, first: 1 },
+      { after: after(read), held: times(read, 'and check the logs'), firstInHandover: times(read, 'start the long job') >= 1, firstResent: times(after(read), 'start the long job') },
+      { after: 'and check the logs  OpenAI Codex could not finish the turn. Continue where you stopped and check which actions already completed.', held: 1, firstInHandover: true, firstResent: 0 },
     );
     stop(id);
     await until('no turn runs', () => !isRunning(id));
@@ -469,6 +475,26 @@ describe('no usable account after Stop', () => {
   }
 });
 
+test('codex: the answer to an older card waits for the scheduled run at work, also when that run has to start again', async () => {
+  const { id } = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'codex-test', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+  const unit = unitForTask(id);
+  accounts.serverLimitHit('test', Date.now() + 60_000); // the run that fails stays on Codex
+  const card = store.addEvent(id, { kind: 'ask', question: 'Keep it or archive it?', options: [{ label: 'Keep' }, { label: 'Archive' }], links: [], commands: [] });
+  store.patchEvent(id, card.id, { at: 1 });
+  store.updateTask(id, { status: 'input', pending: 'ask', workflow: { jobs: [{ id: 'a', cron: '0 7 * * *', prompt: 'check the deploy', nextRunAt: Date.now() + 86_400_000, fresh: true }] } });
+  assert.equal(runJobNow(id, 'a'), null);
+  await until('the run works', () => reads('codex', unit, 0).length > 0);
+  await send(id, 'Archive, please', 'continue', 'person', card.id, SAM);
+  assert.equal(userEv(id, 'Archive, please')?.queued, true, 'the run goes on');
+  // The run fails, and Taskdesk starts it again (its own retry says this after 30 s).
+  fs.writeFileSync(path.join(log, `${unit}.codex.0.fail`), '');
+  await until('the run failed', () => !isRunning(id));
+  void send(id, 'Continue where you stopped.', 'continue', 'system');
+  fs.writeFileSync(path.join(log, `${unit}.codex.1.release`), '');
+  await until('the turn after the run reads the answer', () => reads('codex', unit, 2).some((r) => r.includes('Archive, please')));
+  await finish('codex', id, unit);
+});
+
 test('Codex keeps replies sent during Send now shutdown behind the selected message', async () => {
   const { id, unit } = await working('codex');
   try {
@@ -485,4 +511,39 @@ test('Codex keeps replies sent during Send now shutdown behind the selected mess
   } finally {
     await finish('codex', id, unit);
   }
+});
+
+// #3911: Stop while Taskdesk looks for another subscription after a failed turn or usage limit.
+describe('Stop while Taskdesk looks for another subscription', () => {
+  for (const [name, file, text] of [['a failed turn', 'fail', 'some engine failure'], ['a usage limit', 'limit', '']] as const)
+    test(`after ${name}: the task stays Stopped, no turn starts`, async () => {
+      const prevSecrets = process.env.TASKDESK_SECRETS_DIR;
+      const prevProviders = fs.readFileSync(path.join(data, 'providers.json'), 'utf8');
+      fs.rmSync(path.join(data, 'accounts.json'), { force: true });
+      accounts._resetRegistry();
+      // No API key: Codex is treated as a subscription, so fallback checks its login status.
+      process.env.TASKDESK_SECRETS_DIR = path.join(dir, 'empty-secrets');
+      fs.writeFileSync(path.join(data, 'providers.json'), JSON.stringify([{ id: 'codex-plan', kind: 'codex', name: 'OpenAI Codex', key: 'OPENAI_API_KEY', models: [''] }]));
+      const hold = path.join(log, 'hold-login'), started = path.join(log, 'login-started'), done = path.join(log, 'login-done');
+      for (const f of [started, done]) fs.rmSync(f, { force: true });
+      fs.writeFileSync(hold, '');
+      try {
+        const { id, unit } = await working('claude');
+        fs.writeFileSync(path.join(log, `${unit}.0.${file}`), text);
+        await until('the search started', () => !isRunning(id) && fs.existsSync(started));
+        assert.equal(taskState(id).status, 'working');
+        stop(id);
+        fs.rmSync(hold, { force: true });
+        await until('the search finished', () => fs.existsSync(done));
+        await new Promise((r) => setTimeout(r, 500)); // allow: nothing may start
+        const got = { ...taskState(id), stopped: stoppedRows(id), codex: sessions('codex', unit) };
+        stop(id);
+        await until('no turn runs', () => !isRunning(id));
+        assert.deepEqual(got, { status: 'input', pending: 'stopped', stopped: 1, codex: 0 });
+      } finally {
+        fs.rmSync(hold, { force: true });
+        process.env.TASKDESK_SECRETS_DIR = prevSecrets;
+        fs.writeFileSync(path.join(data, 'providers.json'), prevProviders);
+      }
+    });
 });

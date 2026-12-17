@@ -3,6 +3,7 @@
 // order: the result is `Task.rank` (1 = most important), which web/priority.ts `rankFirst` sorts by. Pure parts here, tested.
 
 import type { Task } from './store.ts';
+import { clip } from '../web/imagerefs.ts';
 
 /** At most this many tasks go to the model in one call (the oldest waiting ones first, the rest keep their order). */
 export const RANK_MAX = 30;
@@ -15,7 +16,7 @@ Answer with the task ids only, one per line, most important first. No other text
 export function rankPrompt(tasks: Pick<Task, 'id' | 'title' | 'pending' | 'updatedAt' | 'viewAt'>[], now = Date.now()): string {
   return tasks
     .slice(0, RANK_MAX)
-    .map((t) => `${t.id} | ${t.title.slice(0, 80)} | ${t.pending ?? 'card'} | waiting ${Math.max(0, Math.round((now - (t.viewAt ?? t.updatedAt)) / 60_000))} min`)
+    .map((t) => `${t.id} | ${clip(t.title, 80)} | ${t.pending ?? 'card'} | waiting ${Math.max(0, Math.round((now - (t.viewAt ?? t.updatedAt)) / 60_000))} min`)
     .join('\n');
 }
 

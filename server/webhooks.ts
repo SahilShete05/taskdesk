@@ -139,6 +139,9 @@ export function createWebhook(
   const cwd = opts.cwd?.trim() || undefined;
   const records = loadRecords();
   const mine = records.filter((r) => r.person === person);
+  if (mine.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
+    throw new Error(`A webhook named "${name}" is already there. Pick another name.`);
+  }
   if (mine.length >= WEBHOOK_MAX_PER_PERSON) {
     throw new Error(`At most ${WEBHOOK_MAX_PER_PERSON} webhooks per person. Revoke an unused one first.`);
   }
@@ -321,16 +324,21 @@ export function parseWebhookPayload(
     if (text.length > WEBHOOK_MAX_TEXT) return { ok: false, error: `Webhook text exceeds ${WEBHOOK_MAX_TEXT} characters.` };
     return { ok: true, payload: { text } };
   }
-  // GitHub's default content type: the JSON comes as the form field `payload`.
-  if (ev && ct === 'application/x-www-form-urlencoded') raw = new URLSearchParams(raw).get('payload') ?? '';
-  else if (ct && ct !== 'application/json') {
-    return { ok: false, error: 'Content-Type must be application/json or text/plain.' };
-  }
   let parsed: unknown;
-  try {
-    parsed = raw.trim() ? JSON.parse(raw) : {};
-  } catch {
-    return { ok: false, error: 'Invalid JSON body.' };
+  if (ct === 'application/x-www-form-urlencoded' && !ev) {
+    // A form (an HTML form, a form service, curl --data-urlencode) sends the same fields as the JSON body.
+    parsed = Object.fromEntries(new URLSearchParams(raw));
+  } else {
+    // GitHub's default content type: the JSON comes as the form field `payload`.
+    if (ev && ct === 'application/x-www-form-urlencoded') raw = new URLSearchParams(raw).get('payload') ?? '';
+    else if (ct && ct !== 'application/json') {
+      return { ok: false, error: 'Content-Type must be application/json, application/x-www-form-urlencoded or text/plain.' };
+    }
+    try {
+      parsed = raw.trim() ? JSON.parse(raw) : {};
+    } catch {
+      return { ok: false, error: 'Invalid JSON body.' };
+    }
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, error: 'JSON body must be an object.' };

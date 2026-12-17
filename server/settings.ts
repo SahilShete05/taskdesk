@@ -7,7 +7,8 @@
 // from people.json.
 import { sidebarOf } from '../web/sidesort.ts';
 import type { Sidebar } from '../web/api.ts';
-import { doneWindowOf, todoStyleOf, type DoneWindow, type TodoStyle } from '../web/issues.ts';
+import { AGENT_TODOS, agentTodosOf, doneWindowOf, todoStyleOf, type AgentTodos, type DoneWindow, type TodoStyle } from '../web/issues.ts';
+export { AGENT_TODOS, agentTodosOf, type AgentTodos };
 import { chatStepsOf, type ChatSteps } from '../web/turnfold.ts';
 import { featuresOf, type FeatureSettings } from '../web/features.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -65,6 +66,10 @@ export type McpSettings = { rules: McpRule[]; default: string[] | null };
  *  Off for a person who dictates with another tool (e.g. macOS dictation). Each person's own, on by default. */
 /** clipboard: agents may put text into the person's clipboard (clipboard_set, clipboard.ts). Each person's own, on by
  *  default; only the person changes it (POST /api/settings/clipboard), never an agent. */
+/** agentTodos: what agents may do with the person's own to-dos (issues assigned to them; prompts.ts, tools.ts,
+ *  routes/issues.ts, docs/todos.md): `auto` add and edit them on their own (report_done's `open_todos`, POST /api/issues);
+ *  `ask` (the default) only when the person tells them to or says yes on a card; `off` never (the server refuses an
+ *  agent's write to them). Ticking a to-do the work finished counts as editing. Each person's own. */
 /** bugOffers: Taskdesk offers to send a bug report to the Taskdesk team when it hits an error (bugreport.ts). Each person's
  *  own, on by default; the card's "Never ask" and ⌘K turn it off. Manual reports always work. */
 /** careRepair: the first failure of a scheduled job starts a repair turn in its task at once (care.ts). Each person's
@@ -109,7 +114,10 @@ export type Favorite = { provider: string; model: string };
 export function keybindingsOf(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const [id, keys] of Object.entries(v as Record<string, unknown>).slice(0, 400)) {
+  for (const [saved, keys] of Object.entries(v as Record<string, unknown>).slice(0, 400)) {
+    // Preview became Local browser (#3658): a key saved under the old id moves along. Goes after 2027-06-30.
+    const id = saved.replace(/^task\.preview(?=$|-)/, 'task.local-browser');
+    if (id !== saved && Object.hasOwn(v, id)) continue;
     if (/^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(id) && id.length <= 60 && typeof keys === 'string' && keys.length <= 40) out[id] = keys;
   }
   return out;
@@ -131,7 +139,7 @@ export function favoritesOf(v: unknown): Favorite[] {
   return out;
 }
 
-export type Settings = { preferredAccount?: import('../web/inuse.ts').InUse | null; providerCaps?: Record<string, import('./fallback.ts').WindowCap>; providerAccountOrder?: Record<string, string[]>; providerEmails?: Record<string, string>; name: string; onboardedAt: number | null; use: { provider: string; model: string } | null; mcp: McpSettings; keepAwake: boolean; awakeServer: boolean; awakeComputerUse: boolean; place: string | null; onlyMine: boolean; macAuto: boolean; defaultFolder: string | null; sameTask: boolean; quietFyi: boolean; workingChip: boolean; bringToFront: boolean; routeMode: RouteMode; bots: boolean; githubStar: GithubStar; appsBoxClosed: boolean; voice: boolean; clipboard: boolean; bugOffers: boolean; useMac: UseMac; macTasks: number | null; captchaOnComputer: boolean; memory: MemoryMode; careRepair: boolean; careReports: CareReports; language: Language; namesInAppLanguage: boolean; fullContext: boolean; sidebar: Sidebar; features: FeatureSettings; gitSeen: boolean; smartOrder: boolean; fallback: FallbackSettings; favorites: Favorite[]; timeZone: string | null; doneWindow: DoneWindow; todoStyle: TodoStyle; chatSteps: ChatSteps | null; keybindings: Record<string, string> };
+export type Settings = { preferredAccount?: import('../web/inuse.ts').InUse | null; providerCaps?: Record<string, import('./fallback.ts').WindowCap>; providerAccountOrder?: Record<string, string[]>; providerEmails?: Record<string, string>; name: string; onboardedAt: number | null; use: { provider: string; model: string } | null; mcp: McpSettings; keepAwake: boolean; awakeServer: boolean; awakeComputerUse: boolean; place: string | null; onlyMine: boolean; macAuto: boolean; defaultFolder: string | null; sameTask: boolean; quietFyi: boolean; workingChip: boolean; bringToFront: boolean; routeMode: RouteMode; bots: boolean; githubStar: GithubStar; appsBoxClosed: boolean; voice: boolean; clipboard: boolean; bugOffers: boolean; agentTodos: AgentTodos; useMac: UseMac; macTasks: number | null; captchaOnComputer: boolean; memory: MemoryMode; careRepair: boolean; careReports: CareReports; language: Language; namesInAppLanguage: boolean; fullContext: boolean; sidebar: Sidebar; features: FeatureSettings; gitSeen: boolean; smartOrder: boolean; fallback: FallbackSettings; favorites: Favorite[]; timeZone: string | null; doneWindow: DoneWindow; todoStyle: TodoStyle; chatSteps: ChatSteps | null; keybindings: Record<string, string> };
 const FILE = path.join(DATA_DIR, 'settings.json');
 
 /** A first name to start with: git's user.name, else the macOS full name, else the login name. */
@@ -204,7 +212,7 @@ export function getSettings(person: string | null = currentPerson()): Settings {
     const dev = tourDeveloper(loadTour(person));
     if (dev !== undefined) features.developer = dev;
   }
-  const s: Settings = { preferredAccount: saved.preferredAccount, providerCaps: saved.providerCaps, providerAccountOrder: saved.providerAccountOrder, providerEmails: saved.providerEmails, name, onboardedAt: saved.onboardedAt ?? null, use: saved.use ?? null, mcp: cleanMcp(saved.mcp), keepAwake: saved.keepAwake !== false, awakeServer: saved.awakeServer !== false, awakeComputerUse: saved.awakeComputerUse !== false, place: typeof saved.place === 'string' && saved.place !== 'mac' ? saved.place : null, onlyMine: saved.onlyMine === true, macAuto: saved.macAuto === true, defaultFolder: typeof saved.defaultFolder === 'string' && saved.defaultFolder.trim() ? saved.defaultFolder.trim() : null, sameTask: saved.sameTask === true, quietFyi: saved.quietFyi !== false, workingChip: saved.workingChip === true, bringToFront: saved.bringToFront === true, routeMode: routeModeOf(saved.routeMode), bots: saved.bots !== false, githubStar: saved.githubStar === 'dismissed' || saved.githubStar === 'starred' ? saved.githubStar : null, appsBoxClosed: saved.appsBoxClosed === true, voice: saved.voice !== false, clipboard: saved.clipboard !== false, bugOffers: saved.bugOffers !== false, useMac: useMacOf(saved.useMac), macTasks: macTasksOf(saved.macTasks), captchaOnComputer: saved.captchaOnComputer !== false, memory: memoryModeOf(saved.memory), careRepair: saved.careRepair !== false, careReports: careReportsOf(saved.careReports), language: languageOf(saved.language), namesInAppLanguage: saved.namesInAppLanguage === true, fullContext: saved.fullContext === true, sidebar: sidebarOf(saved.sidebar), features, gitSeen: saved.gitSeen === true, smartOrder: saved.smartOrder === true, fallback: fallbackOf(saved.fallback), favorites: favoritesOf(saved.favorites), timeZone: typeof saved.timeZone === 'string' && saved.timeZone ? saved.timeZone : null, doneWindow: doneWindowOf(saved.doneWindow), todoStyle: todoStyleOf(saved.todoStyle), chatSteps: chatStepsOf(saved.chatSteps), keybindings: keybindingsOf(saved.keybindings) };
+  const s: Settings = { preferredAccount: saved.preferredAccount, providerCaps: saved.providerCaps, providerAccountOrder: saved.providerAccountOrder, providerEmails: saved.providerEmails, name, onboardedAt: saved.onboardedAt ?? null, use: saved.use ?? null, mcp: cleanMcp(saved.mcp), keepAwake: saved.keepAwake !== false, awakeServer: saved.awakeServer !== false, awakeComputerUse: saved.awakeComputerUse !== false, place: typeof saved.place === 'string' && saved.place !== 'mac' ? saved.place : null, onlyMine: saved.onlyMine === true, macAuto: saved.macAuto === true, defaultFolder: typeof saved.defaultFolder === 'string' && saved.defaultFolder.trim() ? saved.defaultFolder.trim() : null, sameTask: saved.sameTask === true, quietFyi: saved.quietFyi !== false, workingChip: saved.workingChip === true, bringToFront: saved.bringToFront === true, routeMode: routeModeOf(saved.routeMode), bots: saved.bots !== false, githubStar: saved.githubStar === 'dismissed' || saved.githubStar === 'starred' ? saved.githubStar : null, appsBoxClosed: saved.appsBoxClosed === true, voice: saved.voice !== false, clipboard: saved.clipboard !== false, bugOffers: saved.bugOffers !== false, agentTodos: agentTodosOf(saved.agentTodos), useMac: useMacOf(saved.useMac), macTasks: macTasksOf(saved.macTasks), captchaOnComputer: saved.captchaOnComputer !== false, memory: memoryModeOf(saved.memory), careRepair: saved.careRepair !== false, careReports: careReportsOf(saved.careReports), language: languageOf(saved.language), namesInAppLanguage: saved.namesInAppLanguage === true, fullContext: saved.fullContext === true, sidebar: sidebarOf(saved.sidebar), features, gitSeen: saved.gitSeen === true, smartOrder: saved.smartOrder === true, fallback: fallbackOf(saved.fallback), favorites: favoritesOf(saved.favorites), timeZone: typeof saved.timeZone === 'string' && saved.timeZone ? saved.timeZone : null, doneWindow: doneWindowOf(saved.doneWindow), todoStyle: todoStyleOf(saved.todoStyle), chatSteps: chatStepsOf(saved.chatSteps), keybindings: keybindingsOf(saved.keybindings) };
   cache.set(key, s);
   return s;
 }

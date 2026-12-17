@@ -13,7 +13,7 @@
       "refreshTasks("
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / list.refresh",
-    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture."
+    "review": "Home IP settings on iOS uses pull-to-refresh. The web task list still updates over its live connection without a manual pull gesture. InboxView adds touch pull-to-refresh on iOS; the web still reloads over its live connection without a pull gesture. Moved the iOS Bots list .refreshable modifier into BotsBoardView. Checked 2026-12-16: .refreshable added only to the iOS ChatDetails sheet; the web list still reloads over its live connection with no manual refresh."
   },
   "interface.row.swipe": {
     "on": [
@@ -43,7 +43,8 @@
       ".keyboardShortcut(",
       "Key.MetaLeft"
     ],
-    "decision": "Main interface review 2026-12-16, exc-palette / search.palette"
+    "decision": "Main interface review 2026-12-16, exc-palette / search.palette",
+    "review": "2026-12-16: TaskListView adds a hardware-keyboard tab shortcut for Inbox; the phones still have no command palette and expose Inbox actions directly in the UI. #3809 restores keyboard focus in stacked desktop dialogs without adding commands or changing phone controls."
   },
   "interface.chat.share": {
     "on": [
@@ -136,7 +137,7 @@
       "longClick"
     ],
     "decision": "Main interface review 2026-12-16, exc-touch / browser.long-press",
-    "review": "The optional Android chip long-press handler acts on groups. Browser stage gestures and desktop context clicks have not changed."
+    "review": "Search unification across web, iOS and Android did not change browser touch gestures or desktop context clicks; the Android chat split moved the message long-press handler into its own file without a change; the exception still applies."
   },
   "settings.passwords.bind-key": {
     "on": [
@@ -149,7 +150,8 @@
       "bind-key",
       "bindKey"
     ],
-    "decision": "Previously approved in settings.actions.json at 1d3cab0e2"
+    "decision": "Previously approved in settings.actions.json at 1d3cab0e2",
+    "review": "2026-12-16 Passwords icon columns (web/PasswordVaults.tsx): Bind key stays a button on the computer's device row; still bound by the signed helper with Touch ID on that computer."
   },
   "settings.browser.chrome-download": {
     "on": [

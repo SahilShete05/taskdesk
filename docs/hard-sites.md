@@ -37,7 +37,10 @@ agent tells Taskdesk what only it sees (a refused sign-in, "unusual activity", D
 | home IP, site not on it | "… blocked the server browser. Try it through the home IP?" | Try it through the home IP (2 hours, then back) / Always use the home IP for … / Not now |
 | site already on the home IP | "… blocks the home IP too." | Got it |
 
-Routes are the server's: only an admin gets Try and Always; others see the card with Not now. On a task's tab a
+Routes are the server's: only an admin gets Try and Always; others see the card with Not now. "Then back" is the
+exit the site had before the trial: a site an admin had sent through another exit (a VPN or proxy named in
+`TASKDESK_BROWSER_EXITS`) goes back to that one, while the server still has it; a route an admin set during the trial
+stays. On a task's tab a
 Cloudflare check no longer moves the site to the home IP by itself (the card asks); tabs without a task keep that.
 Set up a home IP opens the settings, and once it is set up the site goes onto it and the agent hears so.
 

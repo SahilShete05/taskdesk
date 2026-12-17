@@ -67,6 +67,12 @@ test('requestUpdate: writes the words the root script reads, `now` last', () => 
   assert.deepEqual(fs.readdirSync(req).sort(), ['auto', 'channel', 'now']);
 });
 
+test('serverUpdate reads the live working count while waiting, including a real zero', () => {
+  fs.writeFileSync(process.env.TASKDESK_UPDATE_STATUS!, JSON.stringify({ state: 'waiting', working: 42, message: '42 working' }));
+  assert.equal(serverUpdate().working, 0);
+  assert.equal(serverUpdate().message, undefined);
+});
+
 test('serverUpdate: a waiting request shows as pending', () => {
   fs.writeFileSync(process.env.TASKDESK_UPDATE_STATUS!, JSON.stringify({ channel: 'stable', auto: true }));
   assert.equal(serverUpdate().pending, undefined);

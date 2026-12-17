@@ -2,6 +2,7 @@
 // a group and a few labels from the ones in use, so the person only types a line. Nothing the person set is changed:
 // a group or labels given stay. Off with TASKDESK_ISSUE_TIDY=off.
 import { findIssue, listIssues, updateIssue, type Issue } from './issues.ts';
+import { clip } from '../web/imagerefs.ts';
 
 /** What the model answered, checked against what exists: a known group, labels (at most two new ones). */
 export function readTidy(raw: string, groups: { id: string; name: string }[], labels: string[]): { title?: string; group?: string; labels?: string[] } {
@@ -45,7 +46,7 @@ export function tidyLater(person: string | null, issue: Issue) {
       const l = listIssues(person);
       const groups = l.groups.map((g) => ({ id: g.id, name: g.name }));
       const labels = l.labels.map((x) => x.name);
-      const prompt = `Groups: ${groups.map((g) => g.name).join(', ') || '(none)'}\nLabels in use: ${labels.join(', ') || '(none)'}\nIssue: ${issue.text}${issue.notes ? `\nNotes: ${issue.notes.slice(0, 800)}` : ''}`;
+      const prompt = `Groups: ${groups.map((g) => g.name).join(', ') || '(none)'}\nLabels in use: ${labels.join(', ') || '(none)'}\nIssue: ${issue.text}${issue.notes ? `\nNotes: ${clip(issue.notes, 800)}` : ''}`;
       const { askSmall } = await import('./runner.ts');
       const t = readTidy(await askSmall(SYSTEM, prompt, undefined, { person }), groups, labels);
       const now = findIssue(person, issue.id);

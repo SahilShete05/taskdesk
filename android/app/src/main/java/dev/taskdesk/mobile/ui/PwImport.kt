@@ -15,11 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,12 +32,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.taskdesk.mobile.SearchMatch
 import dev.taskdesk.mobile.tr
-import java.text.Normalizer
 
 /** "Other (CSV)" has no logo of its own: a file. */
 private const val FILE_GLYPH = "M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"
@@ -61,7 +57,6 @@ internal fun PwAppLogo(app: PwApp, size: Dp = 28.dp) {
 }
 
 private const val LAST_APP = "pwImportApp"
-private fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
 /** The password manager used for the last import (comes first next time, as on the web). */
 internal fun lastPwApp(ctx: Context): String = ctx.getSharedPreferences("taskdesk", Context.MODE_PRIVATE).getString(LAST_APP, "") ?: ""
@@ -75,8 +70,8 @@ internal fun PwAppChooser(onPick: (PwApp) -> Unit, onDismiss: () -> Unit) {
     val last = remember { lastPwApp(ctx) }
     var q by remember { mutableStateOf("") }
     val apps = PW_APPS.sortedBy { if (it.id == last) 0 else 1 }
-    val needle = fold(q.trim())
-    val shown = if (needle.isEmpty()) apps else apps.filter { fold(tr(it.name)).contains(needle) || fold(it.name).contains(needle) || it.id.contains(needle) }
+    val searching = SearchMatch.terms(q).isNotEmpty()
+    val shown = SearchMatch.rank(apps, q) { listOf(tr(it.name), it.name, it.id) }
     val pick = { a: PwApp ->
         ctx.getSharedPreferences("taskdesk", Context.MODE_PRIVATE).edit().putString(LAST_APP, a.id).apply()
         onPick(a)
@@ -86,15 +81,18 @@ internal fun PwAppChooser(onPick: (PwApp) -> Unit, onDismiss: () -> Unit) {
         title = { Text(tr("Which password manager do you use?")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search password managers")) }, modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let(pick) }))
-                if (shown.isEmpty()) Text(tr("No match. Pick Other (CSV) when your app exports a CSV file."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+                SearchField(q, { q = it }, tr("Search password managers"),
+                    onSearch = { shown.firstOrNull()?.let(pick) })
+                if (shown.isEmpty()) {
+                    SearchEmpty(q, tr("password managers"), { q = "" })
+                    Text(tr("Pick Other (CSV) when your app exports a CSV file."), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+                }
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(shown, key = { it.id }) { a ->
                         Row(Modifier.fillMaxWidth().clickable { pick(a) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             PwAppLogo(a)
-                            Text(tr(a.name), color = p.ink, modifier = Modifier.weight(1f))
-                            if (a.id == last && needle.isEmpty()) Text(tr("last time"), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
+                            Text(highlighted(tr(a.name), q, searchHitColor()), color = p.ink, modifier = Modifier.weight(1f))
+                            if (a.id == last && !searching) Text(tr("last time"), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                         }
                     }
                 }

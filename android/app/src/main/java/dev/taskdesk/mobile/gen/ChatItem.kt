@@ -140,7 +140,7 @@ enum class Tone {
 
 /**
  * The one button a notice may carry: send the message again, switch the account, sign in to the provider again, move
- * the task.
+ * the task, prioritize a waiting chat.
  */
 @Serializable
 enum class ActionKey {
@@ -148,6 +148,7 @@ enum class ActionKey {
     @SerialName("switchAccount") SWITCH_ACCOUNT,
     @SerialName("signIn") SIGN_IN,
     @SerialName("move") MOVE,
+    @SerialName("prioritize") PRIORITIZE,
     /** A value this app does not know yet (the app's json coerces it here). */
     @SerialName("unknown") UNKNOWN,
 }

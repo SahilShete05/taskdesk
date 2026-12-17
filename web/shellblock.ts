@@ -7,10 +7,17 @@ export const SHELL_LANGS = new Set(["bash", "sh", "shell", "zsh", "console", "te
 /** The language of a `<code>` element's class ("language-bash" → "bash"). */
 export const langOf = (cls: string | null | undefined) => /(?:^|\s)language-([\w-]+)/.exec(cls ?? "")?.[1]?.toLowerCase() ?? "";
 
-/** Whether a command line goes on in the next one: it ends in an unescaped `\`. */
-const continues = (line: string) => (/\\+$/.exec(line)?.[0].length ?? 0) % 2 === 1;
+/** A command line without its comment: a `#` that starts a word, outside quotes (`echo '#1' # note` keeps `'#1'`; a
+ *  `#` inside a word, as in a link's `/#top` or `${#list[@]}`, starts none). */
+const code = (line: string) =>
+  shellTokens(line)
+    .filter((x) => x.k !== "com")
+    .map((x) => x.t)
+    .join("");
+/** Whether a command line goes on in the next one: it ends in an unescaped `\` (one in a comment ends nothing). */
+const continues = (line: string) => (/\\+$/.exec(code(line))?.[0].length ?? 0) % 2 === 1;
 /** The end word of a heredoc a command line starts (`cat <<'EOF'`, `<<-END`), if any; not a `<<<` string or `1<<2`. */
-const heredocEnd = (line: string) => /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/.exec(line.replace(/#.*$/, ""))?.[2];
+const heredocEnd = (line: string) => /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][\w.-]*)\1/.exec(code(line))?.[2];
 
 /** The command to run from a block's text: `$ ` prompts dropped; when some lines have a prompt, only those count (the
  *  rest is output), together with the lines that belong to a prompted command: those after a line ending in `\` and

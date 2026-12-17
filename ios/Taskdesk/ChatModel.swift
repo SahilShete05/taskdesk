@@ -25,6 +25,7 @@ struct ChatStoreView: Equatable {
     var paired = false
     var tabs: [TaskItem] = []
     var fullContext = false
+    var starting = false
 }
 
 /// Everything the chat shows that is worked out from its events, in one pass whenever the events, the sent replies,
@@ -68,6 +69,10 @@ struct ChatDerived: Equatable {
     var turnStarting = true
     /// The person's messages after the open card (CardFold).
     var sentAfterCard = 0
+    /// Agent messages that cite each person message ("1 reply" / "{n} replies", web/cite.ts).
+    var replies: [String: [String]] = [:]
+    /// Parsed `[On: …]` and `[Replying to …]` cites above assistant messages (web/cite.ts).
+    var cites: [String: Cites.Resolved] = [:]
 
     /// The open card (the one the dock draws).
     var openCardId: String? { focusedAsk?.id ?? dockStack?.id ?? dockProposal?.id ?? dockDone?.id }
@@ -90,6 +95,8 @@ final class ChatModel: ObservableObject {
     @Published var repliedCards: Set<String> = [] { didSet { if repliedCards != oldValue { derive() } } }
     /// Decision stacks closed on this phone while `stack-close` is in flight: they leave the dock at once and roll back on refusal.
     @Published var closedStacks: [String: String] = [:] { didSet { if closedStacks != oldValue { derive() } } }
+    /// Optimistic emoji reactions in flight per event id, applied on top of server reactions until the next load settles.
+    @Published var pendingReacts: [String: [Reactions.Pending]] = [:]
     /// Bumped by the person's own send: the chat scrolls to it wherever it was.
     @Published private(set) var sent = 0
     /// Reply to one earlier message (Quote.swift): kept per task next to the draft.
@@ -202,12 +209,13 @@ final class ChatModel: ObservableObject {
             // The task on screen needs the person or finished: one tap (never for the first load, never off screen).
             if self.loaded, self.pollTask != nil, Haptics.turnEnded(before: self.seen.task, after: s.task) { Haptics.success() }
             let stepsChanged = s.me?.chatSteps != self.seen.me?.chatSteps
+            let justStarted = self.seen.starting && !s.starting
             // The Store's own changes come animated (its publish); the chat follows them the same way.
             withAnimation(.snappy) {
                 if s != self.seen { self.seen = s }
                 if k != self.deriveKey { self.deriveKey = k; self.derive() }
             }
-            if stepsChanged, self.loaded { await self.load() }
+            if (stepsChanged && self.loaded) || (justStarted && !self.loaded) { await self.load() }
         }
     }
 
@@ -225,7 +233,7 @@ final class ChatModel: ObservableObject {
         ChatStoreView(task: store.task(taskId), me: store.me, offline: store.offline, people: store.people, places: store.places,
                       browser: store.hasBrowser, bot: store.bot(taskId), flash: store.flash, sharedInto: store.sharedInto,
                       paired: store.pairing != nil, tabs: ChatHistory.tabs(store.task(taskId), store.tasks),
-                      fullContext: store.personal?.fullContext == true)
+                      fullContext: store.personal?.fullContext == true, starting: store.isStarting(taskId))
     }
 
     private func key() -> DeriveKey {
@@ -332,6 +340,9 @@ final class ChatModel: ObservableObject {
 
     func load() async {
         guard let api = store.api else { return }
+        // A new task this phone is still creating (POST /api/tasks in flight) is not on the server yet: wait for
+        // `finishStarting` or the list to carry it instead of firing a 404.
+        if store.isStarting(taskId) { return }
         let signpost = Perf.begin("chat load")
         defer { Perf.end("chat load", signpost) }
         generation += 1
@@ -391,7 +402,7 @@ final class ChatModel: ObservableObject {
             if error is CancellationError { return }
             // A new task this phone just started (it opens with its own id at once) may not be on the server yet: its
             // 404 is "not there yet", not an error; the next poll reads it (#1106). Its "seen" waits for that too.
-            if case APIError.http(404, _) = error, !loaded, store.task(taskId) != nil { return }
+            if case APIError.http(404, _) = error, !loaded, store.isRecentlyStarted(taskId) || store.task(taskId) != nil { return }
             let message = error.localizedDescription
             // Into the bug report's error log once per failure, not every 2.5 s while it lasts.
             if self.error != message { ErrorLog.add(ChatLoad.logLine(taskId: taskId, loaded: loaded, error: error)) }
@@ -556,6 +567,8 @@ final class ChatModel: ObservableObject {
                 rows[rows.count - 1] = .tools(list + [e])
             } else if e.kind == "ask", e.answered == true || replied.contains(e.id) || voiceAnswered.contains(e.id), (lastReply.map { $0 > i } ?? false) || !outbox.isEmpty || !myVoice.isEmpty {
                 held.append(.event(e))
+            } else if e.kind == "stack", !(e.closed ?? "").isEmpty || !(e.cards ?? []).contains(where: Stacks.waiting) {
+                held.append(.event(e))
             } else {
                 rows.append(ToolSteps.isStep(e) ? .tools([e]) : .event(e))
             }
@@ -609,6 +622,8 @@ final class ChatModel: ObservableObject {
         out.lastIsAssistant = events.last(where: { ["user", "ask", "done", "assistant"].contains($0.kind) })?.kind == "assistant"
         out.turnStarting = events.last(where: { ["user", "assistant", "ask", "done", "tool"].contains($0.kind) }).map { $0.kind == "user" } ?? true
         out.sentAfterCard = out.openCardId.map { CardFold.sentAfter(events, card: $0) } ?? 0
+        out.replies = Cites.repliesTo(events)
+        out.cites = Cites.resolveAll(events, me: me) { store.personName($0) ?? $0 }
         return out
     }
 }

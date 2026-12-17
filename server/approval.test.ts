@@ -36,6 +36,14 @@ test('parseApproval: only https pages, not this machine; check optional', () => 
   assert.equal(httpsUrl('https://'), null);
 });
 
+test('httpsUrl: only IPv4 loopback is refused, not host names that start with 127.', () => {
+  assert.equal(httpsUrl('https://127.example.com/'), 'https://127.example.com/');
+  assert.equal(httpsUrl('https://127.0.0.1/'), null);
+  assert.equal(httpsUrl('https://127.255.255.254/'), null);
+  assert.equal(httpsUrl('https://127.1/'), null);
+  assert.equal(httpsUrl('https://2130706433/'), null);
+});
+
 test('watched: open cards with a check, not done, not answered, not too old', () => {
   assert.equal(watched([ask()], 2_000).length, 1);
   assert.equal(watched([ask({ answered: true })], 2_000).length, 0);

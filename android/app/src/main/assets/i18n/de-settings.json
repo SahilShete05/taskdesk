@@ -665,6 +665,7 @@
   "Signed in.": "Angemeldet.",
   "Enter this one-time code on the page:": "Gib diesen Einmalcode auf der Seite ein:",
   "Paste the code from the sign-in page:": "Füge den Code von der Anmeldeseite ein:",
+  "Verify your Google account in your browser (Google may ask you to scan a QR code with your phone), then check again.": "Bestätige dein Google-Konto im Browser (Google bittet dich ggf., einen QR-Code mit dem Handy zu scannen) und prüfe dann erneut.",
   "Waiting for sign-in to finish…": "Warte auf den Abschluss der Anmeldung…",
   "Agents may use the clipboard": "Agenten dürfen die Zwischenablage nutzen",
   "Taskdesk there is up to date": "Taskdesk dort ist aktuell",

@@ -1,5 +1,6 @@
 /* Hire a Bot (HireBot.tsx) on the shared parts: the company and team pickers are popovers (search field + list),
    the job's name a <Label>, "← All templates" a link button. */
 .hire-pick { display: flex; flex-direction: column; width: 340px; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-dialog); }
-.hire-pick .pick-search { flex: none; width: auto; }
+.hire-template-search { flex: none; margin-bottom: 8px; }
+.hire-pick .hire-template-search { margin: 8px; }
 .hire-field > label { font-size: var(--fs-xs); font-weight: 400; color: var(--ink-muted); }

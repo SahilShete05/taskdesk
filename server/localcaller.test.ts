@@ -184,6 +184,14 @@ test('no process holds the connection (another user, gone): an agent, not kept',
   assert.equal((await lc.callerOf(sock, () => rules(), o)).kind, 'person');
 });
 
+test('trustRoot: only when asked and only for root (the network node on a single-user server)', async () => {
+  const none = (owner: number) => async () => ({ peers: [] as number[], procs: new Map<number, ProcInfo>(), owner });
+  const o = (owner: number, trustRoot?: boolean) => ({ platform: 'linux' as const, lookup: none(owner), trustRoot });
+  assert.equal((await lc.callerOf(fakeSock(), () => rules(), o(0, true))).kind, 'person');
+  assert.equal((await lc.callerOf(fakeSock(), () => rules(), o(0))).kind, 'agent');
+  assert.equal((await lc.callerOf(fakeSock(), () => rules(), o(1234, true))).kind, 'agent');
+});
+
 test('WSL: a connection through the localhost relay (socket of root) stays an agent and the log says why (#2148)', async () => {
   // Windows' browser and a Windows program an agent starts through interop both come in as root: never trusted.
   let owner: number | undefined = 0;

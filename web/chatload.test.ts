@@ -11,11 +11,15 @@ test('after a reconnect the open chat and failed chats load again, not only load
   assert.deepEqual(reloadOnReconnect(['a', 'b'], 'c', ['c', 'd']), ['c', 'a', 'b', 'd']);
   assert.deepEqual(reloadOnReconnect(['a'], 'a', []), ['a']);
   assert.deepEqual(reloadOnReconnect([], null, []), []);
+  // Tasks still being created on the server stay out until POST /api/tasks finishes.
+  assert.deepEqual(reloadOnReconnect(['a', 'new1'], 'new1', ['new1', 'd'], new Set(['new1'])), ['a', 'd']);
 });
 
 test('the open chat loads ahead only while the task list has its task', () => {
-  const inList = (id: string) => ['a', 'b'].includes(id);
+  const inList = (id: string) => ['a', 'b', 'new1'].includes(id);
   assert.equal(openChatToLoad('a', inList), 'a');
+  assert.equal(openChatToLoad('new1', inList, new Set(['new1'])), null);
+  assert.equal(openChatToLoad('a', inList, new Set(['new1'])), 'a');
   // Saved as the open task at the last start, deleted on another device since: "No such task", so no load.
   assert.equal(openChatToLoad('gone', inList), null);
   assert.equal(openChatToLoad(null, inList), null);

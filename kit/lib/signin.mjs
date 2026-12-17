@@ -36,9 +36,13 @@ export function renameSignin(from, to, dir = CONFIG_DIR) {
 }
 
 export const emailOf = c => c?.email ?? c?.env?.USER_GOOGLE_EMAIL
+export const ms365EmailOf = c => c?.email ?? c?.env?.MS365_MCP_EXPECTED_USERNAME
 
 /** A Google account whose sign-in lives in a token file here (not a protected one: that sign-in is on the iPhone). */
 export const googleAccount = c => Boolean(c && c.recipe === 'google' && c.type === 'stdio' && !c.protected && emailOf(c) && c.env?.WORKSPACE_MCP_CREDENTIALS_DIR)
+
+/** A Microsoft 365 account whose sign-in lives in a token cache here (not a protected one: that sign-in is on the iPhone). */
+export const ms365Account = c => Boolean(c && c.recipe === 'ms365' && c.type === 'stdio' && !c.protected && c.env?.MS365_MCP_TOKEN_CACHE_PATH)
 
 /** The connector's token file (workspace-mcp: <credentials dir>/<email>.json), or null. */
 export function tokenFile(c, dir = CONFIG_DIR) {
@@ -47,6 +51,39 @@ export function tokenFile(c, dir = CONFIG_DIR) {
   if (/[/\\]|^\.\.?$/.test(email)) return null
   const d = String(c.env.WORKSPACE_MCP_CREDENTIALS_DIR).replaceAll('${HOME}', HOME).replaceAll('${TASKDESK_KIT_HOME}', dir)
   return path.join(d, `${email}.json`)
+}
+
+/** The Microsoft 365 connector's token cache file, or null. */
+export function ms365TokenFile(c, dir = CONFIG_DIR) {
+  if (!ms365Account(c)) return null
+  return String(c.env.MS365_MCP_TOKEN_CACHE_PATH).replaceAll('${HOME}', HOME).replaceAll('${TASKDESK_KIT_HOME}', dir)
+}
+
+/** Whether an MSAL token cache holds a refresh token for `expected` (when given) or any account. */
+export function ms365AccountMatch(cache, expected) {
+  if (!cache || typeof cache !== 'object') return null
+  const refreshTokens = Object.values(cache.RefreshToken ?? {}).filter(e => e && typeof e === 'object' && e.secret && e.client_id)
+  if (!refreshTokens.length) return null
+  const accounts = Object.values(cache.Account ?? {}).filter(a => a && typeof a === 'object')
+  const named = accounts.filter(a => typeof a.username === 'string' && a.username.trim())
+  const want = typeof expected === 'string' ? expected.trim().toLowerCase() : ''
+  if (want && named.length) {
+    const acct = named.find(a => a.username.trim().toLowerCase() === want)
+    if (!acct) return null
+    const matched = acct.home_account_id ? refreshTokens.filter(e => !e.home_account_id || e.home_account_id === acct.home_account_id) : refreshTokens
+    return matched.length ? { account: acct, refreshTokens: matched } : null
+  }
+  return { account: named[0] ?? null, refreshTokens }
+}
+
+/** The Microsoft 365 connector's sign-in state: { signedIn, signedInAt? }, or null for another connector. */
+export function ms365SigninState(name, c, { dir = CONFIG_DIR } = {}) {
+  const file = ms365TokenFile(c, dir)
+  if (!file) return null
+  const cache = readJson(file, null)
+  const signedIn = Boolean(ms365AccountMatch(cache, ms365EmailOf(c)))
+  const s = loadSignins(dir)[name] ?? {}
+  return { signedIn, ...(s.signedInAt ? { signedInAt: s.signedInAt } : {}) }
 }
 
 /** `taskdesk max-age <name> <days|off>`; days 1-365. */

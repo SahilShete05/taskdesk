@@ -116,7 +116,7 @@ test('a rejected token is skipped like a limit without an end', () => {
 
 test('tidy drops accounts that are gone and falls back to the first one', () => {
   const a = parseServerAccounts(ENV);
-  const s = tidy(a, state({ active: 'gone', limited: { gone: NOW + 1000, bob: NOW + 1000 }, rejected: { gone: 1 } }), NOW);
+  const s = tidy(a, state({ active: 'gone', limited: { gone: NOW + 1000, bob: NOW + 1000 }, rejected: { gone: 'hash' } }), NOW);
   assert.equal(s.active, 'claude@example.com');
   assert.deepEqual(Object.keys(s.limited), ['bob']);
   assert.deepEqual(s.rejected, {});

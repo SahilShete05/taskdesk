@@ -27,6 +27,7 @@ import { isMultiplayer, listPeople, type Person, type PersonId } from './people.
 import type { Ctx } from './ctx.ts';
 import { LiveVideo, NotCapturable, liveVideoArgs } from './livevideo.ts';
 import { ChallengeWatcher, isCloudflareCookie } from './cfsolve.ts';
+import { pinBox, pinValue } from '../web/pin.ts';
 import { blankTab, tabForUrl } from '../web/tabpick.ts';
 import { keepTabs, maxTabs, openerTask, TabActivity, TAB_SWEEP_MS, type TabTaskKind, taskKindOf, watchTabs } from './browsertabs.ts';
 import { getTask, onChange, openSignInCards } from './store.ts';
@@ -762,8 +763,11 @@ const PINS_JS = `function (pins) {
       const box = document.createElement('div');
       box.style.cssText = 'position:absolute;box-sizing:border-box;border:2px dashed #7c3aed;border-radius:3px;left:' + (r.x - 2) + 'px;top:' + (r.y - 2) + 'px;width:' + (r.w + 4) + 'px;height:' + (r.h + 4) + 'px';
       const pin = document.createElement('div');
-      pin.textContent = p.n;
-      pin.style.cssText = 'position:absolute;left:' + (r.x - 11) + 'px;top:' + (r.y - 11) + 'px;width:22px;height:22px;border-radius:11px 11px 11px 2px;background:#7c3aed;color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35)';
+      const value = document.createElement('span');
+      value.style.cssText = '${pinValue}';
+      value.textContent = p.n;
+      pin.append(value);
+      pin.style.cssText = '${pinBox};border-bottom-left-radius:2px;background:#7c3aed;left:' + r.x + 'px;top:' + r.y + 'px';
       root.append(box, pin);
     }
   };
@@ -3155,7 +3159,11 @@ export async function applyBrowserNetwork(): Promise<boolean> {
 async function applyProxyConfig(): Promise<{ port: number; closed: number } | null> {
   const config = proxyConfig();
   if (!config) {
+    const running = localProxyPort() !== null;
     setLocalProxyPort(null);
+    // The last exit went (Home IP › Remove): the running Chromes keep the local proxy they started with, so it goes direct.
+    const direct = { fallback: null, routes: [], exits: {} };
+    if (running) await (localProxyHost ? hostCall(localProxyHost, { op: 'proxy', config: direct }) : ownProxy?.configure(direct));
     return null;
   }
   if (localProxyHost) {

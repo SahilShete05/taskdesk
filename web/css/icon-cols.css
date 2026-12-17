@@ -1,0 +1,21 @@
+/* Rows with icon columns (like the Connectors list): the name, and under it a short muted line only when something is
+   off; on the right fixed-width columns of icons and small numbers whose tooltip says it, so every row lines up.
+   Used by Settings › Your computer (web/Mac.tsx), ⇧P Where this chat runs (web/Places.tsx) and the connector catalog
+   (web/ConnectorCatalog.tsx). */
+.icol-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.icol-who > .mrow-name, .icol-who > .set-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icol-sub { font-size: var(--fs-xs); color: var(--ink-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icol-sub.bad { color: var(--danger); white-space: normal; overflow-wrap: anywhere; }
+.icol-cells { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.icol { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-muted); border-radius: var(--radius-sm); }
+.icol svg { width: 15px; height: 15px; }
+.icol.lead { width: 20px; }
+.icol.on { color: var(--warn); }
+.icol.on svg { fill: currentColor; }
+.icol.now { color: var(--ink); }
+.icol-num { flex: none; width: 58px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: var(--fs-xs); color: var(--ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.icol-num svg { width: 13px; height: 13px; flex: none; }
+/* Narrow (a phone, a 420 px window): the numbers keep their column but get a little tighter. */
+@media (max-width: 520px) {
+  .icol-num { width: 50px; }
+}

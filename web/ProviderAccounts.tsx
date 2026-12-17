@@ -135,7 +135,7 @@ export function ProviderAccounts({
               ) : undefined
             }
             noteBad={!a.ready && !isChecking}
-            bars={a.ready ? <LimitBars wins={providerWins(a.usage)} /> : undefined}
+            bars={a.ready ? <LimitBars checkedAt={a.checkedAt} wins={providerWins(a.usage)} /> : undefined}
             items={menu}
             {...card?.(a, i)}
           >

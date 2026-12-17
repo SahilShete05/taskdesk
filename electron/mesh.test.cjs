@@ -161,6 +161,111 @@ test('waitPortFree waits for the last run\'s helper to let go of its port, then 
   assert.ok(t >= 2000);
 });
 
+test('afterWake: the helper starts again only when the network is up and every probe of the server failed', async () => {
+  let t = 0;
+  const clock = { now: () => t, sleep: async (ms) => void (t += ms) };
+  // The server answers through the helper: nothing to do.
+  assert.equal(await m.afterWake({ ...clock, online: () => true, probe: async () => true }), 'ok');
+  // The first probe fails (the network still settles), the second gets through: no restart.
+  let n = 0;
+  assert.equal(await m.afterWake({ ...clock, online: () => true, probe: async () => ++n > 1 }), 'ok');
+  // Every probe fails or throws (a timeout, the proxy's 502): start the helper again, after WAKE_PROBES tries.
+  n = 0;
+  assert.equal(
+    await m.afterWake({
+      ...clock,
+      online: () => true,
+      probe: async () => {
+        n++;
+        throw new Error('timeout');
+      },
+    }),
+    'restart',
+  );
+  assert.equal(n, 2);
+  // No network yet: wait for it, then probe.
+  t = 0;
+  assert.equal(await m.afterWake({ ...clock, online: () => t >= 3000, probe: async () => true }), 'ok');
+  assert.ok(t >= 3000);
+  // No network at all: no restart (a new helper would not get through either), the next wake or retry decides.
+  t = 0;
+  n = 0;
+  assert.equal(await m.afterWake({ ...clock, online: () => false, probe: async () => (n++, false) }), 'offline');
+  assert.equal(n, 0);
+  assert.ok(t >= 15_000);
+});
+
+test('probeAnswered: proxy 502 with X-Taskdesk-Net-Error means stuck; any real server HTTP response means reachable', () => {
+  const hdrs = (v) => ({ get: (k) => (k.toLowerCase() === 'x-taskdesk-net-error' ? v : null) });
+  assert.equal(m.probeAnswered({ status: 200, headers: hdrs(null) }), true);
+  assert.equal(m.probeAnswered({ status: 302, headers: hdrs(null) }), true);
+  // A server's own 500/502/503 without X-Taskdesk-Net-Error came from the server, so the helper is not stuck.
+  assert.equal(m.probeAnswered({ status: 500, headers: hdrs(null) }), true);
+  assert.equal(m.probeAnswered({ status: 502, headers: hdrs(null) }), true);
+  assert.equal(m.probeAnswered({ status: 503, headers: hdrs(null) }), true);
+  // The helper's own 502 sets X-Taskdesk-Net-Error ("unreachable" or "broken").
+  assert.equal(m.probeAnswered({ status: 502, headers: hdrs('unreachable') }), false);
+  assert.equal(m.probeAnswered({ status: 502, headers: hdrs('broken') }), false);
+  assert.equal(m.probeAnswered(null), false);
+});
+
+test('networkKey: fingerprints non-internal, non-link-local addresses deterministically', () => {
+  const k1 = m.networkKey({
+    lo0: [{ address: '127.0.0.1', internal: true }],
+    en0: [
+      { address: 'fe80::1', internal: false },
+      { address: '169.254.1.2', internal: false },
+      { address: '192.168.1.10', internal: false },
+    ],
+    utun3: [{ address: '10.0.0.2', internal: false }],
+  });
+  assert.equal(k1, 'en0:192.168.1.10,utun3:10.0.0.2');
+  const k2 = m.networkKey({
+    en0: [{ address: '172.20.10.4', internal: false }],
+  });
+  assert.notEqual(k1, k2);
+  assert.equal(m.networkKey({ lo0: [{ address: '127.0.0.1', internal: true }] }), '');
+});
+
+test('createStuckTracker: restarts after STUCK_MS of meshroute while online, rate-limited by cooldown, reset on ok/offline/http', () => {
+  let t = 1000;
+  const tracker = m.createStuckTracker({ stuckMs: 20_000, cooldownMs: 60_000, now: () => t });
+  const stuck = { verdict: 'server', reason: 'meshroute' };
+  // First meshroute starts the timer, does not restart immediately.
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 19_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 1_000;
+  assert.equal(tracker.noteReport(stuck), true);
+  // During cooldown, even after another 20 s of meshroute, no second restart yet.
+  t += 5_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 25_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  // Once cooldown (60 s from last restart) passes, the next meshroute triggers again.
+  t += 30_000;
+  assert.equal(tracker.noteReport(stuck), true);
+  // Offline, ok, real server http 5xx, or firewall blocked reset the stuck timer.
+  t += 70_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 15_000;
+  assert.equal(tracker.noteReport({ verdict: 'offline', reason: null }), false);
+  t += 10_000;
+  assert.equal(tracker.noteReport(stuck), false); // restarted clock, only 0 s elapsed
+  t += 15_000;
+  assert.equal(tracker.noteReport({ verdict: 'server', reason: 'http' }), false);
+  t += 10_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  // External restart (e.g. wake/network recovery) also resets the timer and starts cooldown.
+  t += 20_000;
+  tracker.noteRestart();
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 25_000;
+  assert.equal(tracker.noteReport(stuck), false);
+  t += 35_000;
+  assert.equal(tracker.noteReport(stuck), true);
+});
+
 test('portPlan: never another port (and so no restart of the app) while the app quits (#926, #919)', () => {
   assert.equal(m.portPlan({ free: true }), 'start');
   assert.equal(m.portPlan({ free: false }), 'move');

@@ -163,12 +163,13 @@ extension ChatItem {
     }
 
     /// The one button a notice may carry: send the message again, switch the account, sign in to the provider again,
-    /// move the task.
+    /// move the task, prioritize a waiting chat.
     enum ActionKey: String, Codable, Equatable {
         case retry
         case switchAccount
         case signIn
         case move
+        case prioritize
         /// A value this app does not know yet.
         case unknown = ""
 

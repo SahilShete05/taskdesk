@@ -6,4 +6,5 @@
 /* The status marks' colours (web/Issues.tsx StatusIcon), the same on the phones (iOS IssueRules.statusColor,
    Android StatusGlyph): in progress amber, in review blue, done green. */
 :root { --st-progress: #b45309; --st-review: #2563eb; --st-done: #16a34a; }
-@media (prefers-color-scheme: dark) { :root { --st-progress: #f59e0b; --st-review: #60a5fa; --st-done: #4ade80; } }
+/* design-lint: allow dark status tokens matching iOS/Android */
+html[data-theme="dark"] { --st-progress: #f59e0b; --st-review: #60a5fa; --st-done: #4ade80; }

@@ -20,6 +20,7 @@ type Action = {
   find?: Find;
   unchecked?: string;
   route?: string;
+  phoneRoute?: string;
   on: Platform[];
   why?: string;
   approved?: boolean;
@@ -113,14 +114,15 @@ test("what the phones do, the phone listener lets through", async () => {
   const { allowed } = await import("../server/mobile.ts");
   const wrong: string[] = [];
   for (const a of ACTIONS) {
-    if (!a.route) continue;
-    const [method, path] = a.route.split(" ");
+    const phone = a.on.includes("ios") || a.on.includes("android");
+    const route = (phone && a.phoneRoute) ? a.phoneRoute : a.route;
+    if (!route) continue;
+    const [method, path] = route.split(" ");
     assert.ok(method && path?.startsWith("/api/"), `${a.id}: route is "METHOD /api/…"`);
     const parts = path.split("/").filter(Boolean);
     // The approvals (/api/vault/…) are the phone listener's own route (mobile.ts vaultRoute), not on the allowlist.
     const ok = (parts[1] === "vault" && parts.length <= 5) || allowed(method, parts);
-    const phone = a.on.includes("ios") || a.on.includes("android");
-    if (phone && !ok) wrong.push(`${a.id}: ${a.route} is on a phone but server/mobile.ts does not allow it`);
+    if (phone && !ok) wrong.push(`${a.id}: ${route} is on a phone but server/mobile.ts does not allow it`);
   }
   assert.deepEqual(wrong, []);
 });

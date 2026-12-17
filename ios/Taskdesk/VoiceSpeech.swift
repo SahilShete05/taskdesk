@@ -530,27 +530,17 @@ enum LanguageAdd {
 
     struct Row: Equatable, Identifiable { var code: String; var name: String; var native: String; var id: String { code } }
 
-    /// Lower case without accents, so "maori" finds "Māori" and "francais" finds "Français".
-    static func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased() }
-
-    /// How well a row matches: 0 best, -1 no match. Code and name starts beat word starts beat a match inside (from 3 letters).
+    /// Exact matches for the code or native name rank beside an exact display name.
     static func score(_ row: Row, _ query: String) -> Int {
-        let q = fold(query.trimmingCharacters(in: .whitespaces))
-        if q.isEmpty { return 0 }
-        let name = fold(row.name), native = fold(row.native)
-        if row.code == q || name == q || native == q { return 0 }
-        if name.hasPrefix(q) { return 1 }
-        if native.hasPrefix(q) { return 2 }
-        let words = "\(name) \(native)".split(whereSeparator: { " (),-".contains($0) || $0.isWhitespace })
-        if words.contains(where: { $0.hasPrefix(q) }) { return 3 }
-        if q.count >= 3 && (name.contains(q) || native.contains(q)) { return 4 }
-        return -1
+        let full = SearchMatch.terms(query).joined(separator: " ")
+        if full.isEmpty || SearchMatch.fold(row.code) == full || SearchMatch.fold(row.native) == full { return 0 }
+        return SearchMatch.score([row.name, row.native, row.code], query) ?? -1
     }
 
     /// Empty query: the suggested ones first (in their order), then the others A–Z. A query: best matches first, then A–Z.
     static func list(_ rows: [Row], _ query: String, suggested: [String]) -> (suggested: [Row], rest: [Row]) {
         let az = { (a: Row, b: Row) in a.name.localizedCompare(b.name) == .orderedAscending }
-        if query.trimmingCharacters(in: .whitespaces).isEmpty {
+        if SearchMatch.terms(query).isEmpty {
             let top = suggested.compactMap { c in rows.first { $0.code == c } }
             return (top, rows.filter { !suggested.contains($0.code) }.sorted(by: az))
         }

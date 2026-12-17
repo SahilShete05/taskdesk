@@ -13,7 +13,7 @@ import path from 'node:path';
 import { MEDIA_MAX, readMediaFor } from './routes/media.ts';
 import { addChannelApi } from './routes/channels.ts';
 import { getPerson, isMultiplayer } from './people.ts';
-import { claimCode, inOrder, inbound, keyOf, linkCode, ownWords, personOfKey, registerChannel, saveFile, say, store, type Channel } from './channels.ts';
+import { botTaken, claimCode, inOrder, inbound, keyOf, linkCode, ownWords, personOfKey, registerChannel, saveFile, say, store, type Channel } from './channels.ts';
 import { serverTextIn } from '../web/i18n/server.ts';
 
 /** The bot's command menu (setMyCommands); German comes from web/i18n/de/server.ts. */
@@ -98,6 +98,9 @@ export async function setToken(person: string | null, token: unknown): Promise<T
   if (!telegramAvailable()) throw new Error('Telegram is off on this server (TASKDESK_TELEGRAM=off).');
   if (!isBotToken(token)) throw new Error('Paste the bot token from @BotFather, like 123456789:AA…');
   const me = await call<{ id: number; username: string }>(token.trim(), 'getMe');
+  if (botTaken(files, person, (c) => c.botId === String(me.id))) {
+    throw new Error('Someone else on this server connected this Telegram bot already. Make a bot of your own with @BotFather.');
+  }
   stop(person);
   files.setSecret(person, { token: token.trim() });
   files.write(person, { bot: me.username, botId: String(me.id), offset: 0 });

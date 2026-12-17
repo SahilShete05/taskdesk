@@ -13,6 +13,7 @@
 // It runs only while the server does not answer (web/App.tsx asks through preload's netCheck, main.cjs for its offline
 // page), at most every few seconds, and sends nothing but these requests. Tests: netcheck.test.cjs.
 
+const net = require('node:net');
 const { t: L } = require('./i18n.cjs');
 
 const CHECK_HOST = 'connectivitycheck.gstatic.com';
@@ -163,7 +164,9 @@ function checkFirewall(target, tls = require('node:tls')) {
     new Promise((resolve) => {
       let sock;
       try {
-        sock = tls.connect({ host: target.host, port: target.port, servername: target.host, rejectUnauthorized: false }, () => {
+        const opts = { host: target.host, port: target.port, rejectUnauthorized: false };
+        if (!net.isIP(target.host)) opts.servername = target.host;
+        sock = tls.connect(opts, () => {
           const cert = sock.getPeerCertificate();
           resolve(sock.authorized ? null : firewallOf(cert));
           sock.destroy();

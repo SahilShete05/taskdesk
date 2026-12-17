@@ -6,7 +6,9 @@
 // MeshNode.hostname). Two devices with the same label are numbered like macOS does: "Alex's iPhone 17", "Alex's iPhone 17 (2)".
 // Computed when read, never stored; matching (sameComputer, placeOfDevice) keeps using the raw names.
 import { cleanName, getPerson, isMultiplayer } from './people.ts';
-import { NOT_A_NAME, possessive } from './servername.ts';
+import { NOT_A_NAME } from './servername.ts';
+// The possessive and the device words are shared with the translator (an activity row about the device says the same).
+import { DEVICE_WORDS as WORDS, possessive } from '../web/i18n/server.ts';
 import { getSettings, type Language } from './settings.ts';
 
 /** The hardware model of an iPhone (uname's machine, "iPhone18,3") as Apple sells it. Unknown ones are "iPhone". */
@@ -31,11 +33,6 @@ const MACS: [RegExp, string][] = [
   [/(^|-)mac-pro(-|$)/, 'Mac Pro'],
   [/(^|-)imac(-|$)/, 'iMac'],
 ];
-
-const WORDS: Record<Language, { computer: string; windows: string; linux: string; android: string; iphone: string; ipad: string; your: string }> = {
-  en: { computer: 'computer', windows: 'Windows PC', linux: 'Linux computer', android: 'Android phone', iphone: 'iPhone', ipad: 'iPad', your: 'Your' },
-  de: { computer: 'Computer', windows: 'Windows-PC', linux: 'Linux-Computer', android: 'Android-Handy', iphone: 'iPhone', ipad: 'iPad', your: 'Dein' },
-};
 
 /** "pixel-7-pro" → "Pixel 7 Pro", "sm-s918b" → "SM S918B": words with digits and short ones in capitals. */
 const prettyModel = (slug: string) =>

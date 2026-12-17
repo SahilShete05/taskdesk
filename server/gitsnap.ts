@@ -34,6 +34,20 @@ const head = (dir: string) => [
   `cur=$(GIT_INDEX_FILE="$idx" git write-tree) || { echo "${MARK} failed tree"; exit 0; }`,
 ];
 
+// If the agent removed a .gitignore, files it used to hide look newly created. Check candidates against the
+// snapshot's rules in an empty directory before listing or deleting them. Only check-ignore can return 1 (no match).
+const ignoredThen = (commit: string) => [
+  `ign="$tmp/rules"`,
+  `mkdir "$ign" && gd=$(git rev-parse --absolute-git-dir) &&`,
+  `GIT_INDEX_FILE="$idx.snap" git read-tree ${commit} &&`,
+  `GIT_INDEX_FILE="$idx.snap" git ls-files -z -- ':(glob)**/.gitignore' > "$tmp/files" &&`,
+  `GIT_INDEX_FILE="$idx.snap" git checkout-index --prefix="$ign/" -z --stdin < "$tmp/files" &&`,
+  `git diff --no-renames --name-only -z --diff-filter=D "$cur" ${commit} -- "\${sub:-.}" > "$tmp/files" &&`,
+  `(cd "$ign" && { GIT_DIR="$gd" GIT_WORK_TREE="$ign" git check-ignore --no-index -z --stdin || [ "$?" = 1 ]; }) < "$tmp/files" > "$tmp/ignored" &&`,
+  `GIT_INDEX_FILE="$idx" git update-index -z --force-remove --stdin < "$tmp/ignored" &&`,
+  `cur=$(GIT_INDEX_FILE="$idx" git write-tree) || { echo "${MARK} failed ignore"; exit 0; }`,
+];
+
 /** Takes a snapshot of the checkout that holds `dir`. Prints `TDSNAP ok <commit> <top>`, `TDSNAP nogit` or
  *  `TDSNAP failed <why>`. */
 export function snapshotScript(dir: string, taskId: string, stamp = Date.now()): string {
@@ -61,6 +75,7 @@ export function restoreScript(top: string, commit: string, dry: boolean, dir = t
     `sub=$(cd ${sq(dir)} 2>/dev/null && git rev-parse --show-prefix 2>/dev/null)`,
     ...head(top),
     `git cat-file -e ${commit}^{commit} 2>/dev/null || { echo "${MARK} gone"; exit 0; }`,
+    ...ignoredThen(commit),
     `git diff --no-renames --name-only -z "$cur" ${commit} -- "\${sub:-.}" | while IFS= read -r -d '' f; do printf '%s n %s\\n' ${MARK} "$f"; done`,
     `git diff --no-renames --numstat "$cur" ${commit} -- "\${sub:-.}" | awk -v m=${MARK} '{ if ($1 != "-") { i += $1; d += $2 } } END { printf "%s stat %d %d\\n", m, i, d }'`,
     ...(dry
@@ -68,7 +83,6 @@ export function restoreScript(top: string, commit: string, dry: boolean, dir = t
       : [
           // Files the snapshot does not have (made since then): removed. Files it has: written from it.
           `git diff --no-renames --name-only -z --diff-filter=D "$cur" ${commit} -- "\${sub:-.}" | while IFS= read -r -d '' f; do rm -f -- "$f"; done`,
-          `GIT_INDEX_FILE="$idx.snap" git read-tree ${commit} || { echo "${MARK} failed read"; exit 0; }`,
           `git diff --no-renames --name-only -z --diff-filter=d "$cur" ${commit} -- "\${sub:-.}" | GIT_INDEX_FILE="$idx.snap" git checkout-index -f -z --stdin || { echo "${MARK} failed write"; exit 0; }`,
         ]),
     `echo "${MARK} done"`,

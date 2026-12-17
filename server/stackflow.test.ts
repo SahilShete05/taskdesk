@@ -194,3 +194,27 @@ test('closeStack closes a stack without deciding the rest, clears asking, and ca
   // Unknown stack returns 404
   assert.equal(flow.closeStack(t.id, 'missing', 'Tim').ok, false);
 });
+
+test('adding new cards after every card of the previous stack finished starts a new stack event', () => {
+  const t = store.createTask({ prompt: 'p', cwd: '/tmp', model: 'm' });
+  flow.changeStack(t.id, { title: 'Round 1', add: [cards[0]] });
+  const first = flow.currentStack(t.id)!;
+  assert.ok(flow.pickCard(t.id, first.id, { card: 'pr-1', option: 0, rev: 1 }).ok);
+  assert.ok(!flow.changeStack(t.id, { status: [{ id: 'pr-1', state: 'done', note: 'Merged' }] }).error);
+
+  // Adding new cards now leaves Round 1 intact in history and creates a new stack at the current position.
+  const r2 = flow.changeStack(t.id, { title: 'Round 2', add: [cards[1]] });
+  assert.ok(!r2.error, r2.text);
+  const all = flow.stacksOf(t.id);
+  assert.equal(all.length, 2);
+  assert.equal(all[0].title, 'Round 1');
+  assert.deepEqual(all[0].cards.map((c) => c.id), ['pr-1']);
+  assert.equal(all[1].title, 'Round 2');
+  assert.deepEqual(all[1].cards.map((c) => c.id), ['pr-2']);
+
+  // While Round 2 still has an open card, adding another card updates Round 2 instead of starting a third stack.
+  const r3 = flow.changeStack(t.id, { add: [{ id: 'pr-3', question: 'Merge #3?', options: [{ label: 'Merge' }] }] });
+  assert.ok(!r3.error, r3.text);
+  assert.equal(flow.stacksOf(t.id).length, 2);
+  assert.deepEqual(flow.stacksOf(t.id)[1].cards.map((c) => c.id), ['pr-2', 'pr-3']);
+});

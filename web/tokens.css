@@ -38,28 +38,27 @@
   --on-tile: #ffffff;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #09090b;
-    --surface: #09090b; --surface-hover: #18181b; --surface-strong: #27272a;
-    --sidebar: #0c0c0e; --sidebar-hover: #18181b; --sidebar-sel: #27272a;
-    --line: #27272a; --line-soft: #3f3f46;
-    --ink: #fafafa; --ink-muted: #a1a1aa; --ink-faint: #8b8b94; --ink-disabled: #52525b;
-    --action: #fafafa;
-    --on-action: #18181b;
-    --bubble-out: #27272a;
-    --info: #9fb2cc; --info-soft: #1f2630;
-    --danger: #f07a6e; --danger-soft: #2d1a17;
-    --add: #4ade80;
-    --del: #f87171;
-    --live: #4ade80;
-    --prio: #f59e0b; --prio-soft: #2e2416; --prio-line: #7a5520;
-    --warn: #f59e0b;
-    --skeleton: #18181b;
-    --shadow-card: 0 0 0 1px var(--line); --shadow-dialog: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -8px rgb(0 0 0 / 0.6); --shadow-pop: 0 8px 24px -6px rgb(0 0 0 / 0.16);
-    --scrim: rgb(0 0 0 / 0.5);
-    --ring: #52525b;
-    --tile-blue: #0a84ff; --tile-purple: #bf5af2; --tile-green: #30d158; --tile-orange: #ff9f0a; --tile-gray: #8e8e93;
-    color-scheme: dark;
-  }
+/* Dark: <html data-theme="dark"> (web/theme.ts: the Appearance choice or the system). :where keeps the weight of :root. */
+:root:where([data-theme="dark"]) {
+  --bg: #09090b;
+  --surface: #09090b; --surface-hover: #18181b; --surface-strong: #27272a;
+  --sidebar: #0c0c0e; --sidebar-hover: #18181b; --sidebar-sel: #27272a;
+  --line: #27272a; --line-soft: #3f3f46;
+  --ink: #fafafa; --ink-muted: #a1a1aa; --ink-faint: #8b8b94; --ink-disabled: #52525b;
+  --action: #fafafa;
+  --on-action: #18181b;
+  --bubble-out: #27272a;
+  --info: #9fb2cc; --info-soft: #1f2630;
+  --danger: #f07a6e; --danger-soft: #2d1a17;
+  --add: #4ade80;
+  --del: #f87171;
+  --live: #4ade80;
+  --prio: #f59e0b; --prio-soft: #2e2416; --prio-line: #7a5520;
+  --warn: #f59e0b;
+  --skeleton: #18181b;
+  --shadow-card: 0 0 0 1px var(--line); --shadow-dialog: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -8px rgb(0 0 0 / 0.6); --shadow-pop: 0 8px 24px -6px rgb(0 0 0 / 0.16);
+  --scrim: rgb(0 0 0 / 0.5);
+  --ring: #52525b;
+  --tile-blue: #0a84ff; --tile-purple: #bf5af2; --tile-green: #30d158; --tile-orange: #ff9f0a; --tile-gray: #8e8e93;
+  color-scheme: dark;
 }

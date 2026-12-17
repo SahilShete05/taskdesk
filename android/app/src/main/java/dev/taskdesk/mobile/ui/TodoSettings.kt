@@ -226,6 +226,19 @@ internal fun TodosSettingsPage(call: SettingsCall, multi: Boolean, offline: Bool
         }
         SetFoot(tr("How long done to-dos stay on the board and in the list"))
 
+        Head(tr(t.AI_AGENTS))
+        val agentMode = IssueRules.agentTodosOf(personal.text("agentTodos"))
+        var pickAgentTodos by remember { mutableStateOf(false) }
+        Box {
+            SettingsRow(tr(t.AGENT_TODOS), value = tr(agentMode.name), enabled = personal.ready && !offline, chevron = false) { pickAgentTodos = true }
+            DropdownMenu(pickAgentTodos, onDismissRequest = { pickAgentTodos = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+                IssueRules.AGENT_TODO_MODES.forEach { m ->
+                    DropdownMenuItem(text = { Text(tr(m.name)) }, onClick = { pickAgentTodos = false; scope.launch { personal.put("agentTodos", m.id) } })
+                }
+            }
+        }
+        SetFoot(tr(agentMode.tip))
+
         GroupsBlock(call, data, multi, offline, onNote = { note = it }) { scope.launch { load() } }
 
         // Bring in to-dos: the row into Import to-dos.

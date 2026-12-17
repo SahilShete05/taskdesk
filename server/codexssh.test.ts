@@ -11,7 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { until } from './testuntil.ts';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-codex-ssh-'));
+// A short folder: the sockets below it must fit a unix socket path (104 bytes on macOS, whose os.tmpdir() is long).
+const dir = fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'td-codex-ssh-'));
 const data = path.join(dir, 'data');
 const log = path.join(dir, 'log');
 const work = path.join(dir, 'work');

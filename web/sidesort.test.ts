@@ -84,3 +84,14 @@ test('withGroupProjects: groups become projects, a task without a project sits i
 test('a saved Groups sort reads as Projects', () => {
   assert.equal(sidebarOf({ sort: 'groups' }).sort, 'folders');
 });
+
+test('projects deduplicate case-insensitively across sidebarOf, addFolder and withGroupProjects', async () => {
+  const { withGroupProjects } = await import('./sidesort.ts');
+  const loaded = sidebarOf({ sort: 'folders', projects: [{ id: 'p1', name: 'Work' }, { id: 'p2', name: 'work' }] });
+  assert.deepEqual(loaded.projects.map((p) => p.name), ['Work']);
+  const afterAdd = addFolder(addFolder(loaded, 'WORK'), 'no project');
+  assert.deepEqual(afterAdd.projects.map((p) => p.name), ['Work']);
+  const merged = withGroupProjects(loaded, ['work', 'Personal'], [{ id: 't1' }], () => 'WORK');
+  assert.deepEqual(merged.projects.map((p) => p.name), ['Work', 'Personal']);
+  assert.equal(merged.taskProjects.t1, 'p1');
+});

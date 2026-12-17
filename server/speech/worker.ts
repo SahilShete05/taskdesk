@@ -122,7 +122,7 @@ async function transcribe(r: Extract<Req, { op: 'transcribe' }>): Promise<{ text
   return { text, ms: Date.now() - started, backend: m.backend };
 }
 
-process.on('message', async (msg: Req) => {
+async function answer(msg: Req) {
   try {
     let value: unknown;
     if (msg.op === 'backends') {
@@ -136,5 +136,13 @@ process.on('message', async (msg: Req) => {
   } catch (e) {
     process.send!({ id: msg.id, ok: false, error: (e as Error).message || String(e) });
   }
+}
+
+// One request with a model at a time, in order: a request for another model unloads the one before (modelFor), which
+// may still be in use. The device list uses no model and never waits.
+let last: Promise<void> = Promise.resolve();
+process.on('message', (msg: Req) => {
+  if (msg.op === 'backends') void answer(msg);
+  else last = last.then(() => answer(msg));
 });
 process.on('disconnect', () => process.exit(0));

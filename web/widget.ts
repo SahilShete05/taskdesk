@@ -7,6 +7,8 @@
 // WIDGET_MAX_H; a whole page (`<!doctype html>`/`<html>`, e.g. design options with tabs) shows at the full width of
 // the chat in a fixed shape (16:9, or `aspect` / `<meta name="taskdesk-embed-aspect" content="4:3">`) and scrolls inside.
 
+import { pinBox, pinValue } from './pin.ts';
+
 export const WIDGET_MAX_H = 640;
 
 export const ASPECTS = ['16:9', '4:3', '2:1', '1:1'] as const;
@@ -41,7 +43,7 @@ function post(m){m.taskdeskWidget=id;parent.postMessage(m,'*');}
 window.taskdesk={prompt:function(t){post({prompt:String(t).slice(0,4000)});}};
 function h(){if(document.body)post({height:Math.ceil(document.body.getBoundingClientRect().height)});}
 addEventListener('DOMContentLoaded',function(){new ResizeObserver(h).observe(document.body);h();});addEventListener('load',h);
-var st=document.createElement('style');st.textContent='.td-pick-hov{outline:2px solid #2f80ed!important;outline-offset:1px!important;cursor:crosshair!important}.td-pin{position:absolute;z-index:2147483647;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#2f80ed;color:#fff;font:600 11px/20px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}';
+var st=document.createElement('style');st.textContent='.td-pick-hov{outline:2px solid #2f80ed!important;outline-offset:1px!important;cursor:crosshair!important}.td-pin{${pinBox};z-index:2147483647;background:#2f80ed}.td-pin>span{${pinValue}}';
 addEventListener('DOMContentLoaded',function(){document.head.appendChild(st);});
 function label(el){var t=(el.innerText||el.textContent||el.getAttribute('aria-label')||el.getAttribute('alt')||'').replace(/\\s+/g,' ').trim();if(t.length>40)t=t.slice(0,40)+'…';return el.tagName.toLowerCase()+(t?' "'+t+'"':'');}
 addEventListener('message',function(e){if(e.source!==parent||!e.data||e.data.taskdeskWidget!==id)return;var d=e.data;
@@ -50,7 +52,7 @@ if(d.unpin!=null&&pins[d.unpin]){pins[d.unpin].remove();delete pins[d.unpin];}
 if(d.unpinAll){for(var k in pins)pins[k].remove();pins={};}});
 addEventListener('mouseover',function(e){if(!pick)return;if(hov)hov.classList.remove('td-pick-hov');hov=e.target;if(hov&&hov.classList)hov.classList.add('td-pick-hov');},true);
 addEventListener('click',function(e){if(!pick)return;e.preventDefault();e.stopPropagation();var el=e.target;if(!el||!el.tagName)return;
-var n=Object.keys(pins).length?Math.max.apply(null,Object.keys(pins).map(Number))+1:1;var p=document.createElement('div');p.className='td-pin';p.textContent=n;
+var n=Object.keys(pins).length?Math.max.apply(null,Object.keys(pins).map(Number))+1:1;var p=document.createElement('div');p.className='td-pin';var value=document.createElement('span');value.textContent=n;p.appendChild(value);
 var r=el.getBoundingClientRect();p.style.left=(r.right+scrollX)+'px';p.style.top=(r.top+scrollY)+'px';document.body.appendChild(p);pins[n]=p;
 post({picked:{n:n,label:label(el),x:e.clientX,y:e.clientY}});},true);})();</script>`;
 

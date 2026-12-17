@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,11 +69,18 @@ private val Dark = Palette(
 
 val LocalPalette = staticCompositionLocalOf { Light }
 
+/** Whether the app renders dark right now (Settings › App › Appearance, else the system's look). */
+@Composable
+fun isAppDark(): Boolean {
+    val pref by dev.taskdesk.mobile.AppTheme.mode.collectAsState()
+    return dev.taskdesk.mobile.AppTheme.isDark(pref, isSystemInDarkTheme())
+}
+
 /** Settings › AI cost: each provider keeps one colour on its share bar and the day chart (web/css/ai-cost.css `--pv-*`,
  *  the same set, validated for colour vision deficiencies in light and dark). Never a status colour. */
 @Composable
 fun providerColor(kind: String): Color {
-    val dark = isSystemInDarkTheme()
+    val dark = isAppDark()
     return when (kind) {
         "claude" -> if (dark) Color(0xFFE76624) else Color(0xFFF47230)
         "codex" -> if (dark) Color(0xFF338CED) else Color(0xFF257DE0)
@@ -86,8 +95,9 @@ fun providerColor(kind: String): Color {
 
 @Composable
 fun TaskdeskTheme(content: @Composable () -> Unit) {
-    val p = if (isSystemInDarkTheme()) Dark else Light
-    val scheme = if (isSystemInDarkTheme()) {
+    val dark = isAppDark()
+    val p = if (dark) Dark else Light
+    val scheme = if (dark) {
         darkColorScheme(primary = p.ink, onPrimary = p.onInk, background = p.bg, onBackground = p.ink, surface = p.bg, onSurface = p.ink,
             surfaceVariant = p.surfaceStrong, onSurfaceVariant = p.inkMuted, secondaryContainer = p.surfaceStrong, onSecondaryContainer = p.ink,
             outline = p.line, outlineVariant = p.line, error = p.danger,

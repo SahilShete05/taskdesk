@@ -63,7 +63,7 @@ export function macPlaceStatus(p: Place, person: string | null): PlaceStatus {
   const now = Date.now();
   if (!st.online) return { ok: false, error: `${p.name} is offline. Open Taskdesk on it (it connects by itself while the computer is awake).`, checkedAt: now };
   const i = st.info;
-  return { ok: true, memTotalMb: i?.memTotalMb, memAvailableMb: i?.memAvailableMb, cpus: i?.cpus, load: i?.load, cpuPct: i?.cpuPct, diskFree: i?.diskFree, diskTotal: i?.diskTotal, git: true, checkedAt: now };
+  return { ok: true, memTotalMb: i?.memTotalMb, memAvailableMb: i?.memAvailableMb, cpus: i?.cpus, load: i?.load, cpuPct: i?.cpuPct, diskFree: i?.diskFree, diskTotal: i?.diskTotal, git: true, checkedAt: i?.statsAt ?? 0 };
 }
 
 /** The server folder's home: the owner's Linux user (multiplayer), else the service's. */

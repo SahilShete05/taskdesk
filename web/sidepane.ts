@@ -114,4 +114,5 @@ export function statusWord(s: string): string {
   return 'Changed';
 }
 
-export const humanSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+/** "512 B", "12 KB", "1.5 MB". A size that rounds to 1024 KB (from 1023.5 KB on) reads as MB: "1.0 MB", not "1024 KB". */
+export const humanSize = (n: number) => (n < 1024 ? `${n} B` : Math.round(n / 1024) < 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);

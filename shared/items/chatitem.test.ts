@@ -343,3 +343,15 @@ test('withItems: computes keep on finished turns, keeps running subagents, skips
   const slice = foldSliceForWire(out, 'fold-a1', { live: true, liveSince: 5000 });
   assert.deepEqual(slice.map((e) => e.id), ['a1', 't1']);
 });
+
+test('Waiting for room status notice attaches prioritize action', () => {
+  const item = toItem({
+    id: 'w1',
+    at: 1000,
+    kind: 'status',
+    text: 'Waiting for room: the server is under high memory pressure. This chat starts automatically when memory pressure drops. You can also choose Start now in the chat.',
+  });
+  assert.ok(item && item.type === 'notice');
+  assert.equal(item.labelKey, 'Waiting for room: {reason}.');
+  assert.deepEqual(item.action, { key: 'prioritize' });
+});

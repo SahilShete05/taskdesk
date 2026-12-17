@@ -1,0 +1,14 @@
+/* SearchField (web/ui/SearchField.tsx, docs/search.md): the one search box. 36 px in dialogs and forms, `.sm` 32 px in
+   page headers and toolbars; the magnifier, the field, then the clear × or the page's key. It replaced is-search,
+   cc-search, mp-search, pme-search, snip-search, lang-search, pick-search, hire-search and kb-filter. */
+.search-field { display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--control-h); padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-faint); cursor: text; transition: border-color 0.12s, box-shadow 0.12s; }
+.search-field.sm { height: var(--control-h-sm); padding-left: 8px; }
+.search-field:focus-within { border-color: var(--line-soft); box-shadow: 0 0 0 3px rgb(var(--ink-rgb) / 0.06); }
+.search-field > svg { width: 14px; height: 14px; flex: none; }
+.search-field input { flex: 1; min-width: 0; height: 100%; font-size: var(--fs-sm); color: var(--ink); }
+.search-field input::-webkit-search-cancel-button, .search-field input::-webkit-search-decoration { appearance: none; display: none; }
+.search-field > kbd { flex: none; margin-right: 4px; }
+.search-field > .search-clear { flex: none; }
+
+/* The matched terms in a searched row (Highlight): the Inbox's colour. */
+mark.search-hit { background: color-mix(in srgb, var(--warn) 22%, transparent); color: inherit; border-radius: var(--radius-2xs); padding: 0; }

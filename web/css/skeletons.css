@@ -96,6 +96,7 @@
 .sk-aic-split { width: 220px; max-width: 75%; height: 13px; margin-top: 4px; }
 .sk-aic-cost { width: 52px; height: 14px; flex: none; margin-left: auto; }
 .sk-aic-bar { width: 100%; height: 6px; border-radius: 999px; }
+.sk-aic-avatar { width: 20px; height: 20px; flex: none; }
 .sk-aic-lbl { width: 14px; height: 10px; }
 .sk-aic-col-1 { height: 24%; }
 .sk-aic-col-2 { height: 52%; }
@@ -138,3 +139,7 @@
 
 /* Design gallery skeleton showcase */
 .dg-skel-card { width: 100%; max-width: 520px; }
+.sk-bot-spent { width: 88px; height: 30px; margin: 0 auto; }
+.sk-bot-spent-sm { width: 48px; height: 16px; margin: 0 auto; }
+.sk-bot-shipped { width: 56px; height: 28px; }
+.sk-archive-count { width: 24px; height: 12px; }

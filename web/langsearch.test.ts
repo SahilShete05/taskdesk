@@ -12,7 +12,7 @@ const rows: LangRow[] = [
 ];
 
 test("scoreLang: native names, codes and accents match", () => {
-  assert.equal(scoreLang(rows[0], "deu"), 2);
+  assert.equal(scoreLang(rows[0], "deu"), 4);
   assert.equal(scoreLang(rows[0], "de"), 0);
   assert.equal(scoreLang(rows[1], "maori"), 0);
   assert.equal(scoreLang(rows[2], "francais"), 0);
@@ -21,7 +21,7 @@ test("scoreLang: native names, codes and accents match", () => {
 
 test("langList: query puts name starts first, then A–Z", () => {
   assert.deepEqual(langList(rows, "mala", []).rest.map((r) => r.code), ["ms", "ml"]);
-  assert.deepEqual(langList(rows, "ma", []).rest.map((r) => r.code), ["ms", "ml", "mi"]);
+  assert.deepEqual(langList(rows, "ma", []).rest.map((r) => r.code), ["ms", "ml", "mi", "de"]);
 });
 
 test("langList: no query shows the suggested ones first", () => {

@@ -27,9 +27,10 @@ const { putSecret } = await import('./secrets.ts');
 const { LOCAL_CTX } = await import('./ctx.ts');
 const { setPhoneKey } = await import('./sitelogins.ts');
 type Ctx = import('./ctx.ts').Ctx;
+type LocalCtx = (req: http.IncomingMessage, ctx: Ctx) => Promise<Ctx>;
 
 /** The phone listener in front of the real routes (callApi runs them in process, as the phone's person). */
-async function phone() {
+async function phone(localCtx?: LocalCtx) {
   const api = async (ctx: Ctx, req: http.IncomingMessage, res: http.ServerResponse, url: URL) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -38,7 +39,7 @@ async function phone() {
     res.writeHead(r.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(r.body));
   };
-  const server = http.createServer(mobileHandler(api, () => {}, async () => undefined));
+  const server = http.createServer(mobileHandler(api, () => {}, async () => undefined, localCtx));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const post = async (p: string, body: unknown, key?: string) => {
@@ -74,4 +75,21 @@ test('the phone shows a key that fills at once, like the web, and nothing of it 
 test('an agent never reveals a key, on any way in', async () => {
   const r = await callApi({ ...LOCAL_CTX, via: 'task-1' }, 'POST', '/api/secrets/reveal', { name: 'EXAMPLE_API_KEY' });
   assert.equal(r.status, 403);
+});
+
+test('a local agent using the shared phone token is not the person: reveal is refused', async () => {
+  putSecret('', { name: 'EXAMPLE_AGENT_KEY', value: 'agent-value-789' });
+  let looked = 0;
+  const p = await phone(async (_req, ctx) => {
+    looked++;
+    return { ...ctx, via: 'task-1' };
+  });
+  try {
+    const r = await p.post('/api/secrets/reveal', { name: 'EXAMPLE_AGENT_KEY' });
+    assert.equal(looked, 1, 'the local lookup ran for the loopback request');
+    assert.equal(r.status, 403);
+    assert.equal(JSON.stringify(r.body).includes('agent-value-789'), false);
+  } finally {
+    p.close();
+  }
 });

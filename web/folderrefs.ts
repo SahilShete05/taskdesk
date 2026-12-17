@@ -2,8 +2,7 @@
 // the other folders; a pick puts "@<path>/" into the text at the cursor, where the agent reads it as a path.
 // Subfolders are relative to the task's folder (the agent's working folder), other folders are full paths with ~ for
 // the home folder. Pure, tested in folderrefs.test.ts; the picker is FolderRefPicker in FolderRef.tsx.
-import { fold as foldTurkish } from './find.ts';
-import { fold as foldAccents } from './langsearch.ts';
+import { fold } from './search.ts';
 
 /** Where an "@" just typed starts a folder reference: the index of the "@" when it stands right before `caret` at
  *  the start of the text or after a space or line break, else -1 (an e-mail address or "a@b" opens nothing). */
@@ -33,7 +32,6 @@ export function insertFolder(text: string, from: number, to: number, label: stri
  *  search come first, then shallow ones; the order stays otherwise. */
 export function matchFolders(paths: string[], q: string, max = 60): string[] {
   // A name typed in plain letters finds it: "calisma" finds "Çalışma", "cafe" finds "Café".
-  const fold = (s: string) => foldAccents(foldTurkish(s));
   const words = fold(q).split(/[\s/]+/).filter(Boolean);
   if (!words.length) return paths.slice(0, max);
   const last = words[words.length - 1];

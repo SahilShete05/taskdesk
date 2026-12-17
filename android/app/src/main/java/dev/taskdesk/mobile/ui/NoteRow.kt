@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,29 +63,70 @@ fun noticeActionLabel(key: ActionKey): String? = when (key) {
     ActionKey.SWITCH_ACCOUNT -> tr("Switch account")
     ActionKey.SIGN_IN -> tr("Sign in")
     ActionKey.MOVE -> tr("Move task")
+    ActionKey.PRIORITIZE -> tr("Prioritize")
     ActionKey.UNKNOWN -> null
 }
 
 /** Taskdesk's own line in the chat (a status line, an error, a message Taskdesk sent in the person's place: its first
- *  line only): one line at body size like a step line, muted; a warning in its color, an error in red. */
+ *  line only): always strictly one line when folded; if shortened (e.g. a verbose error) or clipped by the viewport,
+ *  a chevron lets the person expand the full text. */
 @Composable
 fun NoteRow(e: ChatEvent, canAct: Boolean = false, onAction: ((Action) -> Unit)? = null) {
     val p = LocalPalette.current
     var acted by rememberSaveable(e.id) { mutableStateOf(false) }
+    var open by rememberSaveable(e.id) { mutableStateOf(false) }
     val tone = Notes.tone(e)
-    val text = Notes.text(e).let { if (e.kind == "user") it.substringBefore('\n') else it }
+    val raw = Notes.text(e)
+    val fullText = if (e.kind == "user") raw.substringBefore('\n') else raw
+    val foldedText = if (e.kind == "error" && e.labelKey == null) ErrorSummary.of(fullText).ifEmpty { fullText } else fullText.substringBefore('\n')
+    val hasDetail = foldedText != fullText
+    var overflows by remember(e.id, foldedText) { mutableStateOf(false) }
+    val expandable = hasDetail || overflows || open
+    val lineText = if (open && !hasDetail) fullText else foldedText
     val ink = when (tone) { "danger" -> p.danger; "warn" -> p.inkMuted; else -> p.inkFaint }
+    val iconTint = when (tone) { "danger" -> p.danger; "warn" -> p.warn; else -> p.inkFaint }
     val action = (e.item as? NoticeItem)?.action
     val actionLabel = if (canAct && !acted && onAction != null && action != null) noticeActionLabel(action.key) else null
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(noteIcon(e.icon, e.kind), contentDescription = null, tint = when (tone) { "danger" -> p.danger; "warn" -> p.warn; else -> p.inkFaint }, modifier = Modifier.size(16.dp))
-        SelectionContainer(Modifier.weight(1f)) { Text(text, style = MaterialTheme.typography.bodyLarge, color = ink) }
-        if (actionLabel != null && action != null && onAction != null) {
-            OutlinedButton(
-                onClick = { acted = true; onAction(action) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val mainMod = if (expandable) Modifier.weight(1f).clickable { open = !open } else Modifier.weight(1f)
+            Row(mainMod, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(noteIcon(e.icon, e.kind), contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+                val textNode: @Composable () -> Unit = {
+                    Text(
+                        lineText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ink,
+                        maxLines = if (open && !hasDetail) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!open) overflows = it.hasVisualOverflow },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (expandable) textNode() else SelectionContainer(Modifier.weight(1f, fill = false)) { textNode() }
+                if (expandable) {
+                    Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp).rotate(if (open) 90f else 0f))
+                }
+            }
+            if (actionLabel != null && action != null && onAction != null) {
+                OutlinedButton(
+                    onClick = { acted = true; onAction(action) },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                ) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        if (open && hasDetail) {
+            SelectionContainer(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp)
+                    .background(if (tone == "danger") p.dangerSoft else p.surface, RoundedCornerShape(8.dp))
+                    .border(1.dp, p.line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
-                Text(actionLabel, style = MaterialTheme.typography.labelSmall)
+                Text(fullText, style = MaterialTheme.typography.bodySmall, color = if (tone == "danger") p.danger else p.inkMuted)
             }
         }
     }
@@ -137,26 +179,26 @@ fun AutomationRow(e: ChatEvent, jobName: String? = null, onOpenSchedule: (() -> 
     }
 }
 
-/** Agent-sent message: one folded line "From <task title>" + "Open task" action; tap opens full text. */
+/** Agent-sent message: one folded line "Received a message from <task title>"; tap opens full text. */
 @Composable
-fun AgentSentRow(e: ChatEvent, taskTitle: String, taskId: String? = null, onOpenTask: ((String) -> Unit)? = null) {
+fun AgentSentRow(e: ChatEvent, taskTitle: String) {
     val p = LocalPalette.current
     var open by rememberSaveable(e.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.weight(1f, fill = false).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp))
-                Text(tr("From {title}", "title" to taskTitle), style = MaterialTheme.typography.bodyLarge, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp).rotate(if (open) 90f else 0f))
-            }
-            if (!taskId.isNullOrEmpty() && onOpenTask != null) {
-                TextButton(onClick = { onOpenTask(taskId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                    Text(tr("Open task"), style = MaterialTheme.typography.labelSmall)
-                }
-            }
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Filled.Person, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp))
+            Text(
+                tr("Received a message from {title}", "title" to taskTitle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = p.inkFaint,
+                maxLines = if (open) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp).rotate(if (open) 90f else 0f))
         }
         if (open) {
-            Column(Modifier.padding(start = 20.dp)) {
+            Column(Modifier.padding(start = 22.dp)) {
                 Markdown(stripAgentPrefix(e.text.orEmpty()))
             }
         }
@@ -175,8 +217,39 @@ object AutomationSummary {
         val first = lines.firstOrNull() ?: return ""
         val m = header.find(first) ?: return first
         if (m.value.length == first.length && lines.size > 1) return lines[1]
-        val inner = m.groupValues[1].trim()
+        val rawInner = m.groupValues[1].trim()
+        val dot = rawInner.indexOf(". ")
+        val inner = if (dot > 0) rawInner.substring(0, dot + 1) else rawInner
         if (inner.isEmpty()) return first
         return inner.substring(0, 1).uppercase() + inner.substring(1)
+    }
+}
+
+/** Short one-line summary for a freeform error row when folded; expanding reveals the full error text.
+ *  Matches shared/items/originsummary.ts errorSummary and runs errorCases in originsummary.cases.json. */
+object ErrorSummary {
+    private val hasUrl = Regex("""https?://""", RegexOption.IGNORE_CASE)
+    private val urlCut = Regex("""(?: (?:for|to|from|at|on|in|fetching|loading|reaching|calling|opening|getting|posting))?\s+https?://\S.*$""", RegexOption.IGNORE_CASE)
+    private val jsonCut = Regex("""\s+[\{\[].*$""")
+    private val dashCut = Regex("""\s+[—–]\s+.*$""")
+    private val parenCut = Regex("""\s+\([^)]{20,}.*$""")
+    private val colonCut = Regex(""":\s+.{25,}$""")
+    private val trailPunct = Regex("""[:;,—–-]+\s*$""")
+
+    fun of(text: String): String {
+        val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return ""
+        var s = first
+        fun apply(re: Regex) {
+            val next = s.replace(re, "").replace(trailPunct, "").trim()
+            if (next.length >= 4) s = next
+        }
+        if (hasUrl.containsMatchIn(s)) apply(urlCut)
+        if (s.length > 60) {
+            apply(jsonCut)
+            apply(dashCut)
+            apply(parenCut)
+            apply(colonCut)
+        }
+        return s
     }
 }

@@ -6,6 +6,7 @@
 // (tested in demo.test.ts); web/demomode.ts puts them between the app and the network.
 import data from './demo.json' with { type: 'json' };
 import { t as tr } from './i18n.ts';
+import { matches } from './search.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Obj = Record<string, any>;
@@ -78,14 +79,28 @@ function taskOf(raw: Obj, now: number, d: DemoData): Obj {
   return t;
 }
 
+/** How far apart two sample messages are whose `at` differs by one. */
+const STEP = 60_000;
+
+/** A sample chat with its times made absolute. In web/demo.json an event's `at` is only its place in the chat (1, 2,
+ *  5); shown as a time it would be 1970. The last event gets the task's own time (`end`), the ones before it are a
+ *  minute per step earlier, and events with the same number keep the same time. */
+function eventsOf(raw: Obj[], end: number): Obj[] {
+  const last = Math.max(...raw.map((e) => Number(e.at) || 0));
+  return raw.map((e) => ({ ...clone(e), at: end - (last - (Number(e.at) || 0)) * STEP }));
+}
+
 /** The demo as it starts: the sample tasks of web/demo.json, fresh each time it is opened. */
 export function seed(now: number, d: DemoData = data): DemoState {
   const issues = d.issues.map((i, k) => ({ creator: d.person.id, order: k, ...dated(i, now) }));
   const workUntil: Record<string, number> = {};
   for (const [id, ms] of Object.entries(d.working)) workUntil[id] = now + ms;
+  const tasks = d.tasks.map((t) => taskOf(t, now, d));
+  const events: Record<string, Obj[]> = {};
+  for (const [id, list] of Object.entries(d.events as Record<string, Obj[]>)) events[id] = eventsOf(list, tasks.find((t) => t.id === id)?.updatedAt ?? now);
   return {
-    tasks: d.tasks.map((t) => taskOf(t, now, d)),
-    events: clone(d.events) as Record<string, Obj[]>,
+    tasks,
+    events,
     todos: d.todos.map((t) => dated(t, now)),
     todoGroups: clone(d.todoGroups),
     issues,
@@ -153,8 +168,8 @@ export function handle(s: DemoState, method: string, path: string, body: unknown
       case '/api/tasks':
         return ok(q.get('archived') === 'none' ? activeList(s, now) : s.tasks);
       case '/api/tasks/archive': {
-        const words = (q.get('q') ?? '').toLowerCase();
-        return ok({ tasks: s.tasks.filter((t) => t.status === 'archived' && String(t.title).toLowerCase().includes(words)), next: null });
+        const query = q.get('q') ?? '';
+        return ok({ tasks: s.tasks.filter((t) => t.status === 'archived' && matches([t.title, t.prompt, t.brief, t.cwd, t.id], query)), next: null });
       }
       case '/api/me':
         return ok({ person: d.person.id, name: d.person.name, multiplayer: false, admin: true, demo: true });

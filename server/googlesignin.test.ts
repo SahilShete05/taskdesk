@@ -143,6 +143,23 @@ test('job on a sealed connector: a failure shows on its row (needs-login with th
   assert.equal(row().state, 'ok');
 });
 
+test('a mismatched account ends the wait and explains a signed-out connector until the next successful sign-in', async () => {
+  const name = 'google-alias';
+  const error = 'Google returned sam@work.example instead of sam@old.example. Check the access settings on the existing connector for that account.';
+  G.setGoogleSigninIo({ login: async () => ({ ok: false, error }), done: () => {} });
+  const job = G.ticketJob(G.googleTicket(alice.id, name, 'sam@old.example'), alice.id, name)!;
+  await G.runJob(alice, job);
+  assert.deepEqual(G.ownAddressEnd(job), { message: error });
+  const row = (signedIn: boolean) => {
+    const status = L.withSeal({ person: alice.id, port: 1, connectors: [{ name, kind: 'local', loginable: true, signedIn }] }, alice.id);
+    return L.summarize(status, []).connectors[0];
+  };
+  assert.equal(row(false).error, L.SIGNIN_FAILED + error);
+  assert.equal(row(true).state, 'ok', 'a working unsealed connector stays usable');
+  L.noteSignin(alice.id, name, null);
+  assert.equal(row(false).error, undefined);
+});
+
 test('the route: status only with the ticket, the page escapes the address', async () => {
   const res = () => {
     const r = { status: 0, headers: {} as Record<string, string>, body: '', writeHead(s: number, h: Record<string, string>) { r.status = s; r.headers = h; return r; }, end(b: string) { r.body = b; } };
@@ -196,4 +213,61 @@ test('job: browser or drive rejection aborts login without unhandledRejection', 
   } finally {
     process.off('unhandledRejection', onUnhandled);
   }
+});
+
+test('drive: tries scripted click first in background tab, and activates tab before mouse events only if stuck', async () => {
+  const calls: string[] = [];
+  const pages: import('./googlesignin.ts').Snapshot[] = [
+    page({ path: '/signin/oauth/id', text: 'Sign in to taskdesk', items: [item(0, 'Continue')] }),
+    page({ host: 'localhost', path: '/oauth2callback' }),
+  ];
+  let idx = 0;
+  const cdp = {
+    async call(method: string, params?: Record<string, unknown>) {
+      calls.push(method);
+      if (method === 'Target.createTarget') return { targetId: 't1' };
+      if (method === 'Target.attachToTarget') return { sessionId: 's1' };
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params?.expression ?? '');
+        if (expr.includes('data-td-i="0"') && expr.includes('.click()')) {
+          idx++;
+          return { result: { value: true } };
+        }
+        return { result: { value: pages[Math.min(idx, pages.length - 1)] } };
+      }
+      return {};
+    },
+  };
+  let closed = false;
+  const res = await G.drive({ cdp: cdp as never, close: () => (closed = true) }, 'https://accounts.google.com/o/oauth2/auth', EMAIL, new AbortController().signal, () => {}, { pollMs: 1, afterClickMs: 1 });
+  assert.equal(res, 'done');
+  assert.equal(closed, true);
+  assert.equal(calls.includes('Input.dispatchMouseEvent'), false, 'fast path never dispatches mouse events to a background tab');
+  assert.equal(calls.includes('Target.activateTarget'), false, 'fast path stays in the background');
+
+  // If scripted click does not advance the page, the retry activates the tab and sends mouse events.
+  const retryCalls: string[] = [];
+  let advanced = false;
+  const retryCdp = {
+    async call(method: string, params?: Record<string, unknown>) {
+      retryCalls.push(method);
+      if (method === 'Target.createTarget') return { targetId: 't2' };
+      if (method === 'Target.attachToTarget') return { sessionId: 's2' };
+      if (method === 'Input.dispatchMouseEvent' && params?.type === 'mouseReleased') {
+        advanced = true;
+        return {};
+      }
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params?.expression ?? '');
+        if (expr.includes('getBoundingClientRect') && expr.includes('scrollIntoView')) return { result: { value: { x: 100, y: 200 } } };
+        if (expr.includes('.click()')) return { result: { value: true } };
+        return { result: { value: advanced ? pages[1] : pages[0] } };
+      }
+      return {};
+    },
+  };
+  const retryRes = await G.drive({ cdp: retryCdp as never, close: () => {} }, 'https://accounts.google.com/o/oauth2/auth', EMAIL, new AbortController().signal, () => {}, { pollMs: 1, afterClickMs: 1 });
+  assert.equal(retryRes, 'done');
+  assert.ok(retryCalls.includes('Target.activateTarget'), 'activates tab before dispatching mouse events');
+  assert.equal(retryCalls.filter((m) => m === 'Input.dispatchMouseEvent').length, 3);
 });

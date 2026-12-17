@@ -16,7 +16,7 @@ class LanguageAddTest {
     )
 
     @Test fun score() {
-        assertEquals(2, LanguageAdd.score(rows[0], "deu"))
+        assertEquals(4, LanguageAdd.score(rows[0], "deu"))
         assertEquals(0, LanguageAdd.score(rows[0], "de"))
         assertEquals(0, LanguageAdd.score(rows[1], "maori"))
         assertEquals(0, LanguageAdd.score(rows[2], "francais"))
@@ -25,7 +25,7 @@ class LanguageAddTest {
 
     @Test fun queryOrder() {
         assertEquals(listOf("ms", "ml"), LanguageAdd.list(rows, "mala", emptyList()).second.map { it.code })
-        assertEquals(listOf("ms", "ml", "mi"), LanguageAdd.list(rows, "ma", emptyList()).second.map { it.code })
+        assertEquals(listOf("ms", "ml", "mi", "de"), LanguageAdd.list(rows, "ma", emptyList()).second.map { it.code })
     }
 
     @Test fun suggestedFirst() {

@@ -13,7 +13,7 @@ process.env.LINEAR_API_KEY = 'lin_test';
 fs.mkdirSync(path.join(dir, 'data'), { recursive: true });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const { importLinear, fromGithub, priorityFromLabels, parseCsv, fromCsv, csvDate, csvStatus, csvPriority, importCsv, previewCsv, keyFrom } = await import('./issueimport.ts');
+const { importLinear, fromGithub, priorityFromLabels, parseCsv, fromCsv, csvDate, dayFirstDates, csvStatus, csvPriority, importCsv, previewCsv, keyFrom } = await import('./issueimport.ts');
 const issues = await import('./issues.ts');
 
 const node = (n: number) => ({
@@ -73,6 +73,28 @@ test('Linear again: an issue closed there is asked by id and closed here; a chan
   mock.restoreAll();
 });
 
+test('Linear again: an issue deleted or archived there is asked with the archived ones and closed here', async () => {
+  mock.restoreAll();
+  const one = (n: number, extra: object = {}) => ({ ...node(n), id: `t-${n}`, identifier: `TRA-${n}`, team: { key: 'TRA', name: 'Trash team' }, ...extra });
+  let open = [one(1), one(2)];
+  // Linear's answer by id: archived issues only with includeArchived (a deleted one is archived and trashed).
+  const archived = [one(1, { trashed: true }), one(2, { state: { name: 'Done', type: 'completed' } })];
+  mock.method(globalThis, 'fetch', async (_url: string, init: { body: string }) => {
+    const b = JSON.parse(init.body) as { query: string; variables: { ids?: string[] } };
+    if (b.variables.ids) {
+      const nodes = /includeArchived:\s*true/.test(b.query) ? archived.filter((x) => b.variables.ids!.includes(x.id)) : [];
+      return Response.json({ data: { issues: { nodes } } });
+    }
+    return Response.json({ data: { issues: { nodes: open, pageInfo: { hasNextPage: false, endCursor: null } } } });
+  });
+  assert.equal((await importLinear(null, 'k', ['TRA'])).added, 2);
+  open = [];
+  assert.equal((await importLinear(null, 'k', ['TRA'])).updated, 2);
+  assert.equal(issues.findIssue(null, 'TRA-1')!.status, 'canceled', 'deleted there');
+  assert.equal(issues.findIssue(null, 'TRA-2')!.status, 'done', 'done and archived there');
+  mock.restoreAll();
+});
+
 test('a run again follows only what changed there (followsOutside)', () => {
   assert.equal(issues.followsOutside('todo', 'done', 'todo'), true);
   assert.equal(issues.followsOutside('todo', 'todo', 'progress'), false, 'unchanged there: ours stays');
@@ -100,7 +122,18 @@ test('GitHub issues: status, priority from labels, colors, the number kept, peop
 test('CSV: separators, quotes, the columns of Jira, Asana and Trello, dates and words', () => {
   assert.deepEqual(parseCsv('a;b\n"x;1";"say ""hi"""\n'), [['a', 'b'], ['x;1', 'say "hi"']]);
   assert.deepEqual(parseCsv('\uFEFFa,b\r\n1,"two\nlines"\r\n\r\n'), [['a', 'b'], ['1', 'two\nlines']]);
-  assert.deepEqual(['2026-12-16', '16/Dec/26 10:00 AM', '12/16/2026', '16.12.2026', 'Dec 16, 2026', 'soon'].map(csvDate), ['2026-12-16', '2026-12-16', '2026-12-16', '2026-12-16', '2026-12-16', null]);
+  // One column: no separator in the header, so a comma or semicolon in a title is part of it.
+  assert.deepEqual(parseCsv('Title\nBuy milk, eggs and bread\nCall Anna; ask about Friday\n"Quoted, too"\n'), [['Title'], ['Buy milk, eggs and bread'], ['Call Anna; ask about Friday'], ['Quoted, too']]);
+  assert.deepEqual(fromCsv(parseCsv('Title\nBuy milk, eggs and bread\n'), 'shopping.csv').items.map((i) => i.text), ['Buy milk, eggs and bread']);
+  assert.deepEqual(['2026-12-16', '16/Dec/26 10:00 AM', '12/16/2026', '16.12.2026', 'Dec 16, 2026', 'soon'].map((d) => csvDate(d)), ['2026-12-16', '2026-12-16', '2026-12-16', '2026-12-16', '2026-12-16', null]);
+  // Day first (UK, Europe, India): a column decides it by a first number over 12, as a spreadsheet does.
+  assert.equal(csvDate('16/12/2026', true), '2026-12-16');
+  assert.equal(dayFirstDates(['', '05/01/2026', '16/12/2026']), true);
+  assert.equal(dayFirstDates(['05/01/2026', '12/16/2026']), false, 'US');
+  assert.equal(dayFirstDates(['05/01/2026', '06/02/2026']), false, 'nothing tells: US, as before');
+  const uk = fromCsv(parseCsv('Title,Due date,Created\nPay rent,05/01/2027,16/12/2026\nTax return,31/01/2027,16/12/2026\n'), 'uk.csv');
+  assert.deepEqual(uk.items.map((x) => x.due), ['2027-01-05', '2027-01-31'], 'the 5th of January, not the 1st of May');
+  assert.equal(uk.items[0].at, Date.parse('2026-12-16T12:00:00Z'));
   assert.deepEqual(['Done', 'In Progress', "Won't Do", 'Code Review', 'Backlog', 'Selected for Development', ''].map(csvStatus), ['done', 'progress', 'canceled', 'review', 'backlog', 'todo', 'todo']);
   assert.deepEqual(['Highest', 'High', 'Medium', 'Low', '2', ''].map(csvPriority), [1, 2, 3, 4, 2, 0]);
   // Jira: Summary, Issue key, a Labels column twice, its date form; the project key becomes the group's.
@@ -116,6 +149,10 @@ test('CSV: separators, quotes, the columns of Jira, Asana and Trello, dates and 
   const trello = fromCsv(parseCsv('Card ID,Card Name,Card Description,Labels,List Name,Closed,Due Date\nc1,Plan the trip,,travel,To Do,false,\n'), 'my-board.csv');
   assert.deepEqual([trello.items[0].status, trello.items[0].group.name], ['backlog', 'my board']);
   assert.equal(fromCsv(parseCsv('foo,bar\n1,2\n'), 'x.csv').items.length, 0, 'no title column: nothing');
+  // ClickUp: Due Date and Date Created are Unix milliseconds (noon UTC here, the same day in every time zone).
+  assert.deepEqual(['1797422400000', '1797422400', '12345678901'].map((d) => csvDate(d)), ['2026-12-16', '2026-12-16', null]);
+  const clickup = fromCsv(parseCsv('Task ID,Task Name,Status,Due Date,Due Date Text,Date Created,Date Created Text\n86abc,Write report,to do,1797422400000,12/16/2026,1795262400000,11/21/2026\n'), 'clickup.csv');
+  assert.deepEqual([clickup.items[0].due, new Date(clickup.items[0].at).toISOString().slice(0, 10)], ['2026-12-16', '2026-11-21']);
 });
 
 test('CSV import: closed rows are not added, the same file again adds nothing, a newer export closes the done ones', () => {
@@ -128,4 +165,21 @@ test('CSV import: closed rows are not added, the same file again adds nothing, a
   assert.equal(r.updated, 1);
   assert.equal(issues.listIssues(null).issues.find((i) => i.text === 'Test it')!.status, 'done');
   assert.throws(() => importCsv(null, 'a,b\n1,2\n', 'x.csv'), /title column/);
+});
+
+test('GitHub: the repository picker lists every page, not only the first 100', async () => {
+  // A stand-in for gh on the PATH the service gives it (cleanEnv: ~/.local/bin first): it says what it was asked.
+  const bin = path.join(dir, '.local', 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const asked = path.join(dir, 'gh-args');
+  fs.writeFileSync(
+    path.join(bin, 'gh'),
+    `#!/bin/sh\nprintf '%s\\n' "$@" > '${asked}'\ncase " $* " in *' --paginate '*) n=150 ;; *) n=100 ;; esac\ni=1\nwhile [ $i -le $n ]; do printf '{"name":"acme/r%s","private":false,"open":1}\\n' $i; i=$((i+1)); done\n`,
+    { mode: 0o755 },
+  );
+  const { githubRepos } = await import('./issueimport.ts');
+  const repos = await githubRepos(undefined);
+  assert.equal(repos.length, 150);
+  assert.equal(repos[149].name, 'acme/r150');
+  assert.ok(fs.readFileSync(asked, 'utf8').split('\n').includes('--paginate'));
 });

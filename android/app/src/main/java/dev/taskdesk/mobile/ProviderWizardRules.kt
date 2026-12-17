@@ -3,7 +3,6 @@ package dev.taskdesk.mobile
 import dev.taskdesk.mobile.api.CatalogEntry
 import dev.taskdesk.mobile.api.ProviderStub
 import dev.taskdesk.mobile.api.ProviderUsage
-import java.text.Normalizer
 
 /**
  * Pure rules of the add-provider wizard (web/providerwizard.ts) and a provider card's ⋯ menu (web/ModelsPage.tsx),
@@ -33,19 +32,9 @@ object ProviderWizard {
 
     fun followsSignIn(kind: String): Boolean = kind == "codex" || kind == "antigravity"
 
-    private fun fold(s: String): String =
-        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFKD).replace(Regex("[\\u0300-\\u036f]"), "")
-
     fun visibleEntries(entries: List<CatalogEntry>, more: Boolean, query: String): List<CatalogEntry> {
-        val words = fold(query).split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isNotEmpty()) {
-            val hits = entries.filter { e ->
-                val hay = fold(listOf(e.label, e.hint, e.vendor.orEmpty(), e.agent ?: e.kind).joinToString(" "))
-                words.all { hay.contains(it) }
-            }
-            return hits.sortedByDescending { fold(it.label).startsWith(words[0]) }
-        }
-        return entries.filter { more || it.kind in MAIN_KINDS }
+        if (SearchMatch.terms(query).isEmpty()) return entries.filter { more || it.kind in MAIN_KINDS }
+        return SearchMatch.rank(entries, query) { e -> listOf(tr(e.label), e.label, e.hint, e.vendor, e.agent ?: e.kind) }
     }
 
     fun moreCount(entries: List<CatalogEntry>): Int = entries.count { it.kind !in MAIN_KINDS }
@@ -389,22 +378,12 @@ object ProviderModels {
     ): List<Option> {
         val picked = selected.toSet()
         val items = catalog.filter { it.id.trim().isNotEmpty() }
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) {
-            val unselected = items.filter { it.id !in picked }
-            val already = items.filter { it.id in picked }
-            return (unselected + already).take(limit).map { m ->
-                val l = m.label?.trim().takeUnless { it.isNullOrEmpty() } ?: m.id
-                Option(m.id, l, m.id in picked)
-            }
+        val options = items.map { m -> Option(m.id, m.label?.trim().takeUnless { it.isNullOrEmpty() } ?: m.id, m.id in picked) }
+        if (SearchMatch.terms(query).isEmpty()) return options.sortedBy { it.selected }.take(limit)
+        return options.mapNotNull { o ->
+            SearchMatch.score(listOf(o.label, o.id), query)?.let { o to it }
         }
-        val words = needle.split(Regex("\\s+"))
-        return items.mapIndexedNotNull { i, m ->
-            val l = m.label?.trim().takeUnless { it.isNullOrEmpty() } ?: m.id
-            val s = ModelRows.score(words, listOf(l, m.id), m.id in picked) ?: return@mapIndexedNotNull null
-            Triple(Option(m.id, l, m.id in picked), s, i)
-        }
-            .sortedWith(compareBy<Triple<Option, Int, Int>> { it.second }.thenBy { it.third })
+            .sortedWith(compareBy({ it.second }, { !it.first.selected }))
             .take(limit)
             .map { it.first }
     }

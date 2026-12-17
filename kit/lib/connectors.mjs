@@ -12,7 +12,7 @@ import { applyPluginServersQuietly } from './plugins.mjs'
 import { deleteSecret, getSecret, hasSecret, keychainRead, keychainWrite, promptSecret } from './secrets.mjs'
 import { CONNECTOR_NAME, appConnector, isGithubMcp } from './github.mjs'
 import { BIN, CACHE_DIR, CONFIG_DIR, HOME, NODE, UPDATING, fail, fill, has, placeholders, readJson, slug, tryRun, writeJson } from './util.mjs'
-import { renameSignin, signinState } from './signin.mjs'
+import { googleAccount, renameSignin, signinState } from './signin.mjs'
 import { ms365Pin } from './msclient.mjs'
 import { cloudScopes, launcherArgs } from './googleclient.mjs'
 
@@ -165,6 +165,7 @@ export async function addConnector(input, { name: wanted, account, email, client
   let c
   let help = {}
   let note
+  let accountEnv
   if (/^https?:\/\//.test(input)) {
     name = named(slug(new URL(input).hostname.replace(/^(mcp|api)\./, '').split('.')[0]))
     c = { source: 'url', type: 'http', url: input }
@@ -178,10 +179,12 @@ export async function addConnector(input, { name: wanted, account, email, client
       help = Object.fromEntries((found.secrets ?? []).map(s => [s.name, s.help]))
       note = found.note
       if (found.accountEnv) {
+        accountEnv = found.accountEnv
         // One login per instance, e.g. Google: USER_GOOGLE_EMAIL pins the instance to that address.
         if (label && !email) throw new Error(`${found.id} --account ${label} also needs --email <the address to log in with>`)
         if (email) c.env = { ...c.env, [found.accountEnv]: email }
       }
+      if (found.id === 'ms365') c.env = { ...c.env, ...ms365Paths(name) }
       if (label) {
         const own = (found.secrets ?? []).filter(s => !s.shared).map(s => s.name)
         const rename = v => (typeof v === 'string' ? v.replace(/\$\{([A-Za-z0-9_]+)\}/g, (m, n) => (own.includes(n) ? `\${${n}_${label.toUpperCase().replace(/-/g, '_')}}` : m)) : v)
@@ -250,6 +253,21 @@ export async function addConnector(input, { name: wanted, account, email, client
   // A level from the start (`protect move`: "Asks you"), so it is never registered for sessions in between.
   if (level && level !== 'free') c.level = level
   const connectors = loadConnectors()
+  if (email) {
+    const wantEmail = email.trim().toLowerCase()
+    const normUrl = u => (typeof u === 'string' ? u.trim().replace(/\/+$/, '').toLowerCase() : '')
+    const sameService = other =>
+      (c.recipe && other.recipe === c.recipe) ||
+      (c.registryName && other.registryName === c.registryName) ||
+      (c.url && other.url && normUrl(c.url) === normUrl(other.url))
+    for (const [otherName, other] of Object.entries(connectors)) {
+      if (otherName === name || !sameService(other)) continue
+      const existingEmail = (other.email || (accountEnv ? other.env?.[accountEnv] : '') || '').trim().toLowerCase()
+      if (existingEmail && existingEmail === wantEmail) {
+        throw new Error(`${email} is already added as "${otherName}".`)
+      }
+    }
+  }
   connectors[name] = c
   save(connectors)
   dropGatewayLogin(name, c.url)
@@ -299,7 +317,24 @@ export function renameConnector(from, to) {
   const logins = savedLogins(from)
   const moved = Object.fromEntries(Object.entries(logins).map(([k, v]) => [`${to}|${k.split('|')[1]}`, v]))
   const base = c.recipe ?? from
-  all[to] = { ...c }
+  all[to] = { ...c, ...(c.env ? { env: { ...c.env } } : {}) }
+  // A Microsoft 365 connector keeps its cache in ms365/<name>/; rename moves it so reusing the old name never collides.
+  if (c.recipe === 'ms365' && c.env) {
+    const oldDir = path.join(CONFIG_DIR, 'ms365', from)
+    const newDir = path.join(CONFIG_DIR, 'ms365', to)
+    const nextPaths = ms365Paths(to)
+    let movedDir = false
+    for (const k of ['MS365_MCP_TOKEN_CACHE_PATH', 'MS365_MCP_SELECTED_ACCOUNT_PATH']) {
+      if (c.env[k] && path.dirname(expandKitPath(c.env[k])) === oldDir) {
+        all[to].env[k] = nextPaths[k]
+        movedDir = true
+      }
+    }
+    if (movedDir && fs.existsSync(oldDir) && !fs.existsSync(newDir)) {
+      fs.mkdirSync(path.dirname(newDir), { recursive: true, mode: 0o700 })
+      fs.renameSync(oldDir, newDir)
+    }
+  }
   // A sealed sign-in stays sealed: Taskdesk keeps it under the connector's name and moves it to the new one on its
   // next read (server/connseal.ts sealWaiting), found by the names the connector had (`was`, newest last).
   if (c.sealed) all[to].was = [...(c.was ?? []).filter(n => n !== to), from].slice(-5)
@@ -388,10 +423,17 @@ function dropGatewayLogin(name, url) {
 
 export function removeConnector(name) {
   const connectors = loadConnectors()
+  const prev = connectors[name]
   const existed = name in connectors
   delete connectors[name]
   save(connectors)
   dropGatewayLogin(name)
+  if (prev?.recipe === 'ms365' && prev.env?.MS365_MCP_TOKEN_CACHE_PATH) {
+    const ownDir = path.join(CONFIG_DIR, 'ms365', name)
+    const cacheDir = path.dirname(expandKitPath(prev.env.MS365_MCP_TOKEN_CACHE_PATH))
+    const shared = Object.values(connectors).some(o => o.env?.MS365_MCP_TOKEN_CACHE_PATH && path.dirname(expandKitPath(o.env.MS365_MCP_TOKEN_CACHE_PATH)) === ownDir)
+    if (cacheDir === ownDir && !shared) fs.rmSync(ownDir, { recursive: true, force: true })
+  }
   const gone = unregister(name) || existed
   for (const l of applyPluginServersQuietly()) console.log(l)
   return gone
@@ -513,6 +555,16 @@ export function printHeaders(name, { gateway = false } = {}) {
   process.stdout.write(JSON.stringify(headers))
 }
 
+/** Per-connector file paths for Microsoft 365, so sibling accounts never share or overwrite one cache. */
+export function ms365Paths(name) {
+  return {
+    MS365_MCP_TOKEN_CACHE_PATH: `\${TASKDESK_KIT_HOME}/ms365/${name}/token-cache.json`,
+    MS365_MCP_SELECTED_ACCOUNT_PATH: `\${TASKDESK_KIT_HOME}/ms365/${name}/selected-account.json`,
+  }
+}
+
+const expandKitPath = v => String(v ?? '').replaceAll('${HOME}', HOME).replaceAll('${TASKDESK_KIT_HOME}', CONFIG_DIR)
+
 /** Saves `id` as the Microsoft app of ms365 connector `name` (its sign-in is bound to it from now on); returns it. */
 export function pinMs365Client(name, id) {
   const all = loadConnectors()
@@ -541,12 +593,27 @@ export function runServer(name) {
   const env = { ...process.env }
   delete env.TASKDESK_KIT_GRANT_ENV
   delete env.TASKDESK_KIT_GRANT_KEYS
+  delete env.TASKDESK_GOOGLE_LOGIN_DIR
+  delete env.TASKDESK_MS365_LOGIN_DIR
   // The desktop app may start this without the shell's PATH; make Homebrew, ~/.local/bin and node findable.
   env.PATH = [path.dirname(NODE), '/opt/homebrew/bin', '/usr/local/bin', path.join(process.env.HOME ?? '', '.local', 'bin'), env.PATH].filter(Boolean).join(':')
   for (const [k, v] of Object.entries(c.env ?? {})) env[k] = fill(v, lookup)
+  // A browser login gets a private subdirectory. A different Google account must never replace a sibling's token.
+  const loginDir = process.env.TASKDESK_GOOGLE_LOGIN_DIR
+  if (loginDir && googleAccount(c)) {
+    if (!/^\.login-[a-zA-Z0-9]{6}$/.test(loginDir)) fail('taskdesk: invalid Google sign-in folder', 2)
+    env.WORKSPACE_MCP_CREDENTIALS_DIR = path.join(env.WORKSPACE_MCP_CREDENTIALS_DIR, loginDir)
+  }
+  const msLoginDir = process.env.TASKDESK_MS365_LOGIN_DIR
+  if (msLoginDir && c.recipe === 'ms365' && !c.protected && env.MS365_MCP_TOKEN_CACHE_PATH) {
+    if (!/^\.login-[a-zA-Z0-9]{6}$/.test(msLoginDir)) fail('taskdesk: invalid Microsoft sign-in folder', 2)
+    const stageDir = path.join(path.dirname(env.MS365_MCP_TOKEN_CACHE_PATH), msLoginDir)
+    env.MS365_MCP_TOKEN_CACHE_PATH = path.join(stageDir, 'token-cache.json')
+    if (env.MS365_MCP_SELECTED_ACCOUNT_PATH) env.MS365_MCP_SELECTED_ACCOUNT_PATH = path.join(stageDir, 'selected-account.json')
+  }
   // An open Microsoft connector not signed in yet signs in through Taskdesk's own Entra app (lib/msclient.mjs).
-  const ms = ms365Pin(c, env)
-  if (ms) env.MS365_MCP_CLIENT_ID = pinMs365Client(name, ms)
+  const ms = ms365Pin(c, env, { fresh: Boolean(msLoginDir) })
+  if (ms) env.MS365_MCP_CLIENT_ID = msLoginDir ? ms : pinMs365Client(name, ms)
   if (c.protected || c.sealed) {
     let grant = {}
     try {

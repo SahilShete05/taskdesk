@@ -71,14 +71,14 @@ test('report_done closes the cards that are still open and says so', async () =>
   assert.equal(store.getTask(t.id)?.pending, 'done');
 });
 
-test('ask_user: a new card replaces the earlier open card (only one card is open)', async () => {
+test('ask_user: a new card replaces the earlier open card and keeps the replaced card folded in the chat', async () => {
   const t = newTask();
   const a = ask(t.id, 'Which region?');
   const { tool } = tools(t.id);
   const r = await tool('ask_user').handler({ question: 'Which region and which owner?' });
   assert.match(r.content[0].text, /replaced your earlier open card:\n- Which region\?/);
   assert.equal(card(t.id, a.id).closed, 'Replaced by a newer card.');
-  assert.equal(card(t.id, a.id).hidden, 'replaced', 'replaced in its own turn: it leaves the chat');
+  assert.equal(card(t.id, a.id).hidden, undefined, 'replaced cards stay folded in the chat instead of disappearing');
   const open = openAsks(t.id);
   assert.deepEqual(open.map((x) => x.question), ['Which region and which owner?']);
   const again = await tool('ask_user').handler({ question: 'Only the owner?' });
@@ -131,12 +131,21 @@ test('report_done: open to-dos take a group by name and a due date; an unknown g
   assert.match(String((tool('report_done').shape.open_todos as { description?: string }).description), /whether now or in the future .*Set `due` to today .*use a "remind" next step if you should check or act on it later/);
   const nextStepsDesc = String((tool('report_done').shape.next_steps as { unwrap?: () => { element: { shape: { kind: { description?: string } } } } }).unwrap?.().element.shape.kind.description ?? '');
   assert.match(nextStepsDesc, /"remind": something you \(the agent\) can do or check once the time is right/);
-  assert.match(nextStepsDesc, /Never use "remind" for something only .* can do — put that in `open_todos` with a `due` date/);
+  assert.match(nextStepsDesc, /Never use "remind" for something only .* can do\./);
   let r = await tool('report_done').handler({ summary: 'Done.', open_todos: [{ text: 'Pay', group: 'Nope' }] });
   assert.match(r.content[0].text, /No group "Nope"\. Groups: Examplecorp/);
   r = await tool('report_done').handler({ summary: 'Done.', open_todos: ['Sign', { text: 'Pay', group: 'examplecorp', due: '2026-12-24' }] });
   assert.match(r.content[0].text, /Reported/);
   assert.deepEqual(store.getTask(t.id)!.openTodos, [{ i: 0, text: 'Sign' }, { i: 1, text: 'Pay', due: '2026-12-24', group: g.id }]);
+  // With agentTodos = 'off', report_done refuses open_todos on the server.
+  const { saveSettings } = await import('./settings.ts');
+  saveSettings({ agentTodos: 'off' });
+  try {
+    const refused = await tools(newTask().id).tool('report_done').handler({ summary: 'Done.', open_todos: ['Pay'] });
+    assert.match(refused.content[0].text, /turned off agent edits of their to-dos/);
+  } finally {
+    saveSettings({ agentTodos: 'ask' });
+  }
 });
 
 test('ask_user: the same question again while its card is open keeps that card (no copy, no replace)', async () => {

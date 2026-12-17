@@ -2,7 +2,7 @@
 // (New subfolder, Rename, Delete folder), the ⋯ menu also on right-click; + and Rename open a small form beside the
 // heading. A folder is a project (bot.company) or a subfolder in it (bot.unit), its path "Taskdesk / Growth / SEO".
 import { useState, type ReactNode } from "react";
-import { Popover, PopoverAnchor, PopoverContent } from "./components/ui/popover.tsx";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/ui/popover.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
@@ -155,5 +155,57 @@ export function NewBotFolderPopover({
         </form>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Sticky "New Folder" button below the last chat or Bot when folders are active; anchors its popover directly to the button. */
+export function NewFolderButton({
+  onCreate,
+  size = "sm",
+}: {
+  onCreate: (name: string) => void;
+  size?: "sm" | "md";
+}) {
+  const tr = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="side-new-folder-wrap">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size={size}
+            className="side-bots-btn side-new-folder-btn"
+          >
+            <I.folderPlus />
+            <span>{tr("New Folder")}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" sideOffset={6} className="w-64 p-3" onClick={(e) => e.stopPropagation()}>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = clean(String(new FormData(e.currentTarget).get("name") ?? ""));
+              setOpen(false);
+              if (v) onCreate(v);
+            }}
+          >
+            <Label htmlFor="side-new-folder-name" className="text-xs text-muted-foreground">
+              {tr("New Folder")}
+            </Label>
+            <Input id="side-new-folder-name" name="name" autoFocus placeholder={tr("Name")} />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                {tr("Cancel")}
+              </Button>
+              <Button size="sm" variant="primary" type="submit">
+                {tr("Create")}
+              </Button>
+            </div>
+          </form>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

@@ -25,10 +25,10 @@ export const TONE_VALUES: readonly Tone[] = ['info', 'retry', 'warn', 'danger'];
 
 /**
  * The one button a notice may carry: send the message again, switch the account, sign in to the provider again, move
- * the task.
+ * the task, prioritize a waiting chat.
  */
-export type ActionKey = 'retry' | 'switchAccount' | 'signIn' | 'move';
-export const ACTION_KEY_VALUES: readonly ActionKey[] = ['retry', 'switchAccount', 'signIn', 'move'];
+export type ActionKey = 'retry' | 'switchAccount' | 'signIn' | 'move' | 'prioritize';
+export const ACTION_KEY_VALUES: readonly ActionKey[] = ['retry', 'switchAccount', 'signIn', 'move', 'prioritize'];
 
 /**
  * Who ran a command: the agent, the person from a card (here or on their computer), or Taskdesk (a slash command it

@@ -284,6 +284,6 @@ test('Task.plan: the step list follows the plan tools, a done card closes it, a 
 test('the Now line of a step is in present tense with its key, so each app translates it', () => {
   const t = store.createTask({ prompt: 'p', cwd: dir, model: 'm' });
   store.addEvent(t.id, { kind: 'tool', name: 'Bash', summary: 'b', input: JSON.stringify({ command: 'cd /w && pnpm test' }) });
-  assert.deepEqual(store.getTask(t.id)?.now, { text: 'Running pnpm test', key: 'Running {command}', vars: { command: 'pnpm test' } });
+  assert.deepEqual(store.getTask(t.id)?.now, { text: 'Running a command', key: 'Running a command' });
   assert.equal(store.getTask(t.id)?.plan ?? null, null);
 });

@@ -12,6 +12,23 @@ function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
 }
 
 export const I = {
+  // A computer's platform (Settings › Your computer, Passwords and keys › Devices): the Apple mark, Windows' four panes, a screen for Linux.
+  apple: () => (
+    <Svg>
+      <path fill="currentColor" stroke="none" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.9-3.1-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.7zM14.2 5.6c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.2z" />
+    </Svg>
+  ),
+  windows: () => (
+    <Svg>
+      <path d="M3 5.5 10.5 4.4v7.1H3zM13.5 4 21 3v8.5h-7.5zM3 12.5h7.5v7.1L3 18.5zM13.5 12.5H21V21l-7.5-1z" />
+    </Svg>
+  ),
+  monitor: () => (
+    <Svg>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </Svg>
+  ),
   // Keycap glyphs (<Kbd>, web/ui/parts.tsx): the Mac's modifier and named keys, drawn to sit next to a letter.
   keyShift: () => (
     <Svg size={12}>
@@ -168,6 +185,39 @@ export const I = {
     <Svg size={14}>
       <rect x="6" y="2" width="12" height="20" rx="2.5" />
       <path d="M11 18h2" />
+    </Svg>
+  ),
+  /** Not linked (with the phone): a broken chain. */
+  unlink: () => (
+    <Svg size={14}>
+      <path d="m18.8 13.4 1.7-1.7a5 5 0 0 0-7-7l-1.7 1.7M5.2 10.6l-1.7 1.7a5 5 0 0 0 7 7l1.7-1.7M8 2v3M2 8h3M16 22v-3M22 16h-3" />
+    </Svg>
+  ),
+  file: () => (
+    <Svg size={14}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </Svg>
+  ),
+  // A vault's counts (PasswordVaults.tsx VaultList): cards, passkeys, notes; 13px.
+  card: () => (
+    <Svg size={13}>
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <path d="M2.5 10h19" />
+    </Svg>
+  ),
+  passkey: () => (
+    <Svg size={13}>
+      <circle cx="9" cy="7" r="4" />
+      <path d="M3 21v-2a4 4 0 0 1 4-4h4" />
+      <circle cx="18" cy="14.5" r="2.5" />
+      <path d="M18 17v5M18 20h2" />
+    </Svg>
+  ),
+  note: () => (
+    <Svg size={13}>
+      <path d="M4 4h16v11l-5 5H4z" />
+      <path d="M15 20v-5h5M8 9h8M8 13h4" />
     </Svg>
   ),
   // Activity rows (Chat.tsx ActivityRow): 13px.
@@ -422,6 +472,12 @@ export const I = {
       <path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
     </Svg>
   ),
+  folderPlus: () => (
+    <Svg size={14}>
+      <path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+      <path d="M12 10.5v5M9.5 13h5" />
+    </Svg>
+  ),
   /** GitHub's mark (simple-icons, CC0), filled in the text colour: the GitHub page's tile in Settings. */
   github: () => (
     <svg width={14} height={14} viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
@@ -622,6 +678,28 @@ export const I = {
     <Svg size={12}>
       <rect x="4" y="5" width="16" height="11" rx="1.5" />
       <path d="M2 19h20" />
+    </Svg>
+  ),
+  // Free memory of a machine (Places: the memory column).
+  memory: () => (
+    <Svg>
+      <path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.8V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.8zM2 15h20M6 19v-2M10 19v-2M14 19v-2M18 19v-2M8 11V9M12 11V9M16 11V9" />
+    </Svg>
+  ),
+  // A connector that needs an app of your own at the service (the catalog's "Own app").
+  apps: () => (
+    <Svg>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </Svg>
+  ),
+  // Nothing needed (the catalog's "No sign-in").
+  ban: () => (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.6 5.6 12.8 12.8" />
     </Svg>
   ),
   play: () => (
@@ -832,7 +910,7 @@ function useWaveSync(on: boolean) {
 
 /** The symbol of a status mark (StatusMark in web/ui/parts.tsx): one outline set, Lucide's shapes (ISC licence) in a
  *  circle where there is one, at the icons' one line weight. Only the checkbox of a to-do fills; no mark here does. */
-function statusShape(state: StatusState): ReactNode {
+export function statusShape(state: StatusState): ReactNode {
   const c = <circle cx="12" cy="12" r="10" />;
   switch (state) {
     case 'question': return <>{c}<path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></>;
@@ -860,7 +938,7 @@ function statusShape(state: StatusState): ReactNode {
 export function StatusGlyph({ state, size = 16 }: { state: StatusState; size?: StatusMarkSize }) {
   useWaveSync(state === 'working');
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={size >= 20 ? 2.15 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {statusShape(state)}
     </svg>
   );

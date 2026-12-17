@@ -16,6 +16,7 @@ final class MediaAudio {
     enum Owner: Hashable {
         case video(UUID)
         case voiceNote
+        case speech
         case dictation
     }
 
@@ -37,10 +38,11 @@ final class MediaAudio {
             switch o {
             case .dictation:
                 return [] // Dictation sets .playAndRecord and activates the session itself
-            case .video, .voiceNote:
+            case .video, .voiceNote, .speech:
                 if before.contains(.dictation) { return [] } // recording: leave its session as it is
-                if !before.isEmpty { return [] } // already .playback and active for another video or a voice note
-                return [.playback(o == .voiceNote ? .spokenAudio : .moviePlayback), .activate]
+                if !before.isEmpty { return [] } // already .playback and active for another video, voice note or speech
+                if case .video = o { return [.playback(.moviePlayback), .activate] }
+                return [.playback(.spokenAudio), .activate]
             }
         }
 

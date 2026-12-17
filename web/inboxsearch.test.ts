@@ -147,3 +147,9 @@ test("matchThread: a plain search finds the sender's address, also when the send
   assert.ok(matchThread(dec, parseSearch("billing@example.com"), now), "a plain search checks the address too");
   assert.deepEqual(searchThreads([nov, dec], "billing@example.com", now).map((t) => t.id).sort(), ["dec", "nov"]);
 });
+
+test("quoted Inbox phrases use the shared accent and whitespace rules", () => {
+  const thread = th("1", { subject: "Café   price" });
+  assert.ok(matchThread(thread, parseSearch('subject:"cafe price"'), now));
+  assert.ok(matchThread(thread, parseSearch('"cafe  price"'), now));
+});

@@ -3,7 +3,7 @@ import SwiftUI
 /// The agent's steps in the chat, as on the web (web/ToolSteps.tsx): a run of tool calls as one group line ("Read 3
 /// files, ran 2 commands"), each step as icon + label (the server sets them, web/toolitem.ts), opened: its arguments as
 /// key/value lines, its command in a shell block, then its output. A group of one step shows that step. While the agent
-/// works on the group's last step, the line shows that step's label, shimmering.
+/// works on the group's last step, the line shows that step's label with a live dot.
 /// The group line's rule is web/toolgroup.ts; ToolStepsTests runs shared/feed/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
@@ -221,19 +221,6 @@ enum ToolSteps {
     }
 }
 
-/// Lines added and removed by an edit (or a group of steps).
-private struct DiffStat: View {
-    let added: Int
-    let removed: Int
-    var body: some View {
-        HStack(spacing: 4) {
-            if added > 0 { Text("+\(added)").foregroundStyle(.green) }
-            if removed > 0 { Text("−\(removed)").foregroundStyle(Palette.danger) }
-        }
-        .font(.caption.monospacedDigit())
-    }
-}
-
 /// A subagent's progress after its step's label; its time goes on each second while it runs.
 private struct SubMeta: View {
     let sub: StepSub
@@ -251,14 +238,34 @@ private struct SubMeta: View {
     }
 }
 
+/// Lines added and removed by an edit (or a group of steps), shown in developer view only.
+private struct DiffStat: View {
+    let added: Int
+    let removed: Int
+    var body: some View {
+        if added > 0 || removed > 0 {
+            HStack(spacing: 4) {
+                if added > 0 { Text("+\(added)").foregroundStyle(Palette.live) }
+                if removed > 0 { Text("−\(removed)").foregroundStyle(Palette.danger) }
+            }
+            .font(.caption.monospacedDigit())
+            .fixedSize()
+        }
+    }
+}
+
 /// One step: closed, its icon and label; tap to see its arguments, command and output.
 struct ToolStepRow: View {
     let event: ChatEvent
     var live = false
+    var developer = false
+    var taskId: String? = nil
     @State private var open = false
+    @State private var copiedInput = false
 
     var body: some View {
         let failed = ToolSteps.failed(event)
+        let running = live && ToolSteps.running(event)
         VStack(alignment: .leading, spacing: 4) {
             Button { if opens { withAnimation(.snappy) { open.toggle() } } } label: {
                 HStack(spacing: 6) {
@@ -266,8 +273,8 @@ struct ToolStepRow: View {
                         .font(.system(size: 11, weight: .medium)).frame(width: 15)
                         .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
                     Text(ToolSteps.label(event)).font(.body).lineLimit(1)
-                        .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
-                    DiffStat(added: event.added ?? 0, removed: event.removed ?? 0)
+                    if running { Dot(tone: .ok, size: .sm) }
+                    if developer { DiffStat(added: event.added ?? 0, removed: event.removed ?? 0) }
                     if let sub = event.sub { SubMeta(sub: sub) }
                     if failed { Dot(tone: .bad, size: .sm) }
                 }
@@ -306,6 +313,24 @@ struct ToolStepRow: View {
 
     @ViewBuilder private var stepDetail: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if event.kind == "tool" {
+                HStack(spacing: 8) {
+                    if let name = event.name, !name.isEmpty {
+                        Text(name).font(.caption.monospaced()).foregroundStyle(Palette.inkFaint).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button(action: copyInput) {
+                        Image(systemName: copiedInput ? "checkmark" : "doc.on.doc")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(copiedInput ? Palette.live : Palette.inkFaint)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(copiedInput ? tr("Copied") : tr("Copy the input as JSON"))
+                    .help(tr("Copy the input as JSON"))
+                }
+            }
             ForEach(Array((event.kv ?? []).enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(row.k).font(.caption).foregroundStyle(Palette.inkFaint)
@@ -318,45 +343,50 @@ struct ToolStepRow: View {
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 6))
             }
-            if let code = ToolSteps.exitCode(event), code != 0 {
-                Text(tr("exit {code}", ["code": code]))
-                    .font(.caption.monospaced().weight(.medium))
-                    .foregroundStyle(Palette.danger)
-            }
-            if let diff = ToolSteps.inlineDiff(event) {
-                switch diff {
-                case .tooLarge:
-                    Text(tr("Open on desktop to view the full diff"))
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkFaint)
-                case .lines(let lines):
-                    VStack(alignment: .leading, spacing: 1) {
-                        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                            Text((l.added ? "+ " : "− ") + l.text)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(l.added ? Palette.live : Palette.danger)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background((l.added ? Palette.live : Palette.danger).opacity(0.08))
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                }
-            }
             if let summary = event.sub?.summary, !summary.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("Subagent result")).font(.caption).foregroundStyle(Palette.inkFaint)
                     Text(summary).font(.caption).foregroundStyle(Palette.inkMuted).textSelection(.enabled)
                 }
             }
-            if ToolSteps.running(event) {
-                Text(tr("Running…")).font(.caption).foregroundStyle(Palette.inkFaint)
+            let output = event.kind == "command" ? event.output : event.result
+            if live && ToolSteps.running(event) && (output ?? "").isEmpty && (event.sub?.summary ?? "").isEmpty {
+                ShimmerText(tr("Running…"), font: .caption)
             } else {
-                Text((event.kind == "command" ? event.output : event.result).flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
+                Text(output.flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
                     .font(.caption.monospaced()).lineLimit(30).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 6))
             }
+        }
+    }
+
+    private func copyInput() {
+        Haptics.light()
+        if let args = event.args, !args.isEmpty {
+            UIPasteboard.general.string = args
+            flashCopied()
+            return
+        }
+        let fallback = ToolInputJson.fallback(event)
+        if let taskId, let api = Store.live?.api {
+            let eid = event.id
+            Task {
+                let json = (try? await api.toolInput(taskId, eventId: eid)) ?? fallback
+                UIPasteboard.general.string = json
+                flashCopied()
+            }
+        } else {
+            UIPasteboard.general.string = fallback
+            flashCopied()
+        }
+    }
+
+    private func flashCopied() {
+        copiedInput = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            copiedInput = false
         }
     }
 }
@@ -365,22 +395,27 @@ struct ToolStepRow: View {
 struct ToolGroup: View {
     let tools: [ChatEvent]
     var live = false
+    var developer = false
+    var taskId: String? = nil
     @State private var open = false
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         if tools.count == 1, let only = tools.first {
-            ToolStepRow(event: only, live: live)
+            ToolStepRow(event: only, live: live, developer: developer, taskId: taskId)
         } else {
+            let added = tools.reduce(0) { $0 + ($1.added ?? 0) }
+            let removed = tools.reduce(0) { $0 + ($1.removed ?? 0) }
             VStack(alignment: .leading, spacing: 4) {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
-                        Text(title).font(.callout).lineLimit(1).modifier(LiveShimmer(on: working))
-                        DiffStat(added: tools.reduce(0) { $0 + ($1.added ?? 0) }, removed: tools.reduce(0) { $0 + ($1.removed ?? 0) })
+                        Text(title).font(.callout).lineLimit(1)
+                        if working { Dot(tone: .ok, size: .sm) }
+                        if developer { DiffStat(added: added, removed: removed) }
                         if tools.contains(where: ToolSteps.failed) { Dot(tone: .bad, size: .sm) }
                     }
-                    .foregroundStyle(Palette.inkFaint)
+                    .foregroundStyle(working ? Palette.inkMuted : Palette.inkFaint)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -388,7 +423,7 @@ struct ToolGroup: View {
                 if open {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(Array(tools.enumerated()), id: \.element.id) { i, t in
-                            ToolStepRow(event: t, live: live && i == tools.count - 1)
+                            ToolStepRow(event: t, live: live && i == tools.count - 1, developer: developer, taskId: taskId)
                         }
                     }
                     .padding(.leading, 15)
@@ -402,13 +437,5 @@ struct ToolGroup: View {
     private var title: String {
         if working, let last = tools.last { return ToolSteps.label(last) }
         return ToolSteps.text(tools.map(ToolSteps.step), lang: l10n.lang) { tr($0, $1) }
-    }
-}
-
-/// The step the agent works on: its text shimmers.
-private struct LiveShimmer: ViewModifier {
-    let on: Bool
-    func body(content: Content) -> some View {
-        if on { content.shimmer() } else { content }
     }
 }

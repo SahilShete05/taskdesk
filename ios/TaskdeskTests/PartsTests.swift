@@ -60,7 +60,11 @@ final class PartsTests: XCTestCase {
         }
     }
 
-    func testBadgeAndCount() {
+    func testBadgeAndCount() throws {
+        let count = obj(try spec()["count"])
+        XCTAssertEqual(Double(Count.Size.compact.diameter), num(count["compactHeight"]))
+        XCTAssertEqual(Double(Count.Size.regular.diameter), num(count["height"]))
+        XCTAssertEqual(Double(Count.Size.step.diameter), num(count["stepHeight"]))
         XCTAssertEqual(Badge.height(.md), 22)
         XCTAssertEqual(Badge.height(.sm), 18)
         XCTAssertEqual(Badge.radius, 6) // the xs radius token

@@ -11,4 +11,6 @@ On Merge, scheduled jobs move with the chat. They keep their next run, pause sta
 
 Messages the archived task's agent had not read yet ("Queued", `Task.unread`) go along at the end of the merge message (`takeUnread` in `server/runner.ts`, after `stop`) and wait in the old task no more, so nothing reads them twice. Tests are in `server/streams.test.ts`.
 
-See also (notes that name the same files; read them before you change shared rules): `http-server-routes`, `github-star`, `settings`, `store-terminal-env`, `model-routing`.
+Chats on different branches, of different people or with similar titles: `overlap` (notes to both agents, no card).
+
+See also (notes that name the same files; read them before you change shared rules): `overlap`, `http-server-routes`, `github-star`, `settings`, `store-terminal-env`, `model-routing`.

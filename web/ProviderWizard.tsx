@@ -20,7 +20,7 @@ import { keyAway } from './surface.tsx';
 import { isTyping, inOverlay } from './typing.ts';
 import { serverText, useT } from './i18n.ts';
 import { refreshModels } from './Models.tsx';
-import { Badge, Button, Card, Chip, Dialog, Icon, Kbd, Notice, Segmented, Shimmer, SkeletonRows } from './ui.tsx';
+import { StepNumber, Badge, Button, Card, Chip, Dialog, Highlight, Icon, Kbd, Notice, SearchEmpty, SearchField, Segmented, Shimmer, SkeletonRows } from './ui.tsx';
 import { buttonClass } from './ui/classes.ts';
 import { Button as UiButton } from './components/ui/button.tsx';
 import { Input } from './components/ui/input.tsx';
@@ -91,6 +91,7 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
   const [created, setCreated] = useState<ProviderStatus | null>(null);
   const [checkingAfterLogin, setCheckingAfterLogin] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   const closeWizard = useCallback(() => {
     onClose(prov ? { provider: prov, checking: checkingAfterLogin && !prov.ready } : undefined);
@@ -203,13 +204,13 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
   // Keys: ↵ next, esc back, / search, M show more, 1–9 pick, ↑↓ move; the sign-in step has its own (SignInStep).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyAway() || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (keyAway(boxRef.current) || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const inField = isTyping(e);
       if (e.key === 'Escape') {
         // In the sign-in step a field or the terminal keeps its own Esc.
         if (inField && step === 'signin') return;
-        if (inField && step === 'provider' && query) setQuery('');
-        else void back();
+        if (e.target === searchRef.current) return;
+        void back();
       } else if (step === 'signin') return;
       else if (e.key === 'Enter' && !e.shiftKey) void forward();
       else if (inField && !(step === 'provider' && (e.key === 'ArrowDown' || e.key === 'ArrowUp'))) return;
@@ -229,13 +230,13 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
   const steps = entry ? stepsOf(entry) : (['provider', 'identity', 'config', 'signin'] as WizardStep[]);
   const added = (e: CatalogEntry) => reuses(e, providers);
   return (
-    <Dialog onClose={closeWizard} className="acct-dialog wiz" aria-label={tr('Add a provider')}>
+    <Dialog ref={boxRef} onClose={closeWizard} className="acct-dialog wiz" aria-label={tr('Add a provider')}>
       <div className="wiz-head">
         <h2>{tr('Add a provider')}</h2>
         <ol className="wiz-steps" aria-label={tr('Steps')}>
           {steps.map((s, i) => (
             <li key={s} className={s === step ? 'on' : steps.indexOf(step) > i ? 'done' : ''} aria-current={s === step ? 'step' : undefined}>
-              <span className="wiz-n">{steps.indexOf(step) > i ? <Icon name="check" /> : i + 1}</span> {tr(STEP_LABEL[s])}
+              <StepNumber n={i + 1} current={s === step} done={steps.indexOf(step) > i} /> {tr(STEP_LABEL[s])}
             </li>
           ))}
         </ol>
@@ -245,14 +246,12 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
         <SkeletonRows rows={5} meta={false} leading="circle" trailing="chevron" divided label={tr('Loading…')} />
       ) : step === 'provider' ? (
         <>
-          <Input
+          <SearchField
             ref={searchRef}
-            className="wiz-search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder={tr('Search providers and agents')}
-            aria-label={tr('Search providers and agents')}
-            spellCheck={false}
+            shortcut="/"
             autoFocus
           />
           <div className="wiz-grid" role="radiogroup" aria-label={tr('Provider')}>
@@ -260,7 +259,7 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
               <Card key={entryKey(e)} size="sm" selected={i === active} className="wiz-card" role="radio" aria-checked={i === active} onMouseEnter={() => setActive(i)} onClick={() => choose(e)} aria-keyshortcuts={ariaKeys(i < 9 && i + 1)}>
                 <span className="wiz-card-top">
                   <Logo kind={logoKey({ kind: e.kind, agent: e.agent })} size={18} />
-                  <span className="wiz-card-name">{tr(e.label)}</span>
+                  <span className="wiz-card-name"><Highlight text={tr(e.label)} query={query} /></span>
                   {i < 9 && <Kbd hint>{i + 1}</Kbd>}
                 </span>
                 {(added(e) || e.installed === false) && (
@@ -271,8 +270,8 @@ export function ProviderWizard({ initialKind, existing, onClose, onAdded }: { in
                 )}
               </Card>
             ))}
-            {!shown.length && <p className="acct-note">{tr('No provider or agent matches “{q}”.', { q: query })}</p>}
           </div>
+          {!shown.length && <SearchEmpty query={query} things={tr('providers or agents')} onClear={() => setQuery('')} />}
           {!query && moreCount(catalog.entries) > 0 && (
             <Chip size="sm" on={more} className="wiz-more" onClick={() => setMore((m) => !m)} data-tip={tr('More coding agents (ACP) · M')} aria-keyshortcuts={ariaKeys("M")}>
               {more ? tr('Show fewer') : tr('Show more ({n})', { n: moreCount(catalog.entries) })} <Kbd hint>M</Kbd>
@@ -411,6 +410,7 @@ function SignInStep({
   const loginMessage = useRef<string | undefined>(undefined);
   const success = useRef(onSuccess);
   success.current = onSuccess;
+  const bodyRef = useRef<HTMLDivElement>(null);
   const checkSeq = useRef(0);
   const inFlight = useRef(false);
 
@@ -536,7 +536,7 @@ function SignInStep({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyAway() || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (keyAway(bodyRef.current) || inOverlay(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       const inField = isTyping(e);
       if (e.key === 'Enter' && !e.shiftKey) {
         if (inField && m?.kind === 'key') void saveKey();
@@ -567,7 +567,7 @@ function SignInStep({
   };
   return (
     <>
-      <div className="wiz-body wiz-signin">
+      <div className="wiz-body wiz-signin" ref={bodyRef}>
         <div className="wiz-account">
           <Logo kind={logoKey({ kind: entry.kind, agent: entry.agent })} size={32} />
           <div>

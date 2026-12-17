@@ -29,6 +29,6 @@
   /* The version is in the Updates row's ⓘ: the row keeps one line */
   .settings .set-upd-ver { display: none; }
 }
-@media (max-width: 700px) and (prefers-color-scheme: dark) {
-  .settings.phone-list .settings-nav { --box: var(--surface-hover); background: var(--bg); }
+@media (max-width: 700px) {
+  :where([data-theme="dark"]) .settings.phone-list .settings-nav { --box: var(--surface-hover); background: var(--bg); }
 }

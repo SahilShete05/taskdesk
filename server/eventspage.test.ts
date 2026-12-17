@@ -17,6 +17,7 @@ type ChatEvent = ReturnType<typeof store.getEvents>[number];
 
 const card = { kind: 'ask' as const, question: 'Q?', options: [], links: [], commands: [] };
 const done = { kind: 'done' as const, summary: 'Done.', links: [] };
+const stack = { kind: 'stack' as const, title: 'Decisions', cards: [{ id: 'c1', question: 'Merge?', links: [], options: [{ label: 'Merge' }], rev: 1, state: 'done' as const }] };
 const say = (taskId: string, text: string) => store.addEvent(taskId, { kind: 'assistant', text });
 const texts = (evs: ChatEvent[]) => evs.map((e) => (e.kind === 'assistant' ? e.text : e.kind));
 
@@ -52,6 +53,15 @@ test('the end brings the newest older question and done card along, in chat orde
   // No older card of a kind the page already has.
   store.addEvent(t.id, card);
   assert.deepEqual(texts(store.eventsPage(t.id, { limit: 2 }).events), ['done', 'm2', 'ask']);
+});
+
+test('the end also brings the newest older decision stack along, in chat order', () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'm' });
+  store.addEvent(t.id, stack);
+  for (let i = 0; i < 4; i++) say(t.id, `m${i}`);
+  const p = store.eventsPage(t.id, { limit: 2 });
+  assert.deepEqual(texts(p.events), ['stack', 'm2', 'm3']);
+  assert.equal(p.older, 2);
 });
 
 test('older pages: the events before an event, until the start', () => {

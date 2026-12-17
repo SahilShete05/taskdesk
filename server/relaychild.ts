@@ -303,6 +303,9 @@ export class RelayChild extends EventEmitter implements SpawnedProcess {
 
   kill(signal: NodeJS.Signals = 'SIGTERM'): boolean {
     if (this.detached) return true;
+    // After SIGTERM the Claude SDK can send SIGKILL five seconds later (exitCode stays null
+    // on a signal). The next provider may already be running under the same unit name.
+    if (this.exitCode !== null || this.signalCode !== null) return false;
     this.killed = true;
     this.opts.stopUnit();
     this.proc.kill(signal);

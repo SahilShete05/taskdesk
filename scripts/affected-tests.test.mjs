@@ -4,15 +4,18 @@ import { affected } from './affected-tests.mjs'
 import { modeTests } from './mode-tests.mjs'
 
 const files = {
+  '/r/server/mode.ts': 'export const MODE = 1',
   '/r/server/a.ts': 'export const a = 1',
   '/r/server/b.ts': "import { a } from './a.ts'",
   '/r/server/c.ts': 'export const c = 1',
+  '/r/server/entry.ts': "import { MODE } from './mode.ts'; import { c } from './c.ts'; export const e = MODE + c",
   '/r/web/cases.json': '{}',
   '/r/server/a.test.ts': "import './a.ts'",
   '/r/server/b.test.ts': "import './b.ts'",
   '/r/server/c.test.ts': "import './c.ts'",
   '/r/server/cases.test.ts': "readFileSync('web/cases.json')",
   '/r/server/spawn.test.ts': "import { spawn } from 'node:child_process'; spawn('node', ['server/c.ts'])",
+  '/r/server/spawn-entry.test.ts': "import { spawn } from 'node:child_process'; spawn('node', ['server/entry.ts'])",
 }
 const opts = { read: (f) => files[f], exists: (f) => f in files, root: '/r' }
 const tests = Object.keys(files).filter((f) => f.endsWith('.test.ts'))
@@ -25,7 +28,7 @@ test('a changed file selects the tests that import it, directly or through other
 
 test('a file named by path (a cases file, a script a test starts) selects that test', () => {
   assert.deepEqual(pick('web/cases.json'), ['/r/server/cases.test.ts'])
-  assert.deepEqual(pick('server/c.ts').sort(), ['/r/server/c.test.ts', '/r/server/spawn.test.ts'])
+  assert.deepEqual(pick('server/c.ts').sort(), ['/r/server/c.test.ts', '/r/server/spawn-entry.test.ts', '/r/server/spawn.test.ts'])
 })
 
 test('a change nothing refers to selects nothing; a test file selects itself', () => {
@@ -39,7 +42,8 @@ test('files every test depends on select every test', () => {
 
 test('server-mode pool intersects mode-dependent tests with affected tests', () => {
   const pool = modeTests(tests, { ...opts, modeFile: '/r/server/mode.ts' })
-  // Only spawn.test.ts uses child_process/mode in this fixture: changing web/cases.json selects 0 server-mode tests.
+  // Only spawn-entry.test.ts spawns a file reaching server/mode.ts; spawn.test.ts (pure server/c.ts) is excluded.
+  assert.deepEqual(pool, ['/r/server/spawn-entry.test.ts'])
   assert.deepEqual(affected(pool, ['web/cases.json'], opts), [])
-  assert.deepEqual(affected(pool, ['server/c.ts'], opts), ['/r/server/spawn.test.ts'])
+  assert.deepEqual(affected(pool, ['server/c.ts'], opts), ['/r/server/spawn-entry.test.ts'])
 })

@@ -260,7 +260,10 @@ export function StackDock({ task, stack, onUndo, onClose }: { task: Task; stack:
       return;
     }
     setPlain(true);
-    if (!explainQ) void requestExplain();
+    // Only a card without plain words of its own asks the agent on opening: with them, Explain just shows them (and
+    // their risks), and "Ask the agent to explain more" is one click away (as on the phones). Asking every time cost a
+    // turn and showed "Asking the agent to explain…" for minutes over text that was already there.
+    if (!explainQ && !card.explain?.trim()) void requestExplain();
   };
   const skip = () => void pick(SKIP);
   const keys = useRef({ pick, navigate, skip, toggleComment, closeComment, commentOpen, plain: toggleExplain });
@@ -550,7 +553,7 @@ function Dots({ stack, current, onGo }: { stack: StackEv; current: string | null
 }
 
 /** Every card with its state and answer: the overview (B) and, folded in the chat, the summary at the end. */
-export function Overview({ stack, onGo }: { stack: StackEv; onGo?: (id: string) => void }) {
+export function Overview({ stack, onGo, allowWithdrawn = false }: { stack: StackEv; onGo?: (id: string) => void; allowWithdrawn?: boolean }) {
   const tr = useT();
   return (
     <div className="stack-overview">
@@ -563,39 +566,169 @@ export function Overview({ stack, onGo }: { stack: StackEv; onGo?: (id: string) 
           </tr>
         </thead>
         <tbody>
-          {stack.cards.map((c) => (
-            <tr key={c.id} onClick={onGo && c.state !== "withdrawn" ? () => onGo(c.id) : undefined} className={onGo && c.state !== "withdrawn" ? "go" : undefined}>
-              <td>
-                <StateBadge c={c} />
-              </td>
-              <td className="q">
-                <span className="stack-id">{c.id}</span> {c.question}
-                {c.note && <div className="stack-note">{c.note}</div>}
-              </td>
-              <td>{c.decision?.label ?? ""}</td>
-            </tr>
-          ))}
+          {stack.cards.map((c) => {
+            const clickable = !!onGo && (allowWithdrawn || c.state !== "withdrawn");
+            return (
+              <tr key={c.id} onClick={clickable ? () => onGo(c.id) : undefined} className={clickable ? "go" : undefined}>
+                <td>
+                  <StateBadge c={c} />
+                </td>
+                <td className="q">
+                  <span className="stack-id">{c.id}</span> {c.question}
+                  {c.note && <div className="stack-note">{c.note}</div>}
+                </td>
+                <td>
+                  {c.decision?.label ?? ""}
+                  {c.decision?.note && <div className="stack-note">{c.decision.note}</div>}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
 
-/** The stack where it was put up in the chat: one line with the counts; a click shows every card. The card that waits
- *  is at the end of the chat (StackDock). */
+/** One card of a past decision stack, opened read-only from StackRow so every detail stays inspectable afterwards. */
+function PastStackCard({ stack, card, onBack, onGo }: { stack: StackEv; card: StackCard; onBack: () => void; onGo: (id: string) => void }) {
+  const tr = useT();
+  const cards = stack.cards;
+  const idx = cards.findIndex((c) => c.id === card.id);
+  const step = (dir: -1 | 1) => {
+    if (cards.length < 2 || idx < 0) return;
+    onGo(cards[(idx + dir + cards.length) % cards.length].id);
+  };
+  const skipped = new Set(card.decision?.skip ?? []);
+  return (
+    <div className="stack-past">
+      <div className="stack-past-nav">
+        <Button size="sm" variant="ghost" onClick={onBack}>
+          ← {tr("Overview")}
+        </Button>
+        <span className="stack-meta">{tr("{n} of {of}", { n: idx + 1, of: cards.length })}</span>
+        {cards.length > 1 && (
+          <div className="stack-nav">
+            <Button size="sm" variant="ghost" onClick={() => step(-1)} aria-label={tr("Previous card")} tip={tr("Previous card")}>
+              ←
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => step(1)} aria-label={tr("Next card")} tip={tr("Next card")}>
+              →
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="stack-past-body">
+        <div className="stack-kicker">
+          <span className="stack-id">{card.id}</span>
+          <StateBadge c={card} />
+        </div>
+        <Md text={card.question} className="ask-q" />
+        {card.context && <Md text={card.context} className="ask-ctx" />}
+        {!!card.media?.length && <MediaList paths={card.media} captions={card.captions} />}
+        <LinkChips links={card.links} />
+        <QuestionThread qa={card.qa} option={null} />
+        {!!card.items?.length && (
+          <div className="stack-items">
+            {card.items.map((it, i) => {
+              const href = safeHref(it.url);
+              const leftOut = skipped.has(i);
+              return (
+                <div key={it.label + i} className={`stack-item${leftOut ? " skipped" : ""}`}>
+                  {leftOut ? <span className="past-dot" /> : <I.check />}
+                  {href ? (
+                    <a href={href} target="_blank" rel="noreferrer">
+                      {it.label}
+                    </a>
+                  ) : (
+                    <span>{it.label}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {!!card.options.length && (
+          <div className="past-opts">
+            {card.options.map((o, k) => {
+              const picked = card.decision?.option === k;
+              return (
+                <Fragment key={o.label + k}>
+                  <div className={`past-opt${picked ? " picked" : ""}`}>
+                    {picked ? <I.check /> : <span className="past-dot" />}
+                    <span>
+                      {o.label}
+                      {o.description && <span className="opt-desc"> · {o.description}</span>}
+                    </span>
+                  </div>
+                  <QuestionThread qa={card.qa} option={k} />
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
+        {(card.decision?.option === SKIP || card.decision?.note || card.note || card.link) && (
+          <div className="stack-decided">
+            {card.decision?.option === SKIP && <div>{tr("Your answer: {label}", { label: card.decision.label })}</div>}
+            {card.decision?.note && <div className="fold-note">{card.decision.note}</div>}
+            {card.note && <div className="stack-note">{card.note}</div>}
+            {card.link && <LinkChips links={[card.link]} />}
+          </div>
+        )}
+        {(card.explain || !!card.risks?.length) && (
+          <div className="stack-plain">
+            {card.explain && (
+              <>
+                <div className="stack-plain-h">{tr("In plain words")}</div>
+                <Md text={card.explain} />
+              </>
+            )}
+            {!!card.risks?.length && (
+              <>
+                <div className="stack-plain-h">{tr("Risks")}</div>
+                <ul>
+                  {card.risks.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The stack in the chat once it is finished or closed: one line with the counts; a click shows the overview and lets
+ *  the person inspect every card in full. While cards wait, StackDock shows it at the end of the chat. */
 export function StackRow({ stack }: { stack: StackEv }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = selectedId ? (stack.cards.find((c) => c.id === selectedId) ?? null) : null;
+  const toggle = () => {
+    setOpen((v) => {
+      if (v) setSelectedId(null);
+      return !v;
+    });
+  };
   return (
-    <div className="stack-row">
+    <div className={`stack-row${open ? " open" : ""}`} data-ev={stack.id}>
       {/* design-lint: allow a whole line that opens, like the folded past cards */}
-      <button type="button" className="stack-row-line" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+      <button type="button" className="stack-row-line" onClick={toggle} aria-expanded={open} data-tip={open ? tr("Fold the card") : tr("Show the whole card")}>
+        <span className="card-icon">
+          <I.listView />
+        </span>
         <span className="stack-row-title">
           {tr("Decisions")} · {stack.title}
         </span>
         <span className="stack-row-counts">{stack.closed ? `${stackLine(stack)} · ${stack.closed}` : stackLine(stack)}</span>
+        <span className={`chev${open ? " open" : ""}`}>
+          <I.chevron />
+        </span>
       </button>
-      {open && <Overview stack={stack} />}
+      {open && (selected ? <PastStackCard stack={stack} card={selected} onBack={() => setSelectedId(null)} onGo={(id) => setSelectedId(id)} /> : <Overview stack={stack} onGo={(id) => setSelectedId(id)} allowWithdrawn />)}
     </div>
   );
 }

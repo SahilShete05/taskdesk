@@ -32,10 +32,10 @@ export const CATALOG: CatalogEntry[] = [
   { id: "box", title: "Box", about: "Files, folders and metadata", add: "https://mcp.box.com/mcp", how: "app", group: "work", color: "#0061d5" }, // i18n-ignore
   { id: "notion", title: "Notion", about: "Search, read and edit pages and databases", add: "com.notion/mcp", how: "login", group: "tasks", popular: true, color: "#191919" }, // i18n-ignore
   { id: "atlassian", title: "Jira and Confluence", about: "Issues, pages and Loom (Atlassian)", add: "com.atlassian/atlassian-mcp-server", how: "login", group: "tasks", color: "#0052cc" }, // i18n-ignore
-  { id: "asana", title: "Asana", about: "Projects, chats and goals", add: "https://mcp.asana.com/v2/mcp", how: "app", group: "tasks", color: "#f06a6a" }, // i18n-ignore
-  { id: "clickup", title: "ClickUp", about: "Chats, docs and goals", add: "https://mcp.clickup.com/mcp", how: "login", group: "tasks", color: "#7b68ee" }, // i18n-ignore
+  { id: "asana", title: "Asana", about: "Projects, tasks and goals", add: "https://mcp.asana.com/v2/mcp", how: "app", group: "tasks", color: "#f06a6a" }, // i18n-ignore
+  { id: "clickup", title: "ClickUp", about: "Tasks, docs and goals", add: "https://mcp.clickup.com/mcp", how: "login", group: "tasks", color: "#7b68ee" }, // i18n-ignore
   { id: "monday", title: "monday.com", about: "Boards, items and updates", add: "com.monday/monday.com", how: "key", group: "tasks", color: "#ff3d57" }, // i18n-ignore
-  { id: "todoist", title: "Todoist", about: "Chats and projects", add: "net.todoist/mcp", how: "login", group: "tasks", color: "#e44332" }, // i18n-ignore
+  { id: "todoist", title: "Todoist", about: "Tasks and projects", add: "net.todoist/mcp", how: "login", group: "tasks", color: "#e44332" }, // i18n-ignore
   { id: "airtable", title: "Airtable", about: "Bases, tables and records", add: "com.airtable/mcp", how: "login", group: "tasks", color: "#18bfff" }, // i18n-ignore
   { id: "github", title: "GitHub", about: "Repos, issues, pull requests and Actions", add: "io.github.github/github-mcp-server", how: "key", group: "code", popular: true, color: "#24292f" }, // i18n-ignore
   { id: "linear", title: "Linear", about: "Issues, projects and cycles", add: "linear", how: "key", group: "code", popular: true, color: "#5e6ad2" }, // i18n-ignore

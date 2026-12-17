@@ -8,11 +8,7 @@
 .wiz-steps li { display: flex; align-items: center; gap: 5px; }
 .wiz-steps li.on { color: var(--ink); font-weight: 500; }
 .wiz-steps li.done { color: var(--ink-muted); }
-.wiz-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-full); box-shadow: 0 0 0 1px var(--line); font-size: var(--fs-xs); }
-.wiz-steps li.on .wiz-n { background: var(--action); color: var(--on-action); box-shadow: none; }
 .wiz-loading { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--fs-sm); padding: var(--space-4) 0; }
-.wiz-search { height: var(--control-h); border: 0; border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--line); background: var(--surface); padding: 0 10px; font: inherit; font-size: var(--fs-sm); color: var(--ink); outline: none; }
-.wiz-search:focus { box-shadow: 0 0 0 1.5px var(--action); }
 .wiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-2); max-height: 52vh; overflow-y: auto; padding: 2px; }
 .wiz-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px; text-align: left; font-size: var(--fs-sm); }
 .wiz-card-top { display: flex; align-items: center; gap: var(--space-2); }
@@ -41,7 +37,6 @@
 .wiz .dialog-bar a { text-decoration: none; }
 .wiz-host { color: var(--ink-faint); }
 
-.wiz-steps li.done .wiz-n { background: var(--surface-hover); box-shadow: none; }
 .wiz-account { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-1); }
 .wiz-account > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wiz-email { color: var(--ink-muted); font-size: var(--fs-sm); }

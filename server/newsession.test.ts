@@ -32,6 +32,19 @@ test('a long transcript keeps the newest part and the first message of the perso
   assert.ok(!transcript(t.id, 1_000_000).includes('…'));
 });
 
+test('a long transcript after a compaction keeps the summary, also with a message of the person after it', () => {
+  const t = task('Compacted');
+  store.addEvent(t.id, { kind: 'user', text: 'GOAL: move the shop to the new payment API.', by: 'person', mode: 'continue' });
+  store.addEvent(t.id, { kind: 'compact', before: 160000, after: 9000, trigger: 'auto', summary: 'The goal is the payment API. Never touch the live keys.' });
+  store.addEvent(t.id, { kind: 'user', text: 'ok go on', by: 'person', mode: 'continue' });
+  for (let i = 0; i < 200; i++) store.addEvent(t.id, { kind: 'tool', name: 'Bash', summary: `step ${i} ${'x'.repeat(80)}`, input: '' });
+  store.addEvent(t.id, { kind: 'assistant', text: 'NEWEST' });
+  const out = transcript(t.id, 4000);
+  assert.ok(out.length <= 4100, `short: ${out.length}`);
+  assert.ok(out.startsWith('[Conversation summary before compaction]\nThe goal is the payment API. Never touch the live keys.\n…\n'), out.slice(0, 200));
+  assert.ok(out.endsWith('[agent] NEWEST'));
+});
+
 test('a first turn that never ran: the next turn on another provider hears the first message', () => {
   const t = task('Never ran');
   const first = store.addEvent(t.id, { kind: 'user', text: 'Please analyze the merge feature.', by: 'person', mode: 'continue' });

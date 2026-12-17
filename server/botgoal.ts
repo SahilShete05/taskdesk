@@ -24,12 +24,49 @@ export function reached(g: Goal) {
 }
 
 type Change = { goal?: Goal; jobs: WorkflowJob[] } | { error: string };
+type Reading = Goal['readings'][number];
+const MAX_READINGS = 90;
 const clean = (s: unknown, n: number) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+
+function boundReadings(readings: Reading[]): Reading[] {
+  return readings.length <= MAX_READINGS ? readings : [readings[0], ...readings.slice(-(MAX_READINGS - 1))];
+}
+
+function parseReading(raw: unknown, now: number): Reading | { error: string } {
+  if (!raw || typeof raw !== 'object') return { error: 'Each historical reading needs a timestamp and value.' };
+  const item = raw as Record<string, unknown>;
+  const at = typeof item.at === 'number' ? item.at : typeof item.at === 'string' ? Date.parse(item.at) : NaN;
+  if (!Number.isFinite(at) || at <= 0 || at > now) return { error: 'Historical readings must have valid timestamps not in the future.' };
+  const note = clean(item.note, 180);
+  const { value } = item;
+  if (value === null ? !note : typeof value !== 'number' || !Number.isFinite(value))
+    return { error: 'Each historical reading needs a finite number or null with a note.' };
+  return { at, value: value as number | null, ...(note ? { note } : {}) };
+}
+
+function parseReadings(raw: unknown, now: number): { readings: Reading[] } | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'Supply at least one historical reading.' };
+  if (raw.length > MAX_READINGS) return { error: `Supply at most ${MAX_READINGS} historical readings.` };
+  const byTime = new Map<number, Reading>();
+  for (const item of raw) {
+    const parsed = parseReading(item, now);
+    if ('error' in parsed) return parsed;
+    byTime.set(parsed.at, parsed);
+  }
+  return { readings: [...byTime.values()].sort((a, b) => a.at - b.at) };
+}
+
+function mergeReadings(history: Reading[], existing: Reading[]): Reading[] {
+  const byTime = new Map<number, Reading>();
+  for (const r of history) byTime.set(r.at, r);
+  for (const r of existing) byTime.set(r.at, r);
+  return boundReadings([...byTime.values()].sort((a, b) => a.at - b.at));
+}
 
 export function trackingJob(goal: Goal | undefined, jobs: WorkflowJob[], owner: boolean, tz: string, now = Date.now()): WorkflowJob | { error: string } {
   if (!owner) return { error: 'Only the owner can start goal tracking.' };
   if (!goal || jobs.some((job) => job.id === goal.id)) return { error: 'This goal action is no longer available.' };
-  if (goal.readings[0]?.value == null) return { error: 'Measure the baseline before starting tracking.' };
+  if (!goal.readings.some((r) => r.value != null)) return { error: 'Measure the baseline before starting tracking.' };
   const cron = Array.from({ length: 60 }, (_, minute) => minute + ' 9 * * *').find((slot) => !jobs.some((job) => job.cron === slot));
   const nextRunAt = cron && nextCron(cron, now, tz);
   if (!cron || !nextRunAt) return { error: 'No free measurement time in the 9 am hour.' };
@@ -66,16 +103,24 @@ export function changeGoal(prev: Goal | undefined, jobs: WorkflowJob[], input: u
       unit = clean(x.unit, 16);
     const { target, direction, value } = x;
     const note = clean(x.note, 180);
-    if (
-      !metric ||
-      !source ||
-      !unit ||
-      (value === null ? !note : typeof value !== 'number' || !Number.isFinite(value)) ||
-      typeof target !== 'number' ||
-      !Number.isFinite(target) ||
-      (direction !== 'up' && direction !== 'down')
-    )
+    if (!metric || !source || !unit || typeof target !== 'number' || !Number.isFinite(target) || (direction !== 'up' && direction !== 'down'))
       return { error: 'A goal needs a metric, unit, source, direction, target and a measured baseline or a reason it is missing.' };
+    let readings: Reading[];
+    if (x.readings !== undefined) {
+      const parsed = parseReadings(x.readings, now);
+      if ('error' in parsed) return parsed;
+      if (value !== undefined) {
+        if (value === null ? !note : typeof value !== 'number' || !Number.isFinite(value))
+          return { error: 'A goal needs a metric, unit, source, direction, target and a measured baseline or a reason it is missing.' };
+        readings = mergeReadings(parsed.readings, [{ at: now, value: value as number | null, ...(note ? { note } : {}) }]);
+      } else {
+        readings = boundReadings(parsed.readings);
+      }
+    } else {
+      if (value === null ? !note : typeof value !== 'number' || !Number.isFinite(value))
+        return { error: 'A goal needs a metric, unit, source, direction, target and a measured baseline or a reason it is missing.' };
+      readings = [{ at: now, value: value as number | null, ...(note ? { note } : {}) }];
+    }
     return {
       jobs,
       goal: {
@@ -91,7 +136,7 @@ export function changeGoal(prev: Goal | undefined, jobs: WorkflowJob[], input: u
         tracking: false,
         remaining: 0,
         paused: false,
-        readings: [{ at: now, value: value as number | null, ...(note ? { note } : {}) }],
+        readings,
       },
     };
   }
@@ -103,11 +148,28 @@ export function changeGoal(prev: Goal | undefined, jobs: WorkflowJob[], input: u
       return { error: 'Only chart, color and markers can change in a presentation update.' };
     return { goal: { ...goal, ...display }, jobs };
   }
+  if (x.action === 'history') {
+    if (Object.keys(x).some((k) => !['action', 'id', 'readings', 'chart', 'color', 'markers'].includes(k)))
+      return { error: 'Only readings, chart, color and markers can change in a history update.' };
+    if (!goal.readings.some((r) => r.value != null)) return { error: 'Measure the baseline before adding historical readings.' };
+    const parsed = parseReadings(x.readings, now);
+    if ('error' in parsed) return parsed;
+    const latestAt = goal.readings.at(-1)!.at;
+    if (goal.tracking && parsed.readings.some((r) => r.at >= latestAt))
+      return { error: 'Historical readings for a tracked goal must be earlier than the latest reading.' };
+    return { goal: { ...goal, ...display, readings: mergeReadings(parsed.readings, goal.readings) }, jobs };
+  }
   if (x.action === 'baseline') {
-    if (goal.tracking || goal.readings[0].value !== null || typeof x.value !== 'number' || !Number.isFinite(x.value))
+    if (goal.tracking || goal.readings.some((r) => r.value != null) || typeof x.value !== 'number' || !Number.isFinite(x.value))
       return { error: 'Only a pending baseline can be filled with a measurement.' };
     const note = clean(x.note, 180);
-    return { goal: { ...goal, ...display, readings: [{ at: now, value: x.value, ...(note ? { note } : {}) }] }, jobs };
+    const current: Reading = { at: now, value: x.value, ...(note ? { note } : {}) };
+    if (x.readings !== undefined) {
+      const parsed = parseReadings(x.readings, now);
+      if ('error' in parsed) return parsed;
+      return { goal: { ...goal, ...display, readings: mergeReadings(parsed.readings, [current]) }, jobs };
+    }
+    return { goal: { ...goal, ...display, readings: [current] }, jobs };
   }
   if (x.action === 'read') {
     const { value } = x;

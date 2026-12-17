@@ -122,3 +122,28 @@ test('clampResize: validates finite positive integers and clamps to safe PTY bou
   assert.equal(clampResize('80', 24), null);
   assert.equal(clampResize(80, null), null);
 });
+
+test('phone terminal input requires the task, person and session key; a secret echo never enters scrollback', async () => {
+  const { phoneSession, phoneIO } = await import('./terminal.ts');
+  setTerminalGrace(5000);
+  let id = '';
+  const ended = new Promise<string>(resolve => {
+    id = openTerminal({ cwd: dir, taskId: 'phone', person: true, command: 'read -r value; echo "$value"', onExit: (_, output) => resolve(output) });
+  });
+  const { token } = phoneSession(id, true);
+  assert.equal(phoneIO('other', 'phone', token), null);
+  assert.equal(phoneIO(null, 'other', token), null);
+  assert.equal(phoneIO(null, 'phone', id), null);
+  assert.throws(() => phoneSession(id, false));
+  assert.equal(terminalOutput(id), null);
+  assert.equal(writeTerminal(id, 'other'), false);
+  const other = ws();
+  let closed = false;
+  other.on('close', () => { closed = true });
+  attachTerminal(id, other);
+  assert.ok(closed);
+  assert.deepEqual(phoneIO(null, 'phone', token, 'private-test-input\r'), {ok: true});
+  assert.doesNotMatch(await within(ended, 6000), /private-test-input/);
+  assert.equal(phoneIO(null, 'phone', token)?.exitCode, 0);
+  assert.equal(phoneIO(null, 'phone', token, 'extra\r'), null);
+});

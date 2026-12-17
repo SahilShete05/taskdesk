@@ -253,7 +253,7 @@ struct OnboardingView: View {
                         }
                     }
                     .font(.subheadline.weight(.semibold))
-                    ShimmerText(tr("Waiting for GitHub…"), font: .footnote)
+                    Text(tr("Finish signing in on GitHub. Taskdesk continues automatically.")).font(.footnote).foregroundStyle(Palette.inkMuted)
                 } else if gh != nil {
                     ShimmerText(tr("Starting…"), font: .footnote)
                 } else {

@@ -17,7 +17,7 @@ export function expression(t: {
   status: string;
 }): Expression {
   if (t.status === "archived") return "Asleep";
-  if (t.busy || t.working) return "Working";
+  if (t.busy || t.working || (t.status === "working" && !t.asking && !t.needsYou)) return "Working";
   if (t.asking || t.needsYou) return "Idle";
   if (t.pending === "done") return "Happy";
   return t.nextWake || t.workflow?.jobs.some((j) => !j.paused) ? "Asleep" : "Idle";

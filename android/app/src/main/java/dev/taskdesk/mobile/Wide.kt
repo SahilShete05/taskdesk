@@ -76,7 +76,7 @@ object Shortcuts {
             KeyEvent.KEYCODE_A -> Key.Archive
             else -> null
         } else when (keyCode) {
-            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> Key.Tab(keyCode - KeyEvent.KEYCODE_1)
+            in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5 -> Key.Tab(keyCode - KeyEvent.KEYCODE_1)
             KeyEvent.KEYCODE_N -> Key.NewTask
             KeyEvent.KEYCODE_R -> Key.Refresh
             KeyEvent.KEYCODE_LEFT_BRACKET -> Key.Back

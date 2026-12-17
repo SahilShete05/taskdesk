@@ -64,7 +64,7 @@ struct AccountUsage: Codable, Identifiable {
         return "ok"
     }
     /// When the numbers were last checked; a single-user Mac (no `checkedAt`): when the usage was read.
-    var checked: Date? { (checkedAt ?? usage?.at).map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var checked: Date? { (usage?.at ?? checkedAt).map { Date(timeIntervalSince1970: $0 / 1000) } }
 }
 
 /// One non-Claude provider with its usage windows and optional runtime limit (GET /api/providers).
@@ -1721,26 +1721,12 @@ private struct ProviderEditFormView: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
                 }
 
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(Palette.inkMuted)
-                    TextField(tr("Search models or type an ID…"), text: $query)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .font(.subheadline)
-                        .onSubmit {
-                            if let cid = customId {
-                                selectedModels = ProviderModels.addCustom(selectedModels, raw: cid)
-                                query = ""
-                            }
-                        }
-                    if !query.isEmpty {
-                        Button { query = "" } label: {
-                            Image(systemName: "xmark.circle.fill").font(.caption).foregroundStyle(Palette.inkMuted)
-                        }
-                        .accessibilityLabel(tr("Clear"))
+                SearchField(text: $query, prompt: tr("Search models, or type an ID")) {
+                    if let cid = customId {
+                        selectedModels = ProviderModels.addCustom(selectedModels, raw: cid)
+                        query = ""
                     }
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line))
 
                 if modelsLoading && catalog.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1763,9 +1749,9 @@ private struct ProviderEditFormView: View {
                                             .opacity(opt.selected ? 1 : 0)
                                             .frame(width: 16)
                                         VStack(alignment: .leading, spacing: 1) {
-                                            Text(opt.label).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                                            Text(opt.label, highlighting: query).font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1)
                                             if showId {
-                                                Text(opt.id).font(.caption2.monospaced()).foregroundStyle(Palette.inkMuted).lineLimit(1)
+                                                Text(opt.id, highlighting: query).font(.caption2.monospaced()).foregroundStyle(Palette.inkMuted).lineLimit(1)
                                             }
                                         }
                                         Spacer(minLength: 0)
@@ -1792,12 +1778,14 @@ private struct ProviderEditFormView: View {
                                 .buttonStyle(.plain)
                             }
                             if filtered.isEmpty && customId == nil {
-                                Text(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                     ? tr("Type a model ID above to add one.")
-                                     : tr("No matching models."))
-                                    .font(.caption).foregroundStyle(Palette.inkMuted)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
+                                if SearchMatch.terms(query).isEmpty {
+                                    Text(tr("Type a model ID above to add one."))
+                                        .font(.caption).foregroundStyle(Palette.inkMuted)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                } else {
+                                    SearchEmptyView(query: query, things: tr("models")) { query = "" }
+                                }
                             }
                         }
                     }
@@ -1924,7 +1912,7 @@ private struct UsageCard: View {
                     UsageBar(label: tr("Week"), window: account.usage?.sevenDay)
                 }
             }
-            AccountFooter(tasks: account.tasks?.count ?? 0, usableAgain: state.usableAgain, checked: .some(account.checked))
+            AccountFooter(tasks: account.tasks?.count, usableAgain: state.usableAgain, checked: .some(account.checked))
             if onUse != nil || onRelogin != nil {
                 HStack(spacing: 10) {
                     if let onRelogin {

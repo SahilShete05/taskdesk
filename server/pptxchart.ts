@@ -166,7 +166,10 @@ export function chartSvg(chart: Chart, w: number, h: number, palette: string[]):
         const fill = esc(s.points.get(i) ?? colorAt(i));
         const da = (v / sum) * Math.PI * 2;
         if (da >= Math.PI * 2 - 1e-9) {
-          svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
+          // One slice is the whole round: a disc, or for a doughnut a ring (a full-circle arc path would draw nothing).
+          svg += hole
+            ? `<circle cx="${cx}" cy="${cy}" r="${(r + hole) / 2}" fill="none" stroke="${fill}" stroke-width="${r - hole}"/>`
+            : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`;
         } else {
           const p = (ang: number, rr: number) => `${(cx + rr * Math.cos(ang)).toFixed(2)} ${(cy + rr * Math.sin(ang)).toFixed(2)}`;
           const big = da > Math.PI ? 1 : 0;

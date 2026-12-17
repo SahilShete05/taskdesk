@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import zlib from 'node:zlib';
-import { ARCHIVED_TEXT, archivePage, matches, parseCursor, slimTask } from './tasklist.ts';
+import { ARCHIVED_TEXT, archiveCounts, archivePage, matches, parseCursor, slimTask } from './tasklist.ts';
 import { CACHED_BODY_MS, jsonCached, jsonCachedBy } from './routes/router.ts';
 
 const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: `Task ${id}`, prompt: 'p', cwd: '/w', status: 'input' as const, updatedAt: 1, createdAt: 1, ...extra });
@@ -21,6 +21,15 @@ test('slimTask: an archived task keeps only the start of a long prompt and brief
   assert.equal((slimTask(task('a', { status: 'archived', prompt: long, brief: long })).prompt as string).length, ARCHIVED_TEXT);
   assert.equal((slimTask(task('a', { status: 'archived', prompt: long, brief: long })) as unknown as { brief: string }).brief.length, ARCHIVED_TEXT);
   assert.equal(slimTask(task('a', { prompt: long })).prompt.length, long.length);
+});
+
+test('archive totals follow Mine and Everyone across pages and separate ended Bots from chats', () => {
+  const archived = (id: string, extra = {}) => task(id, { status: 'archived', ...extra });
+  const list = [archived('a', { owner: 'a' }), archived('b', { owner: 'b' }), archived('c'),
+    archived('bot', { owner: 'a', bot: {} }), archived('job', { workflow: { jobs: [{}] } }), task('open')];
+  const count = (admin: boolean) => archiveCounts(list as unknown as Parameters<typeof archiveCounts>[0], 'a', admin);
+  assert.deepEqual(count(false), { total: 4, mine: 2, chats: 3, myChats: 1 });
+  assert.deepEqual(count(true), { total: 4, mine: 3, chats: 3, myChats: 2 });
 });
 
 test('archivePage: newest archived first, pages by a cursor without gaps or repeats', () => {

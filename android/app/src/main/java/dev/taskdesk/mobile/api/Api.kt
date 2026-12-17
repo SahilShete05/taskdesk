@@ -254,6 +254,9 @@ class Api(private val pairing: Pairing) {
     /** A notification may reference an archived task outside the pages loaded on this phone. */
     suspend fun task(id: String): TaskItem = json.decodeFromString(TaskItem.serializer(), send("/api/tasks/${enc(id)}"))
 
+    suspend fun archiveCounts(): ArchiveCounts =
+        json.decodeFromString(ArchiveCounts.serializer(), send("/api/tasks/archive?counts=1&limit=1"))
+
     /** One page of the archive, newest first (`before`: the last page's `next`). */
     suspend fun archive(before: String? = null): ArchivePage =
         json.decodeFromString(ArchivePage.serializer(), send("/api/tasks/archive" + (before?.let { "?before=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")))
@@ -277,9 +280,19 @@ class Api(private val pairing: Pairing) {
     /** The hidden events of one server-folded finished turn (loaded on demand when the user expands the fold). */
     suspend fun foldEvents(id: String, fold: String): List<ChatEvent> =
         json.decodeFromString(ListSerializer(ChatEvent.serializer()), send("/api/tasks/$id/events?fold=" + enc(fold)))
+    /** One tool step's raw JSON input for "Copy the input as JSON" (mobile.ts slimEvents omits large inputs). */
+    suspend fun toolInput(taskId: String, eventId: String): String {
+        val raw = send("/api/tasks/${enc(taskId)}/events/${enc(eventId)}/input")
+        return json.parseToJsonElement(raw).jsonObject["input"]?.jsonPrimitive?.content ?: ""
+    }
     suspend fun me(): Me = json.decodeFromString(Me.serializer(), send("/api/me"))
 
     suspend fun folders(): List<Folder> = json.decodeFromString(ListSerializer(Folder.serializer()), send("/api/folders"))
+
+    suspend fun subfolders(dir: String): List<String> {
+        val o = json.parseToJsonElement(send("/api/folders/sub?dir=${enc(dir)}")).jsonObject
+        return (o["folders"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it.jsonPrimitive.content } ?: emptyList()
+    }
     suspend fun places(fresh: Boolean = false): List<Place> = json.decodeFromString(ListSerializer(Place.serializer()), send(if (fresh) "/api/places?fresh=1" else "/api/places"))
     /** Settings › Environments, as on the web (routes/places.ts lets only an admin change them): an SSH place (checked at once,
      *  its status in the answer), removing one, the default for new tasks. */
@@ -337,6 +350,15 @@ class Api(private val pairing: Pairing) {
         val page = json.decodeFromString(ProvidersPage.serializer(), raw)
         return page.copy(inUse = dev.taskdesk.mobile.InUseState.of(json.parseToJsonElement(raw)))
     }
+    /** Ready providers the person can switch a limited chat onto (web/limitOffers.ts, GET /api/providers?offersFor=...). */
+    suspend fun limitOffers(provider: String?, away: Boolean): List<LimitOffer> {
+        val cur = enc(provider?.takeIf { it.isNotBlank() } ?: "claude")
+        val path = "/api/providers?offersFor=$cur&away=${if (away) "1" else "0"}"
+        return json.decodeFromString(LimitOffersPage.serializer(), send(path)).offers.orEmpty()
+    }
+    /** Linear issues mentioned in a task's chat, with their live status (GET /api/tasks/:id/linear). */
+    suspend fun linearIssues(id: String): List<LinearIssue> =
+        json.decodeFromString(LinearIssuesPage.serializer(), send("/api/tasks/$id/linear")).issues
     /** `refresh`: the server asks Claude for every account's numbers now instead of showing the last ones (Refresh). */
     suspend fun accounts(refresh: Boolean = false): List<AccountUsage> =
         json.decodeFromString(ListSerializer(AccountUsage.serializer()), sendRaw(if (refresh) "/api/accounts?refresh=1" else "/api/accounts", "GET", null, slow = refresh))
@@ -395,6 +417,16 @@ class Api(private val pairing: Pairing) {
     /** Settings › AI cost › By provider › Pick plan: a Claude account's plan (null: unknown again). Admins, or the
      *  single person outside a shared server (the route checks). */
     suspend fun setUsagePlan(account: String, plan: String?) { send("/api/usage/plan", "POST", mapOf("account" to account, "plan" to plan)) }
+    suspend fun botTemplates(): List<BotTemplate> =
+        json.decodeFromString(ListSerializer(BotTemplate.serializer()), send("/api/bots/templates"))
+
+    suspend fun hireBot(id: String, want: String, template: String, bots: List<BotStats>, company: String, unit: String): TaskItem {
+        val body = mapOf("id" to id, "want" to want, "template" to template, "company" to company, "unit" to unit,
+            "companies" to bots.mapNotNull { it.bot.company }.distinct(), "units" to bots.mapNotNull { it.bot.unit }.distinct())
+        val brief = json.parseToJsonElement(send("/api/bots/brief", "POST", body)).jsonObject
+        return newTask(brief.getValue("prompt").jsonPrimitive.content, "~", null, "auto", "auto", id = id)
+    }
+
     suspend fun bots(): List<BotStats> = json.decodeFromString(ListSerializer(BotStats.serializer()), send("/api/bots"))
 
     suspend fun todos(): TodosPage = json.decodeFromString(TodosPage.serializer(), send("/api/todos"))
@@ -404,6 +436,9 @@ class Api(private val pairing: Pairing) {
     /** A new to-do group (an existing one of that name comes back if there is one). */
     suspend fun addTodoGroup(name: String): TodoGroup = json.decodeFromString(TodoGroup.serializer(), send("/api/todos/groups", "POST", mapOf("name" to name)))
     /** Removes a group; its to-dos stay, without a group. */
+    suspend fun editTodoGroup(id: String, name: String, color: String) {
+        send("/api/todos/groups/$id", "POST", mapOf("name" to name, "color" to color))
+    }
     suspend fun deleteTodoGroup(id: String) { send("/api/todos/groups/$id", "DELETE") }
     /** "Let an agent do it": a new task does the to-do and ticks it. `todo`: `id` for an own to-do or an issue, `task` +
      *  `index` for one of a done card. `note`: the person's own text along with it. */
@@ -414,6 +449,14 @@ class Api(private val pairing: Pairing) {
     suspend fun issues(): IssueList = json.decodeFromString(IssueList.serializer(), send("/api/issues"))
     /** `tidy`: a quick add without group or labels; a small model names, files and labels it (the web's quick add). */
     suspend fun addIssue(body: Map<String, Any?>): Issue = json.decodeFromString(Issue.serializer(), send("/api/issues", "POST", body))
+    suspend fun setIssueLabel(name: String, color: String?, was: String?): IssueLabel =
+        json.decodeFromString(IssueLabel.serializer(), send("/api/issues/labels", "POST", mapOf("name" to name, "was" to was, "color" to color)))
+    suspend fun deleteIssueLabel(name: String) { send("/api/issues/labels/${android.net.Uri.encode(name)}", "DELETE") }
+    suspend fun deleteIssue(id: String) { send("/api/issues/$id", "DELETE") }
+    suspend fun restoreIssue(id: String) { send("/api/issues/restore", "POST", mapOf("issue" to mapOf("id" to id))) }
+    suspend fun addIssueGroup(name: String): IssueGroup =
+        json.decodeFromString(IssueGroup.serializer(), send("/api/issues/groups", "POST", mapOf("name" to name)))
+    suspend fun removeIssueGroup(id: String) { send("/api/issues/groups/$id", "DELETE") }
     suspend fun editIssue(key: String, body: Map<String, Any?>): Issue =
         json.decodeFromString(Issue.serializer(), send("/api/issues/" + java.net.URLEncoder.encode(key, "UTF-8"), "POST", body))
 
@@ -516,7 +559,7 @@ class Api(private val pairing: Pairing) {
      *  `incognito`: the agent runs in a box of its own (no folder, place or model). `id` is also the send's
      *  Idempotency-Key, so a try whose answer was lost never starts a second task (#984). `projectId`: the task goes
      *  into that project (Projects.kt). */
-    suspend fun newTask(prompt: String, cwd: String, place: String?, provider: String? = null, model: String? = null, voice: String? = null, id: String? = null, incognito: Boolean = false, traits: Map<String, JsonPrimitive>? = null, projectId: String? = null): TaskItem =
+    suspend fun newTask(prompt: String, cwd: String, place: String?, provider: String? = null, model: String? = null, voice: String? = null, id: String? = null, incognito: Boolean = false, traits: Map<String, JsonPrimitive>? = null, projectId: String? = null, repeatCron: String? = null): TaskItem =
         json.decodeFromString(TaskItem.serializer(), send("/api/tasks", "POST", buildMap {
             put("prompt", prompt); put("cwd", if (incognito) "" else cwd)
             // A task in a project: the project's folder replaces Automatic (an explicit folder wins), its instructions go along.
@@ -528,6 +571,9 @@ class Api(private val pairing: Pairing) {
             if (model != null) put("model", model)
             if (voice != null) put("voice", voice)
             if (!traits.isNullOrEmpty() && !incognito) put("traits", traits)
+            if (!repeatCron.isNullOrBlank() && !incognito) {
+                putAll(mapOf("repeat" to mapOf("cron" to repeatCron), "tz" to java.util.TimeZone.getDefault().id))
+            }
         }, key = id?.let(::newTaskKey)))
 
     /** A new task's Idempotency-Key: from its id, the same on every try (the iPhone's API.newTaskKey). */

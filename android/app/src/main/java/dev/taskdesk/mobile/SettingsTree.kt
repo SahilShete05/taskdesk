@@ -108,12 +108,15 @@ object SettingsTree {
         const val SHOW_IN_SIDEBAR = "Show in the sidebar"
         const val TODO_STYLE = "To-do style"
         const val SHOW_DONE = "Show done ones"
+        const val AI_AGENTS = "AI agents"
+        const val AGENT_TODOS = "Add and edit to-dos"
         const val GROUPS = "Groups"
         const val BRING_IN = "Bring in to-dos"
         /** The row that opens Import to-dos (TodoImportPage), the spec's child `todo-import`. */
         const val IMPORT = "Import to-dos"
         val groups = listOf(
             Group(VIEW, listOf(SHOW_IN_SIDEBAR, TODO_STYLE, SHOW_DONE)),
+            Group(AI_AGENTS, listOf(AGENT_TODOS)),
             Group(GROUPS, emptyList()),
             Group(BRING_IN, listOf(IMPORT)),
         )
@@ -165,13 +168,13 @@ object SettingsTree {
     /** Settings › App (AppPage): the app's language, Developer tools, visible sections, links, this device and help. */
     object App {
         const val LANGUAGE = "Language"
+        const val APPEARANCE = "Appearance"
         const val DEVELOPER = "Developer tools"
         const val CLIPBOARD = "Agents may use the clipboard"
         const val SIDEBAR = "Sidebar"
         const val LATER = "Later"
         const val SCHEDULED = "Scheduled"
         const val TODOS = "To-dos"
-        const val BOTS = "Bots"
         const val LINKS = "Links"
         const val OPEN_LINKS = "Open links in"
         const val THIS_DEVICE = "This device"
@@ -179,13 +182,17 @@ object SettingsTree {
         const val HAPTICS = "Haptics"
         const val HELP = "Help"
         const val WELCOME_TOUR = "Welcome tour"
+        const val ADVANCED = "Advanced"
+        const val INBOX = "Inbox"
+        const val UNDO_SEND = "Undo send"
         const val PRIVACY = "Privacy policy"
         val groups = listOf(
-            Group("", listOf(LANGUAGE, DEVELOPER, CLIPBOARD)),
-            Group(SIDEBAR, listOf(LATER, SCHEDULED, BOTS)),
+            Group("", listOf(LANGUAGE, APPEARANCE, DEVELOPER, CLIPBOARD)),
+            Group(SIDEBAR, listOf(LATER, SCHEDULED)),
             Group(LINKS, listOf(OPEN_LINKS)),
             Group(THIS_DEVICE, listOf(FULL_WIDTH, HAPTICS)),
             Group(HELP, listOf(WELCOME_TOUR, PRIVACY)),
+            Group(ADVANCED, listOf(INBOX, UNDO_SEND)),
         )
     }
 

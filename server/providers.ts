@@ -322,6 +322,51 @@ function checked(kind: Kind, baseUrl: string | undefined, key: string | undefine
   return { baseUrl: url, key: name };
 }
 
+const normProviderUrl = (u: string | undefined) => (u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
+/** Whether two non-account providers point to the exact same agent, server address, or key configuration. */
+function sameProviderTarget(a: Provider, b: Provider): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'acp') return a.agent === b.agent;
+  if (a.kind === 'ollama' || a.kind === 'lmstudio') {
+    const def = KINDS[a.kind].baseUrl ?? '';
+    return normProviderUrl(a.baseUrl || def) === normProviderUrl(b.baseUrl || def);
+  }
+  if (a.kind === 'openrouter') {
+    const def = KINDS.openrouter.key ?? '';
+    return (a.key || def) === (b.key || def);
+  }
+  if (a.kind === 'anthropic') {
+    const ca = withCustomKey(a);
+    const cb = withCustomKey(b);
+    return normProviderUrl(ca.baseUrl) === normProviderUrl(cb.baseUrl) && !!ca.keyless === !!cb.keyless && (ca.key || '') === (cb.key || '');
+  }
+  return false;
+}
+
+/** Error sentence when adding or editing `candidate` would duplicate an existing provider; null when unique. */
+function duplicateProviderError(candidate: Provider, existing: Provider[], excludeId?: string): string | null {
+  const dup = existing.find((x) => x.id !== excludeId && sameProviderTarget(x, candidate));
+  if (!dup) return null;
+  if (candidate.kind === 'acp') return `${agentSpec(candidate.agent)?.label ?? candidate.name} is already added.`;
+  if (candidate.kind === 'openrouter') return `OpenRouter with key ${candidate.key || KINDS.openrouter.key} is already added.`;
+  if (candidate.kind === 'ollama' || candidate.kind === 'lmstudio') return `${KINDS[candidate.kind].label} at ${candidate.baseUrl || KINDS[candidate.kind].baseUrl} is already added.`;
+  if (candidate.kind === 'anthropic') return `An endpoint for ${withCustomKey(candidate).baseUrl} with the same key is already added.`;
+  return `${candidate.name} is already added.`;
+}
+
+// A numbered account owns its login folder and its settings. Keep the highest number even after removal.
+function lastAccountNumber(kind: string, list: Provider[], removing = false): number {
+  const file = path.join(DATA_DIR, `last-${kind}-account`);
+  const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : 1;
+  const last = Math.max(saved, ...accountsOf(kind, list).map((p) => p.id === kind ? 1 : Number(p.id.slice(kind.length + 1))));
+  if (removing && last > saved) {
+    fs.writeFileSync(file + '.tmp', String(last));
+    fs.renameSync(file + '.tmp', file);
+  }
+  return last;
+}
+
 export function addProvider(input: { kind: string; name?: string; baseUrl?: string; key?: string; keyless?: boolean; models?: string[]; agent?: string }, person?: string | null): Provider {
   if (!(input.kind in KINDS) || input.kind === 'claude') throw new Error('Unknown provider type.');
   const kind = input.kind as Kind;
@@ -335,7 +380,14 @@ export function addProvider(input: { kind: string; name?: string; baseUrl?: stri
   const base = kind === 'anthropic' ? 'custom' : spec ? spec.id : kind;
   const label = spec ? spec.label : info.label;
   let id = base;
-  for (let n = 2; list.some((p) => p.id === id); n++) id = `${base}-${n}`;
+  if ((kind === 'codex' || kind === 'antigravity') && list.some((p) => p.id === base)) {
+    let n = lastAccountNumber(kind, list) + 1;
+    // A login folder can outlive a provider removed before we remembered its number.
+    while (kind === 'codex' && !perPerson() && fs.existsSync(codexFolder(`codex-${n}`))) n++;
+    id = `${base}-${n}`;
+  } else {
+    for (let n = 2; list.some((p) => p.id === id); n++) id = `${base}-${n}`;
+  }
   const p: Provider = {
     id,
     kind,
@@ -346,6 +398,8 @@ export function addProvider(input: { kind: string; name?: string; baseUrl?: stri
     ...(keyless ? { keyless } : {}),
     models: (input.models?.map((m) => m.trim()).filter(Boolean) ?? []).length ? input.models!.map((m) => m.trim()).filter(Boolean) : info.models,
   };
+  const dup = duplicateProviderError(p, list);
+  if (dup) throw new Error(dup);
   save([...list, p]);
   if (DEMO) demoFresh.add(p.id);
   return withCustomKey(p);
@@ -385,6 +439,8 @@ export function updateProvider(id: string, patch: Partial<Pick<Provider, 'name' 
     next.key = c.key || undefined;
   }
   if (patch.models) next.models = patch.models.map((m) => m.trim()).filter((m, j, a) => (m || next.kind === 'codex' || next.kind === 'antigravity' || next.kind === 'acp') && a.indexOf(m) === j);
+  const dup = duplicateProviderError(next, list, id);
+  if (dup) throw new Error(dup);
   if (next.baseUrl !== list[i].baseUrl || next.key !== list[i].key || next.keyless !== list[i].keyless) providerShares.forget(id);
   invalidateProviderStatus(id);
   list[i] = next;
@@ -419,9 +475,27 @@ export function agentKeyEnv(p: Provider, person: string | null | undefined): Rec
   return value ? { [env]: value } : undefined;
 }
 
-export function removeProvider(id: string) {
+export async function removeProvider(id: string) {
+  const list = loadSaved();
+  const p = list.find((x) => x.id === id);
+  if (p && accountOf(p)) {
+    lastAccountNumber(p.kind, list, true);
+    if (!perPerson()) {
+      if (p.kind === 'codex') fs.rmSync(codexFolder(id), { recursive: true, force: true });
+    } else {
+      // Only the owner can clear their home. Antigravity's empty directory itself has a root-owned parent.
+      const cmd = p.kind === 'codex'
+        ? '[[ $CODEX_HOME == "$HOME/.codex-accounts/$1" ]] && rm -rf --one-file-system -- "$CODEX_HOME"'
+        : '[[ $TASKDESK_AGY_HOME == "/var/lib/taskdesk-accounts/$USER/$1" ]] && find "$TASKDESK_AGY_HOME" -xdev -mindepth 1 -delete';
+      await Promise.all(listPeople().map(async (person) => {
+        const r = await cliRun('pty', null, ['-c', cmd, '_', id], person.id, 10000, undefined, id);
+        if (!r.ok) throw new Error('Could not clear the account folder.');
+      }));
+    }
+  }
   providerShares.forget(id);
   invalidateProviderStatus(id);
+  for (const k of seenEmails.keys()) if (k.endsWith(`\0${id}`)) seenEmails.delete(k);
   save(loadSaved().filter((p) => p.id !== id));
 }
 
@@ -698,9 +772,11 @@ const agyLoginPrefix = (p: { id: string; kind: string }) => (accountOf(p) ? 'HOM
  *  wrapper sets it for the terminal instead. */
 const codexLoginPrefix = (account: string | undefined) => (account && !perPerson() ? `CODEX_HOME='${codexHomeHere(account)}' ` : '');
 
+const codexFolder = (account: string) => path.join(os.homedir(), '.codex-accounts', account);
+
 /** This computer: the Codex folder of another account (made when missing). */
 function codexHomeHere(account: string): string {
-  const dir = path.join(os.homedir(), '.codex-accounts', account);
+  const dir = codexFolder(account);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
@@ -1068,8 +1144,89 @@ export function providerEmail(value: unknown): string | undefined {
  *  Usage page names a subscription by it, like a Claude account (routes/usage.ts). Memory only. */
 const seenEmails = new Map<string, string>();
 export const noteAccountEmail = (person: string | null | undefined, id: string, email: string) => void seenEmails.set(`${person ?? ''}\0${id}`, email);
+export const forgetAccountEmail = (person: string | null | undefined, id: string) => void seenEmails.delete(`${person ?? ''}\0${id}`);
 export const accountEmailOf = (person: string | null | undefined, id: string): string | undefined =>
   seenEmails.get(`${person ?? ''}\0${id}`) ?? providerEmail(getSettings(person).providerEmails?.[id]);
+
+/** Known emails for provider account `id` visible to `person` (cached CLI-reported email, persisted grants on a shared
+ *  server, and optionally the manual email label). Returned lowercase without duplicates. */
+export function knownAccountEmails(id: string, person: string | null | undefined, opts: { includeManual?: boolean } = {}): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => {
+    const e = providerEmail(typeof v === 'string' ? v.trim() : v);
+    if (e) out.add(e.toLowerCase());
+  };
+  add(seenEmails.get(`${person ?? ''}\0${id}`));
+  if (opts.includeManual !== false) add(getSettings(person).providerEmails?.[id]);
+  if (perPerson() && person) {
+    const viewer = getPerson(person);
+    if (viewer) {
+      for (const g of providerShares.list(id, viewer, listPeople())) {
+        add(g.email);
+        add(seenEmails.get(`${g.source}\0${id}`));
+      }
+    }
+  }
+  return [...out];
+}
+
+/** Existing account of the same multi-account kind (`codex` or `antigravity`) that already holds `email` for `person`. */
+export function duplicateAccountByEmail(
+  kind: 'codex' | 'antigravity',
+  email: string,
+  person: string | null | undefined,
+  excludeId?: string,
+  opts: { includeManual?: boolean } = {},
+): Provider | null {
+  const target = email.trim().toLowerCase();
+  if (!target) return null;
+  for (const a of accountsOf(kind)) {
+    if (a.id === excludeId) continue;
+    if (knownAccountEmails(a.id, person, opts).includes(target)) return a;
+  }
+  return null;
+}
+
+/** Clears a duplicate OAuth sign-in from a secondary/newly-signed-in Codex or Antigravity account slot so retrying
+ *  immediately prompts for a different account. Only deletes when the slot's stored identity matches `expectedEmail`. */
+export async function clearDuplicateAccountLogin(p: Provider, person: string | null | undefined, expectedEmail: string): Promise<boolean> {
+  const target = expectedEmail.trim().toLowerCase();
+  if (!target || (p.kind !== 'antigravity' && p.kind !== 'codex')) return false;
+  const account = accountOf(p);
+  if (!perPerson() && account) return false;
+  if (p.kind === 'antigravity') {
+    const script = `
+      const fs = require('node:fs');
+      const path = require('node:path');
+      const home = process.env.TASKDESK_AGY_HOME || require('node:os').homedir();
+      const target = ${JSON.stringify(target)};
+      try {
+        const file = path.join(home, '.gemini/antigravity-cli/antigravity-oauth-token');
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (typeof data.id_token_email === 'string' && data.id_token_email.trim().toLowerCase() === target) {
+          fs.unlinkSync(file);
+          process.stdout.write('cleared');
+        }
+      } catch { process.exitCode = 1; }
+    `;
+    const r = perPerson()
+      ? await cliRun('pty', null, ['-c', 'exec node -e ' + shq(script)], person, 4000, undefined, account)
+      : await run(process.execPath, ['-e', script], 4000);
+    if (r.ok && r.out.trim() === 'cleared') {
+      invalidateProviderStatus(p.id);
+      return true;
+    }
+    return false;
+  }
+  const bin = codexCli();
+  if (!bin) return false;
+  const identity = await codexRpc(bin, person, 'account/read', 6_000, account);
+  const current = providerEmail((identity as { account?: { email?: unknown } } | null)?.account?.email);
+  if (!current || current.toLowerCase() !== target) return false;
+  const r = await cliRun('codex', bin, ['logout'], person, 10_000, undefined, account);
+  if (r.ok) invalidateProviderStatus(p.id);
+  return r.ok;
+}
 
 /** The Google AI plan of one Antigravity sign-in ("Google AI Pro"), per person and account, like a Codex account's
  *  ChatGPT plan: the kit's `googlePlan` (kit/lib/plans.mjs, Google's own loadCodeAssist `paidTier`) run in that
@@ -1593,22 +1750,29 @@ export function providerStatus(p: Provider, person?: string | null, opts?: { cac
   if (pending && !refresh) return pending;
   const run = computeProviderStatus(p, person).then((raw) => {
     const now = Date.now();
+    // A mutation or a newer refresh may have superseded this run while it probed: its result goes back to its own
+    // caller, but never overwrites or repopulates the caches of the current configuration.
+    const current = statusInFlight.get(key) === run;
     const usageKey = `${p.id}\0${raw.limitOn ?? raw.sharedFrom ?? person ?? ''}`;
     let status = raw;
-    if (raw.ready) {
+    if (raw.ready && current) {
       if (raw.usage?.length) {
         lastGoodUsage.set(usageKey, { at: now, usage: raw.usage });
+        status = { ...raw, checkedAt: now };
       } else if (cacheable) {
-        const kept = fallbackUsage(raw.usage, lastGoodUsage.get(usageKey), now);
-        if (kept?.length) status = { ...raw, usage: kept };
+        const previous = lastGoodUsage.get(usageKey);
+        const kept = fallbackUsage(raw.usage, previous, now);
+        if (previous && kept?.length) status = { ...raw, usage: kept, checkedAt: previous.at };
       }
     }
     const finalStatus = takesCap(p)
-      ? { ...status, cap: getSettings(status.sharedFrom ?? person).providerCaps?.[p.id], checkedAt: now }
+      ? { ...status, cap: getSettings(status.sharedFrom ?? person).providerCaps?.[p.id], checkedAt: status.checkedAt ?? now }
       : status;
     // Only cache ready results: a transient failure or sign-out must allow immediate retry and sign-in polling.
-    if (cacheable && finalStatus.ready) statusCache.set(key, { at: now, status: finalStatus });
-    else statusCache.delete(key);
+    if (current) {
+      if (cacheable && finalStatus.ready) statusCache.set(key, { at: now, status: finalStatus });
+      else statusCache.delete(key);
+    }
     return finalStatus;
   }).finally(() => {
     if (statusInFlight.get(key) === run) statusInFlight.delete(key);
@@ -1655,7 +1819,7 @@ async function computeProviderStatus(p: Provider, person?: string | null): Promi
       ...base,
       ...(sharedFrom ? { sharedFrom, limitOn: sharedFrom } : {}),
       ready: true,
-      status: typeof left === 'number' ? `Key works · $${left.toFixed(2)} left` : `Key works · $${(j.data?.usage ?? 0).toFixed(2)} used`,
+      status: typeof left === 'number' ? `Key works · $${left.toFixed(2)} left` : typeof j.data?.usage === 'number' ? `Key works · $${j.data.usage.toFixed(2)} used` : 'Key works',
       ...(usage.length ? { usage } : {}),
     };
   };

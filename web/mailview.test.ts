@@ -72,6 +72,15 @@ test("linkify: brackets that belong to an address stay in it, the ones around it
   assert.deepEqual(links("(https://example.com/x)"), ["https://example.com/x"]);
 });
 
+test("linkify: an apostrophe inside an address stays in it, one around it does not", () => {
+  const links = (text: string) => linkify(text).filter((x) => x.href).map((x) => x.href);
+  assert.deepEqual(links("Write to sean.o'brien@example.com please"), ["mailto:sean.o'brien@example.com"]);
+  assert.deepEqual(links("D'Angelo: d'angelo@example.com."), ["mailto:d'angelo@example.com"]);
+  assert.deepEqual(links("'jane@example.com'"), ["mailto:jane@example.com"]);
+  assert.deepEqual(links("it's jane@example.com"), ["mailto:jane@example.com"]);
+  assert.equal(linkify("Write to sean.o'brien@example.com please").map((x) => x.text).join(""), "Write to sean.o'brien@example.com please");
+});
+
 test("replyRecipients: Reply goes to the sender, Reply all adds the others, never me", () => {
   const r = replyRecipients("Jane <jane@example.com>", "me@example.com, Max <max@example.com>", "team@example.com", ["me@example.com"], true);
   assert.deepEqual(r, { to: "Jane <jane@example.com>", cc: "Max <max@example.com>, team@example.com" });

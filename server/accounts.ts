@@ -788,6 +788,9 @@ export async function startAddAccountLocal(body: { account?: unknown; email?: un
     onToken: (token) => {
       const idx = localIndex();
       if (!again && idx.accounts.some((a) => a.email === email)) throw new Error(`${email} is added already.`);
+      const clean = token.trim();
+      const sameTok = idx.accounts.find((a) => a.email !== email && readLocalToken(a.email)?.trim() === clean);
+      if (sameTok) throw new Error(`This token is already used by ${sameTok.email}.`);
       keychainWrite(LOCAL_TOKENS, email, token);
       if (!again) {
         idx.accounts.push({ email, plan, addedAt: Date.now() });
@@ -1466,6 +1469,9 @@ export async function startAddAccount(ctx: Ctx, body: { account?: unknown; email
     return startSetupToken({
       startedBy: p.id,
       onToken: (token) => {
+        const clean = token.trim();
+        const sameTok = registry().accounts.find((y) => y.id !== id && tokenOf(y)?.trim() === clean);
+        if (sameTok) throw new Error(`This token is already used by ${sameTok.email}.`);
         writeToken(id, token);
         const x = registry().accounts.find((y) => y.id === id);
         if (x) {
@@ -1504,6 +1510,9 @@ export async function startAddAccount(ctx: Ctx, body: { account?: unknown; email
     onToken: (token) => {
       const r = registry();
       if (known(r)) throw new Error(`${email} is added already.`);
+      const clean = token.trim();
+      const sameTok = r.accounts.find((a) => tokenOf(a)?.trim() === clean);
+      if (sameTok) throw new Error(`This token is already used by ${sameTok.email}.`);
       writeToken(id, token);
       r.accounts.push({ id, label, email, plan, org: '', owner, sharedWith: sharedWith.filter((s) => s !== owner) });
       if (r.removed?.includes(id)) r.removed = r.removed.filter((x) => x !== id);
@@ -1610,7 +1619,7 @@ export async function adoptMovedAccount(personId: string, a: { email: string; pl
   const named = await tokenEmail(a.token.trim());
   if (named && named !== email) return 'mismatch';
   const r = registry();
-  if (r.accounts.some((x) => x.id === id || x.email.toLowerCase() === email)) return 'known';
+  if (r.accounts.some((x) => x.id === id || x.email.toLowerCase() === email || tokenOf(x)?.trim() === a.token.trim())) return 'known';
   writeToken(id, a.token.trim());
   r.accounts.push({ id, label: id.toUpperCase().replace(/-/g, '_'), email, plan: String(a.plan ?? '').slice(0, 40), org: '', owner: personId, sharedWith: [] });
   if (r.removed?.includes(id)) r.removed = r.removed.filter((x) => x !== id);

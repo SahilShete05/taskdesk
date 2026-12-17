@@ -18,8 +18,8 @@
 @source "./surface.tsx";
 @source "./lib";
 
-/* Dark mode follows the system, like web/tokens.css. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark mode follows <html data-theme> (web/theme.ts: the Appearance choice or the system), like web/tokens.css. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme inline {
   /* shadcn's names */

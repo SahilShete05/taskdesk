@@ -210,6 +210,21 @@ test('RelayChild: open control requests, replay first without moving the offset,
   assert.equal(await end, 7, 'the exit code of Claude Code, not of the attach');
 });
 
+test('RelayChild: a delayed Claude SDK kill cannot stop Grok in the same task unit', () => {
+  const p = fakeProc();
+  let stops = 0;
+  const child = new RelayChild(p as never, { from: 0, stopUnit: () => stops++ });
+  child.kill('SIGTERM');
+  assert.equal(stops, 1);
+  p.emit('exit', null, 'SIGTERM');
+  p.emit('close', null, 'SIGTERM');
+  assert.equal(child.signalCode, 'SIGTERM');
+  // The SDK checks only exitCode five seconds later. The fallback already owns the unit.
+  if (child.exitCode === null) child.kill('SIGKILL');
+  assert.equal(stops, 1);
+  assert.equal(p.killedWith, 'SIGTERM');
+});
+
 test('RelayChild: a detach neither ends the unit nor sends eof; held lines are not counted', async () => {
   const p = fakeProc();
   let stops = 0;

@@ -350,6 +350,37 @@ test('checkWatches: a key connector closes once its key was stored again', async
   assert.match(done[0].note, /STRIPE_API_KEY/);
 });
 
+test('checkWatches: `taskdesk add` of a key connector closes once its keys are stored, not when the kit saved it', async () => {
+  // #3726. The key store as watchDeps.secretSince reads it: name → when it was stored (a list read, never a value).
+  const keyStore = new Map<string, number>();
+  const secretSince = (_t: string, n: string, since: number) => (keyStore.get(n) ?? -1) >= since;
+  resetWatchState();
+  let rows: ConnectorSeen[] = [];
+  const { d, done } = deps([dask({ connectors: ['linear'] }, { question: 'Add the Linear connector' })], { connectors: async () => rows, secretSince });
+  await checkWatches(d, 2_000);
+  // The kit saved it and waits at the key prompt: Connectors shows a key connector `ok`, with "Key missing".
+  rows = [{ name: 'linear', state: 'ok', keys: ['LINEAR_API_KEY'] }];
+  await checkWatches(d, 13_000);
+  assert.equal(done.length, 0);
+  keyStore.set('LINEAR_API_KEY', 20_000);
+  await checkWatches(d, 24_000);
+  assert.equal(done.length, 1);
+  assert.match(done[0].note, /stored a new key for the connector `linear`/);
+  // Two keys: the first one stored is not the step yet.
+  resetWatchState();
+  keyStore.clear();
+  rows = [];
+  const b = deps([dask({ connectors: ['acme'] })], { connectors: async () => rows, secretSince });
+  await checkWatches(b.d, 2_000);
+  rows = [{ name: 'acme', state: 'ok', keys: ['ACME_ID', 'ACME_SECRET'] }];
+  keyStore.set('ACME_ID', 10_000);
+  await checkWatches(b.d, 13_000);
+  assert.equal(b.done.length, 0);
+  keyStore.set('ACME_SECRET', 20_000);
+  await checkWatches(b.d, 24_000);
+  assert.equal(b.done.length, 1);
+});
+
 const PROVIDERS = [
   { id: 'claude', names: ['Claude'], commands: ['claude setup-token'] },
   { id: 'or', names: ['OpenRouter'], commands: [] },

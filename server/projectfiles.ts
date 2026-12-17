@@ -19,11 +19,12 @@ export const projectFiles = (owner: string | null, projectId: string) =>
 export const projectFileList = (owner: string | null, projectId: string) =>
   projectFiles(owner, projectId).map(({ id, name }) => ({ id, name }));
 
-export function addProjectFile(owner: string | null, projectId: string, name: string, text: string): boolean {
+export function addProjectFile(owner: string | null, projectId: string, name: string, text: string): 'ok' | 'duplicate' | 'limit' {
   const files = projectFiles(owner, projectId);
-  if (files.length >= FILE_LIMIT) return false;
+  if (files.some((f) => f.name.toLowerCase() === name.toLowerCase())) return 'duplicate';
+  if (files.length >= FILE_LIMIT) return 'limit';
   writeJson(fileOf(owner, projectId), [...files, { id: randomUUID(), name, text }]);
-  return true;
+  return 'ok';
 }
 
 export function removeProjectFile(owner: string | null, projectId: string, id: string) {

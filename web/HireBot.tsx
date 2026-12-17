@@ -1,7 +1,8 @@
 // Hire a Bot (⇧N, #/bots/new[/<template>]): Bento Tiles creation board with FLIP zoom-in detail layers.
 import {
+  BOT_FORM_THEMES,
   BotFace,
-  FACE_COLORS,
+  botFormOf,
   followBotPointer,
   makeFace,
   parseFace,
@@ -116,8 +117,6 @@ const PRESET_LIST: Preset[] = [
   },
 ];
 
-const COMPANION_THEMES = ["builder", "doctor", "banker", "developer", "gardener", "rim"] as const;
-const SWATCH_IDS = ["blue", "purple", "teal", "green", "orange", "red"] as const;
 const BUDGET_PRESETS: (number | undefined)[] = [undefined, 25, 50, 100, 250];
 const LEVEL_META = [
   { color: "gray", icon: "search" as const },
@@ -139,20 +138,6 @@ function clipOf(r: Rect, rad = 12): string {
 
 function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function faceAccentCss(face: string): string {
-  const parsed = parseFace(face);
-  const defaults: Record<string, string> = {
-    builder: "blue",
-    doctor: "red",
-    banker: "yellow",
-    developer: "teal",
-    gardener: "green",
-    rim: "purple",
-  };
-  const colorId = parsed?.color || (parsed ? defaults[parsed.glyph] : "purple") || "purple";
-  return FACE_COLORS.find((c) => c.id === colorId)?.css ?? "var(--tile-purple)";
 }
 
 function guessLook(text: string): { name: string; face: string } {
@@ -254,10 +239,12 @@ function HireDetailLayer({
 
 export function HireBot({
   start,
+  inline = false,
   onClose,
   onBuild,
 }: {
   start?: BotTemplate;
+  inline?: boolean;
   companies: string[];
   units: string[];
   onClose: () => void;
@@ -408,11 +395,8 @@ export function HireBot({
   }, [detail, closeDetail, voice, onClose, busy]);
 
   const parsedFace = parseFace(face);
-  const currentTheme = (COMPANION_THEMES as readonly string[]).includes(parsedFace?.glyph ?? "")
-    ? (parsedFace!.glyph as (typeof COMPANION_THEMES)[number])
-    : "rim";
-  const currentColor = parsedFace?.color || "purple";
-  const accentCss = faceAccentCss(face);
+  const activeForm = botFormOf(parsedFace?.glyph || "rim");
+  const accentCss = "var(--live)";
 
   const multi = isMultiplayer();
   const me = myId() ?? "";
@@ -442,47 +426,40 @@ export function HireBot({
   const levelMeta = LEVEL_META[level];
   const canCreate = !busy && (!!want.trim() || voice.recording);
 
-  return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogPortal>
-        <DialogOverlay
-          className="hire-backdrop backdrop-blur-md"
-          style={{ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
-          onClick={(e) => e.target === e.currentTarget && !busy && onClose()}
-        >
-          <DialogContent
-            className="bento-hire-modal"
-            aria-describedby={undefined}
-            onPointerEnter={followBotPointer}
-            onPointerMove={followBotPointer}
-            onPointerLeave={stopBotPointer}
-            onPointerCancel={stopBotPointer}
+  const shell = (
+    <div className="bento-hire-shell" {...files.dropProps}>
+      {files.overlay}
+
+      {/* Bento top bar: always shown in the modal; inline only shows it inside zoom-in detail views. */}
+      {(!inline || (detail && !closingDetail)) && (
+        <div className={`bento-head${detail && !closingDetail ? " has-back" : ""}`}>
+          <IconButton
+            size="sm"
+            label={tr("Back")}
+            className="bento-back"
+            disabled={busy}
+            onClick={closeDetail}
           >
-            <div className="bento-hire-shell" {...files.dropProps}>
-              {files.overlay}
+            <I.back />
+          </IconButton>
+          <div className="bento-title">
+            {inline ? (
+              <span key={detailTitle}>{detailTitle}</span>
+            ) : (
+              <DialogTitle asChild>
+                <span key={detailTitle}>{detailTitle}</span>
+              </DialogTitle>
+            )}
+          </div>
+          {!inline && (
+            <IconButton size="sm" label={tr("Close")} disabled={busy} onClick={onClose}>
+              <I.close />
+            </IconButton>
+          )}
+        </div>
+      )}
 
-              {/* Bento top bar */}
-              <div className={`bento-head${detail && !closingDetail ? " has-back" : ""}`}>
-                <IconButton
-                  size="sm"
-                  label={tr("Back")}
-                  className="bento-back"
-                  disabled={busy}
-                  onClick={closeDetail}
-                >
-                  <I.back />
-                </IconButton>
-                <div className="bento-title">
-                  <DialogTitle asChild>
-                    <span key={detailTitle}>{detailTitle}</span>
-                  </DialogTitle>
-                </div>
-                <IconButton size="sm" label={tr("Close")} disabled={busy} onClick={onClose}>
-                  <I.close />
-                </IconButton>
-              </div>
-
-              {/* Bento viewport with zoom-in layers */}
+      {/* Bento viewport with zoom-in layers */}
               <div className="bento-viewport bento-hire-viewport" ref={viewportRef}>
                 {/* Root overview layer */}
                 <div className={`bento-layer${detail && !closingDetail ? " bento-under" : ""}`}>
@@ -587,7 +564,7 @@ export function HireBot({
                           >
                             <span
                               className="bento-starter-av"
-                              style={{ "--bento-av-accent": faceAccentCss(p.face) } as CSSProperties}
+                              style={{ "--bento-av-accent": "var(--live)" } as CSSProperties}
                             >
                               <BotFace face={p.face} size={26} rowHover />
                             </span>
@@ -688,30 +665,9 @@ export function HireBot({
                           >
                             <BotFace face={face} size={68} state="Idle" rowHover />
                           </span>
-                          <div className="bento-swatches">
-                            {SWATCH_IDS.map((cid) => {
-                              const c = FACE_COLORS.find((x) => x.id === cid)!;
-                              const active = currentColor === cid;
-                              return (
-                                <Button
-                                  key={cid}
-                                  variant="ghost"
-                                  aria-label={cid}
-                                  aria-pressed={active}
-                                  className={`bento-sw${active ? " on" : ""}`}
-                                  style={{ "--bento-sw": c.css } as CSSProperties}
-                                  onClick={() => {
-                                    setFace(makeFace(currentTheme, cid));
-                                    setFaceTouched(true);
-                                    bumpHop();
-                                  }}
-                                />
-                              );
-                            })}
-                          </div>
                           <div className="bento-themes">
-                            {COMPANION_THEMES.map((t) => {
-                              const active = currentTheme === t;
+                            {BOT_FORM_THEMES.map((t) => {
+                              const active = activeForm === botFormOf(t);
                               return (
                                 <Button
                                   key={t}
@@ -720,12 +676,12 @@ export function HireBot({
                                   aria-pressed={active}
                                   className={`bento-th${active ? " on" : ""}`}
                                   onClick={() => {
-                                    setFace(makeFace(t, currentColor));
+                                    setFace(makeFace(t, ""));
                                     setFaceTouched(true);
                                     bumpHop();
                                   }}
                                 >
-                                  <BotFace face={makeFace(t, currentColor)} size={30} state="Idle" />
+                                  <BotFace face={makeFace(t, "")} size={30} state="Idle" />
                                 </Button>
                               );
                             })}
@@ -761,7 +717,7 @@ export function HireBot({
                               >
                                 <span
                                   className="bento-starter-av"
-                                  style={{ "--bento-av-accent": faceAccentCss(p.face) } as CSSProperties}
+                                  style={{ "--bento-av-accent": "var(--live)" } as CSSProperties}
                                 >
                                   <BotFace face={p.face} size={32} rowHover />
                                 </span>
@@ -952,6 +908,39 @@ export function HireBot({
                 )}
               </div>
             </div>
+  );
+
+  if (inline) {
+    return (
+      <div
+        className="bento-hire-inline"
+        onPointerEnter={followBotPointer}
+        onPointerMove={followBotPointer}
+        onPointerLeave={stopBotPointer}
+        onPointerCancel={stopBotPointer}
+      >
+        {shell}
+      </div>
+    );
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogPortal>
+        <DialogOverlay
+          className="hire-backdrop backdrop-blur-md"
+          style={{ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
+          onClick={(e) => e.target === e.currentTarget && !busy && onClose()}
+        >
+          <DialogContent
+            className="bento-hire-modal"
+            aria-describedby={undefined}
+            onPointerEnter={followBotPointer}
+            onPointerMove={followBotPointer}
+            onPointerLeave={stopBotPointer}
+            onPointerCancel={stopBotPointer}
+          >
+            {shell}
           </DialogContent>
         </DialogOverlay>
       </DialogPortal>

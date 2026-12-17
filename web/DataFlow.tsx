@@ -33,7 +33,6 @@ export function DataFlow() {
             <span className="df-live" />
           </span>
           <b>{tr('Your server')}</b>
-          <small>{tr('all your data')}</small>
         </div>
         <div className="df-link" aria-hidden="true">
           <span className="df-track">
@@ -51,7 +50,7 @@ export function DataFlow() {
         </div>
       </div>
       <figcaption>
-        <I.lock /> {tr('Taskdesk keeps no copy.')}
+        <I.lock /> {tr('Only you own your data')}
       </figcaption>
     </figure>
   );

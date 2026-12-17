@@ -30,7 +30,7 @@ import { KitError, checkConnector, checkSecretItem, kitText, loginFinish, loginS
 import { loopbackCallback, takeSignin } from '../oauthcallback.ts';
 import { lastLogins, markAppLogin, refreshLogins } from '../logins.ts';
 import { forgetPersonServers } from '../mcp.ts';
-import { noSigninHost, noteWebReturn, openAddress, publicHost, signinRedirect } from './connectors.ts';
+import { noSigninHost, noteWebReturn, openAddress, publicHost, signinClientId, signinRedirect } from './connectors.ts';
 import { signinReturnOrigin, signinReturnStatus, startLink } from '../signinreturn.ts';
 import { googleTicket } from '../googlesignin.ts';
 import { accountsOf, movedToServer, setAccountLevel, setKitAsk } from '../vault.ts';
@@ -141,7 +141,7 @@ export function register(router: Router) {
         }
         const to = signinRedirect(req, p.id, name, body.redirect);
         if ('error' in to) return json(res, 400, to);
-        const r = await loginStart(p, name, to.redirect);
+        const r = await loginStart(p, name, to.redirect, signinClientId(to, p.id, name));
         const open = openAddress(to, r.url);
         if (typeof open !== 'string') return json(res, 503, open);
         if (body.app === true) markAppLogin(p.id, name);

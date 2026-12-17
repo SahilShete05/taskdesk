@@ -22,7 +22,9 @@ test("agoText default: minutes, hours, days and rounding boundaries", () => {
   assert.equal(agoText(NOW - (59 * MIN + 30_000), NOW), "1 h ago");
   assert.equal(agoText(NOW - 90 * MIN, NOW), "2 h ago");
   assert.equal(agoText(NOW - 24 * HOUR, NOW), "24 h ago");
-  assert.equal(agoText(NOW - (48 * HOUR - MIN), NOW), "48 h ago");
+  assert.equal(agoText(NOW - (47 * HOUR + 29 * MIN), NOW), "47 h ago");
+  // Rounded to 48 h: that is 2 days.
+  assert.equal(agoText(NOW - (48 * HOUR - MIN), NOW), "2 d ago");
   assert.equal(agoText(NOW - 48 * HOUR, NOW), "2 d ago");
   assert.equal(agoText(NOW - 72 * HOUR, NOW), "3 d ago");
   assert.equal(agoText(NOW - 10 * DAY, NOW), "10 d ago");
@@ -37,7 +39,9 @@ test("agoText seconds: now, seconds, minutes, hours and future clamping", () => 
   assert.equal(agoText(NOW - 59_499, NOW, { seconds: true }), "59 s ago");
   assert.equal(agoText(NOW - 59_500, NOW, { seconds: true }), "1 min ago");
   assert.equal(agoText(NOW - 3 * MIN, NOW, { seconds: true }), "3 min ago");
-  assert.equal(agoText(NOW - 3599 * SEC, NOW, { seconds: true }), "60 min ago");
+  assert.equal(agoText(NOW - 3569 * SEC, NOW, { seconds: true }), "59 min ago");
+  // Rounded to 60 min: that is an hour.
+  assert.equal(agoText(NOW - 3599 * SEC, NOW, { seconds: true }), "1 h ago");
   assert.equal(agoText(NOW - 3600 * SEC, NOW, { seconds: true }), "1 h ago");
   assert.equal(agoText(NOW - 2 * HOUR, NOW, { seconds: true }), "2 h ago");
   assert.equal(agoText(NOW - 72 * HOUR, NOW, { seconds: true }), "72 h ago");
@@ -49,10 +53,12 @@ test("agoText date: just now, minutes, hours and locale-date fallback at >= 24h"
   assert.equal(agoText(NOW + 10 * MIN, NOW, { date: true }), "just now");
   assert.equal(agoText(NOW - 59_500, NOW, { date: true }), "1 min ago");
   assert.equal(agoText(NOW - 3 * MIN, NOW, { date: true }), "3 min ago");
-  assert.equal(agoText(NOW - 3599 * SEC, NOW, { date: true }), "60 min ago");
+  assert.equal(agoText(NOW - 3599 * SEC, NOW, { date: true }), "1 h ago");
   assert.equal(agoText(NOW - 3600 * SEC, NOW, { date: true }), "1 h ago");
   assert.equal(agoText(NOW - 23 * HOUR, NOW, { date: true }), "23 h ago");
-  assert.equal(agoText(NOW - 86_399 * SEC, NOW, { date: true }), "24 h ago");
+  // Rounded to 24 h: the date, as for a day ago.
+  const almostADay = NOW - 86_399 * SEC;
+  assert.equal(agoText(almostADay, NOW, { date: true }), new Date(almostADay).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
 
   const oneDayAgo = NOW - DAY;
   assert.equal(agoText(oneDayAgo, NOW, { date: true }), new Date(oneDayAgo).toLocaleDateString(undefined, { day: "numeric", month: "short" }));

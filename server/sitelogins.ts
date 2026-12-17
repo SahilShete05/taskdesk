@@ -858,10 +858,10 @@ const gid = () => `login_${randomBytes(6).toString('hex')}`;
 
 export function loginGrantsOf(person: string): LoginGrant[] {
   sweep();
-  return load()
-    .grants.filter((g) => g.person === person)
-    .slice(-20)
-    .reverse();
+  const mine = load().grants.filter((g) => g.person === person);
+  const open = (g: LoginGrant) => g.state === 'pending' || g.state === 'approving' || g.state === 'active';
+  const ended = new Set(mine.filter((g) => !open(g)).slice(-20));
+  return mine.filter((g) => open(g) || ended.has(g)).reverse();
 }
 export const getLoginGrant = (id: string) => load().grants.find((g) => g.id === id);
 /** The tasks with an open request or a live approval (for the check at start, taskapprovals.ts). */
@@ -995,7 +995,7 @@ export const keySite = (name: string) => `${name} (key)`;
 
 /** Asks for a key of an "Asks you" vault for one task (`taskdesk secret get` in that task): the same approval as a
  *  login (Face ID / Touch ID opens the vault's release copy), bundled with the task's open request for the same key. */
-export function requestSecret(input: { person: string; taskId: string; taskTitle: string; reason: string; item?: { vault: string; id: string; name: string }; more?: { vault: string; id: string; name: string }[]; mint?: LoginGrant['mint']; site?: string; minutes?: number }, now = Date.now()): LoginGrant {
+export function requestSecret(input: { person: string; taskId: string; taskTitle: string; reason: string; item?: { vault: string; id: string; name: string }; more?: { vault: string; id: string; name: string }[]; mint?: LoginGrant['mint']; site?: string; minutes?: number; /** the person's own "Try again": no limit on the agent's requests stops it */ again?: boolean }, now = Date.now()): LoginGrant {
   sweep(now);
   const all = [...(input.item ? [input.item] : []), ...(input.more ?? [])];
   if (!all.length && !input.mint) throw new Error('Nothing to approve.');
@@ -1006,7 +1006,7 @@ export function requestSecret(input: { person: string; taskId: string; taskTitle
   const open = load().grants.find((g) => g.kind === 'secret' && g.person === input.person && g.taskId === input.taskId && (g.state === 'pending' || g.state === 'approving') && g.sites.includes(site));
   if (open) return open;
   const recent = recentAsks(input.taskId, now);
-  if (recent >= MAX_REQUESTS_10MIN) throw tooManyAsks(input.taskId, recent, '', now);
+  if (recent >= MAX_REQUESTS_10MIN && !input.again) throw tooManyAsks(input.taskId, recent, '', now);
   capOpen(input.taskId);
   const g: LoginGrant = {
     id: gid(),

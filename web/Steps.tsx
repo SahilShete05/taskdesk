@@ -6,7 +6,7 @@
 // idle task (waiting for the person, done, archived) shows the half-filled "in progress" mark.
 import { useEffect, useState } from 'react';
 import { I } from './icons.tsx';
-import { StatusMark } from './ui.tsx';
+import { Badge, StatusMark } from './ui.tsx';
 import { useT } from './i18n.ts';
 import { useOwns } from './chatowner.ts';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './components/ui/collapsible.tsx';
@@ -107,7 +107,7 @@ export function StepsPanel({ plan, live }: { plan: PlanItem[]; live: boolean }) 
   return (
     <section className="steps" data-testid="steps-panel">
       <h3>
-        {tr('Steps')} <span className="pcount">{done === of ? tr('all done') : tr('{done} of {of} done', { done, of })}</span>
+        {tr('Steps')} <Badge size="sm">{done === of ? tr('all done') : tr('{done} of {of} done', { done, of })}</Badge>
       </h3>
       <StepRows plan={plan} live={live} />
     </section>

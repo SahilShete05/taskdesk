@@ -17,21 +17,23 @@ class SideHideTest {
 
     @Test
     fun readKnownRowsAndDeduplicates() {
-        assertEquals(setOf(SideRow.LATER, SideRow.BOTS), SideHide.read("""["bots","later","bots","inbox"]"""))
+        assertEquals(setOf(SideRow.LATER, SideRow.TODOS), SideHide.read("""["todos","later","todos","inbox"]"""))
+        // A Bots hidden by an older version is ignored: Bots follow Show Bots.
+        assertEquals(setOf(SideRow.LATER), SideHide.read("""["bots","later"]"""))
     }
 
     @Test
     fun setAndEncodeRoundTrip() {
-        val a = SideHide.set(emptySet(), SideRow.BOTS, hide = true)
-        assertFalse(SideHide.isShown(a, SideRow.BOTS))
+        val a = SideHide.set(emptySet(), SideRow.SCHEDULED, hide = true)
+        assertFalse(SideHide.isShown(a, SideRow.SCHEDULED))
         assertTrue(SideHide.isShown(a, SideRow.TODOS))
 
         val b = SideHide.set(a, SideRow.LATER, hide = true)
-        assertEquals("""["later","bots"]""", SideHide.encode(b))
-        assertEquals(setOf(SideRow.LATER, SideRow.BOTS), SideHide.read(SideHide.encode(b)))
+        assertEquals("""["later","scheduled"]""", SideHide.encode(b))
+        assertEquals(setOf(SideRow.LATER, SideRow.SCHEDULED), SideHide.read(SideHide.encode(b)))
 
-        val c = SideHide.set(b, SideRow.BOTS, hide = false)
+        val c = SideHide.set(b, SideRow.SCHEDULED, hide = false)
         assertEquals("""["later"]""", SideHide.encode(c))
-        assertTrue(SideHide.isShown(c, SideRow.BOTS))
+        assertTrue(SideHide.isShown(c, SideRow.SCHEDULED))
     }
 }

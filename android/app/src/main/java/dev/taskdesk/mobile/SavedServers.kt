@@ -179,6 +179,25 @@ object ServerFiles {
         d.deleteRecursively()
     }
 
+    /** A reply failed after switching away: put it in that server's saved drafts, never the live ones. */
+    fun restoreReply(ctx: Context, id: String, taskId: String, text: String) {
+        val f = File(dir(ctx, id), "prefs-drafts.json")
+        // Removing a server also removes its drafts. A late reply must not recreate them.
+        if (!f.isFile) return
+        val saved = json.parseToJsonElement(f.readText()).jsonObject.toMutableMap()
+        fun string(key: String) = (saved[key] as? JsonObject)?.get("v")?.jsonPrimitive?.content.orEmpty()
+        val (quote, body) = Quotes.split(text)
+        val key = "draft.$taskId"
+        val merged = Drafts.merge(if (quote != null) body.trim() else text, string(key))
+        if (merged.isNotEmpty()) saved.putAll(encode(mapOf(key to merged)))
+        val quoteKey = "quote.$taskId"
+        if (quote != null && string(quoteKey).isEmpty()) {
+            val value = json.encodeToString(Drafts.SavedQuote.serializer(), Drafts.SavedQuote(quote.who, quote.excerpt))
+            saved.putAll(encode(mapOf(quoteKey to value)))
+        }
+        f.writeText(JsonObject(saved).toString())
+    }
+
     /** What the current server left in the usual places goes (the demo's, or a removed server's). */
     fun clearLive(ctx: Context) {
         for (s in spots) live(ctx, s).deleteRecursively()

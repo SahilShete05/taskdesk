@@ -17,6 +17,26 @@ import kotlin.math.roundToLong
 /** The AI cost page's words and numbers, the same rules as web/Usage.tsx (and the iPhone's UsageReport.swift). */
 object UsageRules {
     val VENDOR_NAME = mapOf("claude" to "Anthropic", "openai" to "OpenAI", "google" to "Google")
+    /** The vendor of a provider kind's plans (web `VENDOR_OF`). */
+    val VENDOR_OF = mapOf("claude" to "claude", "codex" to "openai", "antigravity" to "google")
+    /** The row of a vendor whose plans are still being read and that has no row yet (web `VENDOR_ROW`). */
+    val VENDOR_ROW = mapOf("claude" to ("claude" to "Claude"), "openai" to ("codex" to "OpenAI Codex"), "google" to ("antigravity" to "Google Antigravity"))
+
+    /** The vendors whose plans are still being read, in Actual cost (List price needs no plans): until they are in, their
+     *  rows, the totals and everything split by what was paid show as loading instead of numbers without them. */
+    fun waiting(s: UsageSummary, actual: Boolean): Set<String> = when {
+        !actual -> emptySet()
+        // Older servers only flag the whole lookup. Mask costs, but add no speculative provider rows.
+        s.plansPending && s.plansLoading.isEmpty() -> VENDOR_ROW.keys
+        else -> s.plansLoading.toSet()
+    }
+
+    /** A provider row whose cost is not known yet. */
+    fun loading(pv: UsageSummary.Provider, waiting: Set<String>): Boolean = VENDOR_OF[pv.kind]?.let { it in waiting } ?: false
+
+    /** The vendors still being read that have no row yet: a loading row each (kind, label), in the vendors' order. */
+    fun loadingRows(s: UsageSummary, waiting: Set<String>): List<Pair<String, String>> =
+        listOf("claude", "openai", "google").filter { v -> v in s.plansLoading && v in waiting && s.providers.none { VENDOR_OF[it.kind] == v } }.mapNotNull { VENDOR_ROW[it] }
     /** How many tasks show before "Show more". */
     const val TASKS_FIRST = 5
 
@@ -49,7 +69,8 @@ object UsageRules {
     /** What may be wrong with the plan prices (web `planNotes`): a vendor's page that can't be read, an old price list,
      *  Claude accounts without a known plan. Empty when all is well: then the page shows no note. */
     fun planNotes(s: UsageSummary): List<String> {
-        val used = s.fees.map { it.vendor ?: "claude" }.distinct()
+        val loading = waiting(s, actual = true)
+        val used = s.fees.map { it.vendor ?: "claude" }.distinct().filter { it !in loading }
         val notes = used.filter { s.plans[it]?.error != null }.map { v ->
             tr("Plan prices can't be read from {source} right now ({error}). {vendor} subscriptions don't count until an update fixes it.", "source" to (s.plans[v]?.source ?: v), "error" to s.plans[v]?.error, "vendor" to (VENDOR_NAME[v] ?: v))
         }.toMutableList()
@@ -58,7 +79,7 @@ object UsageRules {
             val at = p.fetched ?: continue
             notes += tr("Prices from {date}, the pricing page could not be read ({source}). {vendor} subscriptions count at the last known prices.", "date" to dateText(at), "source" to p.source, "vendor" to (VENDOR_NAME[v] ?: v))
         }
-        if (planUnknown(s, "claude")) notes += if (s.feesEditable) tr("Anthropic doesn't tell Taskdesk the plan of some Claude accounts. Pick it for each, so the page knows what you pay.")
+        if ("claude" !in loading && planUnknown(s, "claude")) notes += if (s.feesEditable) tr("Anthropic doesn't tell Taskdesk the plan of some Claude accounts. Pick it for each, so the page knows what you pay.")
         else tr("Anthropic doesn't tell Taskdesk the plan of some Claude accounts. An admin can pick it here.")
         return notes
     }

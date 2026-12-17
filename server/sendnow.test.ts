@@ -294,3 +294,20 @@ test("a teammate's slash command in the owner's idle task goes in as their text,
     stop(t.id);
   }
 });
+
+test('send now on an orphaned queued row while a turn is running delivers it immediately instead of failing', async () => {
+  const t = newTask();
+  const unit = unitForTask(t.id);
+  try {
+    void send(t.id, 'start', 'continue', 'person', undefined, { person: 'sam' });
+    await until('first step runs', () => events(unit, 0).includes('tool-start'));
+    // Simulate a stale/orphaned `queued: true` user event that is not in run.inbox or Task.unread.
+    const orphan = store.addEvent(t.id, { kind: 'user', text: 'orphaned follow-up', by: 'person', mode: 'continue', person: 'sam', queued: true });
+    await sendNow(t.id, orphan.id);
+    await until('next session reads orphaned message', () => reads(unit, 1).length > 0);
+    assert.match(reads(unit, 1)[0], /stopped your current step to send this now.* orphaned follow-up$/);
+    await until('orphaned message loses queued mark', () => userEv(t.id, 'orphaned follow-up').queued === false);
+  } finally {
+    stop(t.id);
+  }
+});

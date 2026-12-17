@@ -5,10 +5,23 @@
     { "text": "[Taskdesk Inbox: a round of 10 conversations with new messages.] Work through each as your instructions say (read, sort, summary, a draft where it makes sense), then one line each here.", "summary": "A round of 10 conversations with new messages." },
     { "text": "[Taskdesk Inbox: Alice asks for a draft in thread t1 \"Invoice\" (Email · alice@example.com).] Read it, research what the answer needs and write the reply draft.", "summary": "Alice asks for a draft in thread t1 \"Invoice\" (Email · alice@example.com)." },
     { "text": "[Taskdesk: a scheduled run of the chat \"Alerts\". This is a fresh, short session: you get only this run's prompt, not the chat's earlier messages.]\n\nCheck the morning status report and post any failures.", "summary": "Check the morning status report and post any failures." },
+    { "text": "[Taskdesk: a scheduled run of the chat \"Alerts\". This is a fresh, short session: you get only this run's prompt, not the chat's earlier messages.]", "summary": "A scheduled run of the chat \"Alerts\"." },
+    { "text": "[Taskdesk Inbox: new automatic message in thread t1 \"Invoice\" (Email · alice@example.com).] Sort it by the sorting rules in your instructions.", "summary": "New automatic message in thread t1 \"Invoice\" (Email · alice@example.com)." },
     { "text": "[Taskdesk care: a scheduled job of this chat just failed. Repair it now, by yourself.]\n\nWhat failed (run-failed): timeout while fetching feed.", "summary": "What failed (run-failed): timeout while fetching feed." },
     { "text": "[Taskdesk Inbox: ]\nDo it", "summary": "Do it" },
     { "text": "[Taskdesk Inbox: ]", "summary": "[Taskdesk Inbox: ]" },
     { "text": "[Note] Something else", "summary": "[Note] Something else" },
+    { "text": "", "summary": "" }
+  ],
+  "errorCases": [
+    { "text": "Request failed for https://staging-eu-central-1.example.com/organizations/demo/deployments/dep_123?tab=logs — upstream returned HTTP 504 Gateway Timeout after 30000ms (SUPERLONGTOKEN)", "summary": "Request failed" },
+    { "text": "Failed to fetch https://api.example.com/v1/items: 503 Service Unavailable", "summary": "Failed to fetch" },
+    { "text": "Request failed: upstream returned HTTP 504 Gateway Timeout after 30000ms", "summary": "Request failed" },
+    { "text": "API Error: 529 Overloaded {\"type\":\"error\",\"message\":\"Overloaded right now\"}", "summary": "API Error: 529 Overloaded" },
+    { "text": "Connection lost — upstream closed the socket unexpectedly after 30000ms", "summary": "Connection lost" },
+    { "text": "Could not reach staging webhook endpoint (502 Bad Gateway).", "summary": "Could not reach staging webhook endpoint (502 Bad Gateway)." },
+    { "text": "TypeError: Cannot read properties of undefined\n    at foo (bar.ts:12)", "summary": "TypeError: Cannot read properties of undefined" },
+    { "text": "https://example.com/foo failed", "summary": "https://example.com/foo failed" },
     { "text": "", "summary": "" }
   ]
 }

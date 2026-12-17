@@ -29,8 +29,9 @@ function get(port: number, p: string): Promise<{ status?: number; body?: string;
 
 test('GET /api/sounds/:id: a sound file that cannot be read ends only that request, the server keeps answering', async () => {
   const wav = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE'), Buffer.alloc(200)]);
+  const badWav = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE'), Buffer.alloc(200, 1)]);
   const good = addSound(wav, 'good.wav', 'alice', data);
-  const bad = addSound(wav, 'bad.wav', 'alice', data);
+  const bad = addSound(badWav, 'bad.wav', 'alice', data);
   // The stored file turns into a directory: the read stream fails with EISDIR after the headers went out.
   const file = path.join(data, 'sounds', `${bad.id}.bin`);
   fs.rmSync(file);

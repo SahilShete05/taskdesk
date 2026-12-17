@@ -91,3 +91,18 @@ test("in a team task another person's message is not the echo of mine", () => {
   assert.ok(!isEcho(user('b', 'finished text', { person: 'bob' }), dictated), "a teammate's text is not my dictated message");
   assert.ok(!isEcho(user('b', '', { person: 'bob', voice: { id: 'bobs', seconds: 4, state: 'done' } }), dictated), "a teammate's voice message is not my dictated message");
 });
+
+test('an older page of the chat (scrolling up, ⌘F, a quote) does not settle a message sent after it', () => {
+  // Loaded when the messages were sent: two of the agent's steps. The older page brings earlier messages of mine that
+  // were never in `seen`: the same text, and a voice message.
+  const step = (id: string, at: number): ChatEvent => ({ id, at, kind: 'assistant', text: 'step' });
+  const loaded = [step('a', 100), step('b', 200)];
+  const older = [user('old', 'continue', { at: 50 }), user('old-voice', 'check the logs', { at: 60, voice: { id: 'v-old', seconds: 4, state: 'done' } })];
+  const text = local('continue', 'failed', 300, ['a', 'b']);
+  const voice: PendingMsg = { ...text, ev: { ...text.ev, id: 'local-voice', text: '', voice: { id: 'v-new', seconds: 12, state: 'pending' } } };
+  assert.equal(settle([text, voice], loaded, 400, null, true).length, 2, 'not sent with only the newest page');
+  assert.deepEqual(settle([text, voice], [...older, ...loaded], 400, null, true).map((m) => m.ev.id), [text.ev.id, voice.ev.id], 'both stay "Not sent" with Retry after the older page');
+  // The service's copies, added after the send, still settle them, also when the service's clock is behind this device's.
+  const copies = [user('new', 'continue', { at: 250 }), user('new-voice', 'please check', { at: 260, voice: { id: 'v-new', seconds: 12, state: 'done' } })];
+  assert.deepEqual(settle([text, voice], [...older, ...loaded, ...copies], 400, null, true), []);
+});

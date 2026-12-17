@@ -26,6 +26,23 @@ test('the demo starts with exactly the sample tasks, to-dos and issues of web/de
   for (const id of Object.keys(data.events)) assert.ok(data.tasks.some((t) => t.id === id), `events of a task that is not there: ${id}`);
 });
 
+test('a sample chat’s messages get real times: recent, in the file’s order, the last one at the task’s own time', () => {
+  const s = seed(NOW);
+  for (const [id, raw] of Object.entries(data.events as Record<string, { id: string; at: number }[]>)) {
+    const task = s.tasks.find((t) => t.id === id)!;
+    const list = get(s, `/api/tasks/${id}/events`) as { id: string; at: number }[];
+    assert.deepEqual(list.map((e) => e.id), raw.map((e) => e.id), id);
+    assert.equal(list.at(-1)!.at, task.updatedAt, id);
+    list.forEach((e, i) => {
+      // Never the file's own number (1, 2, 5), which reads as a time in 1970.
+      assert.ok(e.at > NOW - 7 * 86_400_000 && e.at <= task.updatedAt, `${id} ${e.id}: ${e.at}`);
+      if (i > 0) assert.equal(Math.sign(e.at - list[i - 1].at), Math.sign(raw[i].at - raw[i - 1].at), `${id} ${e.id}`);
+    });
+  }
+  // The file itself stays as it is: the phone apps read the same one.
+  assert.equal(data.events.t1[0].at, 1);
+});
+
 test('relative times become absolute, and none of the file’s own keys reach an answer', () => {
   const s = seed(NOW);
   const answers = JSON.stringify([get(s, '/api/tasks'), get(s, '/api/todos'), get(s, '/api/issues')]);

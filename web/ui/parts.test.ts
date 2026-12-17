@@ -88,6 +88,15 @@ test("parts spec: Count, StatusMark, icon sizes and icon buttons are the web's",
   const c = rule(".count");
   assert.equal(px(c, "height"), spec.count.height);
   assert.equal(px(c, "min-width"), spec.count.minWidth);
+  const compact = rule(".count.count-compact");
+  assert.equal(px(compact, "height"), spec.count.compactHeight);
+  assert.equal(px(compact, "min-width"), spec.count.compactHeight);
+  const step = rule(".count.count-step");
+  assert.equal(px(step, "height"), spec.count.stepHeight);
+  assert.equal(px(step, "min-width"), spec.count.stepHeight);
+  assert.match(c, /letter-spacing: normal/);
+  assert.match(c, /font-variant-numeric: tabular-nums/);
+  assert.match(rule(".count-value"), /text-box: trim-both cap alphabetic/);
   assert.match(c, /border-radius: var\(--radius-full\)/); // a pill: round at its 16 px height (spec.count.radius)
   assert.equal(tokenOf(c, "background"), spec.count.tones.neutral.fill);
   assert.equal(tokenOf(c, "color"), spec.count.tones.neutral.text);

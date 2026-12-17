@@ -198,6 +198,42 @@ test('summarize: a Google account the kit keeps is broken when signed out, with 
   );
 });
 
+test('summarize: an open Microsoft 365 connector uses codeLogin and reports needs-login when signed out', () => {
+  const s = L.summarize(
+    {
+      person: 'alice',
+      port: 7391,
+      connectors: [
+        { name: 'ms365-new', kind: 'local', email: 'a@outlook.example', codeLogin: true, signedIn: false },
+        { name: 'ms365-ok', kind: 'local', email: 'b@outlook.example', codeLogin: true, signedIn: true },
+        { name: 'ms365-locked', kind: 'local', email: 'c@outlook.example', codeLogin: true, signedIn: true, locked: true },
+        { name: 'ms365-noemail', kind: 'local', codeLogin: true, signedIn: false },
+      ],
+    },
+    [],
+  );
+  const by = Object.fromEntries(s.connectors.map((c) => [c.name, c]));
+  assert.equal(by['ms365-new'].state, 'needs-login');
+  assert.equal(by['ms365-new'].codeLogin, true);
+  assert.equal(by['ms365-new'].canLogin, false);
+  assert.equal(by['ms365-new'].group, 'account');
+  assert.equal(by['ms365-ok'].state, 'ok');
+  assert.equal(by['ms365-ok'].codeLogin, true);
+  assert.equal(by['ms365-ok'].canLogin, false);
+  assert.equal(by['ms365-locked'].state, 'needs-login');
+  assert.equal(by['ms365-locked'].codeLogin, true);
+  assert.equal(by['ms365-locked'].canLogin, false, 'locked ms365 still signs in with a device code, never the Google flow');
+  assert.equal(by['ms365-noemail'].group, 'account');
+  assert.deepEqual(
+    s.broken.map((b) => [b.id, b.reason]),
+    [
+      ['connector:ms365-locked', 'Sign in again: no linked device opens its sign-in'],
+      ['connector:ms365-new', 'Not signed in'],
+      ['connector:ms365-noemail', 'Not signed in'],
+    ],
+  );
+});
+
 test('a newly broken login also goes to WhatsApp once, with where to fix it', async () => {
   const lines: string[] = [];
   const g = { person: 'carol', port: 7391, connectors: [{ name: 'google-work', kind: 'local', email: 'c@work.example', loginable: true, signedIn: false, maxAgeDays: 7, expiresAt: '2026-01-01T00:00:00.000Z' }] };

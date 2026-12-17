@@ -62,27 +62,6 @@ object ModelRows {
         return cur?.id ?: providers.firstOrNull()?.id ?: FAV
     }
 
-    /** How well a model matches a search: lower is better, null = no match (web `score`). */
-    fun score(words: List<String>, fields: List<String>, fav: Boolean): Int? {
-        var total = 0
-        val all = fields.joinToString(" ").lowercase()
-        for (w in words) {
-            var best: Int? = null
-            fields.forEachIndexed { i, f ->
-                val s = f.lowercase()
-                val at = s.indexOf(w)
-                if (at < 0) return@forEachIndexed
-                val before = if (at > 0) s[at - 1] else null
-                val v = (if (s == w) 0 else if (at == 0) 10 else if (before != null && (before.isWhitespace() || before in "-_./:")) 20 else 30) + i * 2
-                if (best == null || v < best!!) best = v
-            }
-            if (best == null && !all.contains(w)) return null
-            total += best ?: 40
-        }
-        if (fields.firstOrNull()?.lowercase() == words.joinToString(" ")) total -= 1000
-        return total - (if (fav) 24 else 0)
-    }
-
     private val TYPED = Regex("^[A-Za-z0-9_.:/@-]+$")
 
     fun rows(models: List<Model>, providers: List<Provider>, favs: List<Pick>, recents: List<Pick> = emptyList(), tab: String, q: String, open: Set<String>, auto: Boolean, current: Pick): List<Row> {
@@ -98,16 +77,15 @@ object ModelRows {
             val d = m.isDefault == true || (m.id.isEmpty() && m.provider in defaults)
             return Row("model", m.provider, m.id, if (m.label.isNullOrEmpty()) m.id else m.label, isDefault = if (d) true else null)
         }
-        val needle = q.trim().lowercase()
-        if (needle.isNotEmpty()) {
-            val words = needle.split(Regex("\\s+"))
+        if (SearchMatch.terms(q).isNotEmpty()) {
             fun name(id: String) = providers.firstOrNull { it.id == id }?.name ?: id
-            val hits = list.withIndex()
-                .mapNotNull { (i, m) -> score(words, listOf(m.label ?: "", m.id, name(m.provider), kindOf(m.provider) ?: ""), isFav(m.provider, m.id))?.let { Triple(m, i, it) } }
-                .sortedWith(compareBy({ it.third }, { it.second }))
+            val hits = list.mapNotNull { m ->
+                SearchMatch.score(listOf(m.label ?: "", m.id, name(m.provider), kindOf(m.provider), m.provider), q)?.let { m to it }
+            }
+                .sortedWith(compareBy({ it.second }, { !isFav(it.first.provider, it.first.id) }))
                 .take(60)
                 .map { row(it.first) }
-            val autoRow = if (auto && "automatic auto".contains(needle)) listOf(AUTO) else emptyList()
+            val autoRow = if (auto && SearchMatch.matches(listOf(tr("Automatic"), "automatic", "auto"), q)) listOf(AUTO) else emptyList()
             // A typed id the lists do not have: on the provider in view (or the current model's), never Claude.
             val target = if (tab != FAV && tab != "claude") tab else if (current.provider != "claude" && current.provider in ids) current.provider else null
             val raw = q.trim()

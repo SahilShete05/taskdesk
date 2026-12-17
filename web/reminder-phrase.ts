@@ -76,6 +76,9 @@ function readClock(s: string) {
   };
 }
 
+const NEXT_WORDS = new Set(['next', 'nächste', 'nächsten', 'nächstes', 'nächster']);
+const THIS_WORDS = new Set(['this', 'diese', 'diesen', 'dieses']);
+
 function parseDay(s: string): NamedDay | null {
   const words = s.split(' ');
   const take = (n: number) => words.slice(n).join(' ');
@@ -83,12 +86,15 @@ function parseDay(s: string): NamedDay | null {
   if (w0 === 'today' || w0 === 'heute') return { day: { kind: 'offset', days: 0 }, rest: take(1) };
   if (/^(tomorrow|tmrw|tmr|tom|morgen)$/.test(w0)) return { day: { kind: 'offset', days: 1 }, rest: take(1) };
   if (w0 === 'übermorgen' || (w0 === 'day' && w1 === 'after' && w2 === 'tomorrow')) return { day: { kind: 'offset', days: 2 }, rest: take(w0 === 'day' ? 3 : 1) };
-  const isNext = w0 === 'next' || w0 === 'this' || w0 === 'nächsten' || w0 === 'nächste';
+  // German "next" and "this" change with the noun: nächste Woche, nächsten Montag, nächstes Wochenende, nächster Monat;
+  // diese Woche, diesen Montag, dieses Wochenende.
+  const isThis = THIS_WORDS.has(w0);
+  const isNext = isThis || NEXT_WORDS.has(w0);
   const word = isNext ? w1 : w0;
   const used = isNext ? 2 : 1;
   if (word === 'week' || word === 'woche') return isNext ? { day: { kind: 'weekday', weekday: 1 }, rest: take(used) } : null;
   if (word === 'weekend' || word === 'wochenende' || (word === 'the' && w1 === 'weekend'))
-    return { day: { kind: 'weekend', ...(isNext && w0 !== 'this' ? { next: true } : {}) }, rest: take(word === 'the' ? 2 : used) };
+    return { day: { kind: 'weekend', ...(isNext && !isThis ? { next: true } : {}) }, rest: take(word === 'the' ? 2 : used) };
   if (word === 'month' || word === 'monat') {
     if (!isNext) return null;
     return { day: { kind: 'month', months: 1, first: true }, rest: take(used) };

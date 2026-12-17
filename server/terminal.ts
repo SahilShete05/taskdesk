@@ -24,6 +24,8 @@ type Term = {
   byPerson: boolean;
   proc: pty.IPty;
   buffer: string;
+  // Only for a terminal newly opened by the phone, never a web or provider sign-in terminal.
+  phone?: { token: string; secret: boolean; hide: boolean };
   exitCode: number | null;
   sockets: Set<WebSocket>;
   /** Runs out while no client is attached: then the terminal is killed. */
@@ -81,6 +83,8 @@ export function openTerminal(opts: {
   const term: Term = { id, taskId: opts.taskId ?? null, person: person?.id ?? null, unit, byPerson: opts.person === true, proc, buffer: '', exitCode: null, sockets: new Set(), idle: null, onExit: opts.onExit };
   if (opts.command) term.buffer = `\x1b[2m$ ${opts.command}\x1b[0m\r\n`;
   proc.onData((d) => {
+    // After typing a secret, even an echoing program must not put it in scrollback or the command result.
+    if (term.phone?.hide) return;
     term.buffer = (term.buffer + d).slice(-MAX_BUFFER);
     for (const s of term.sockets) s.send(JSON.stringify({ type: 'data', data: d }));
   });
@@ -113,7 +117,7 @@ export function clampResize(cols: unknown, rows: unknown): { cols: number; rows:
 
 export function attachTerminal(id: string, ws: WebSocket) {
   const term = terms.get(id);
-  if (!term) {
+  if (!term || term.phone) {
     ws.send(JSON.stringify({ type: 'data', data: '\x1b[2m[terminal not found]\x1b[0m\r\n' }));
     ws.close();
     return;
@@ -142,11 +146,35 @@ export function attachTerminal(id: string, ws: WebSocket) {
   });
 }
 
+/** Open a phone session. The token stays in request bodies, never a URL, chat event, or log. */
+export function phoneSession(id: string, secret: boolean) {
+  const term = terms.get(id);
+  if (!term?.byPerson || !term.taskId || term.phone || term.sockets.size) throw new Error('Invalid terminal');
+  term.phone = { token: randomUUID(), secret, hide: false };
+  return { token: term.phone.token, secret };
+}
+
+/** The route checks the current task permissions too. After a handover even a valid key cannot reach the old owner. */
+export function phoneIO(person: string | null, taskId: string, token: unknown, input?: string | null) {
+  if (typeof token !== 'string' || !token) return null;
+  const term = [...terms.values()].find(t => t.taskId === taskId && t.person === person && t.phone?.token === token);
+  if (!term?.phone) return null;
+  armIdle(term);
+  if (input === undefined) return { output: plainTail(term.buffer, 32000), exitCode: term.exitCode };
+  if (input === null) killTerminal(term.id);
+  else {
+    if (term.exitCode !== null) return null;
+    if (term.phone.secret) term.phone.hide = true;
+    term.proc.write(input);
+  }
+  return { ok: true };
+}
+
 /** A terminal's output so far and whether it ended, for a reader without a WebSocket (the phone app's GitHub sign-in,
  *  routes/setup.ts; the caller checks `canAttachTerminal` first). null: no such terminal. */
 export function terminalOutput(id: string): { output: string; exitCode: number | null } | null {
   const term = terms.get(id);
-  if (!term) return null;
+  if (!term || term.phone) return null;
   return { output: term.buffer, exitCode: term.exitCode };
 }
 
@@ -154,7 +182,7 @@ export function terminalOutput(id: string): { output: string; exitCode: number |
  *  Google shows, routes/accounts.ts; the caller checks who may). false: no such terminal, or it ended. */
 export function writeTerminal(id: string, data: string): boolean {
   const term = terms.get(id);
-  if (!term || term.exitCode !== null) return false;
+  if (!term || term.phone || term.exitCode !== null) return false;
   term.proc.write(data);
   return true;
 }
@@ -189,7 +217,7 @@ onChange((msg) => {
 });
 
 /** A terminal's output so far (with colour codes), for a flow that reads a code from it (movedsignin.ts); null when gone. */
-export const terminalBuffer = (id: string): string | null => terms.get(id)?.buffer ?? null;
+export const terminalBuffer = (id: string): string | null => terms.get(id)?.phone ? null : terms.get(id)?.buffer ?? null;
 
 /** Multiplayer: who a terminal runs as. The task's owner (also when a teammate opens it), else the person in scope. */
 function terminalPerson(taskId?: string): Person {

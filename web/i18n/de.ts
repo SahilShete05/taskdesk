@@ -270,6 +270,8 @@ export const DE_CORE: Record<string, string> = {
   'nothing new': 'nichts Neues',
   'reported': 'berichtet',
   'not run yet': 'noch nicht gelaufen',
+  'Waiting for its next run': 'Wartet auf den nächsten Lauf',
+  'Chat: {name}': 'Chat: {name}',
   'Run now · R': 'Jetzt ausführen · R',
   'Run now': 'Jetzt ausführen',
   'Resume · P': 'Fortsetzen · P',

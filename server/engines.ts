@@ -36,13 +36,13 @@ export type EngineCaps = {
 
 export const ENGINES: Record<Engine, EngineCaps> = {
   claude: { label: 'Claude Code', rewind: true, forkSession: true, compact: true, liveMessages: true, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
-  codex: { label: 'OpenAI Codex', rewind: true, forkSession: true, compact: true, liveMessages: false, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
-  antigravity: { label: 'Google Antigravity', rewind: true, forkSession: false, compact: true, liveMessages: false, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
+  codex: { label: 'OpenAI Codex', rewind: true, forkSession: true, compact: true, liveMessages: true, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
+  antigravity: { label: 'Google Antigravity', rewind: true, forkSession: false, compact: true, liveMessages: true, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
   // Any ACP agent: one process per turn as the owner (the wrapper's acp-<id> mode), the session resumed or loaded when
   // the agent can. Manual compaction summarizes into a fresh session; rewind resets to the conversation before that message.
   acp: { label: 'ACP agent', rewind: true, forkSession: false, compact: true, liveMessages: false, incognito: true, elsewhere: true, ssh: true, sharedServer: true, contextSize: true },
   // Runs in the service's own process: its tools run as the service user, so not on a shared server (no run-as yet).
-  loop: { label: 'Taskdesk agent', rewind: true, forkSession: true, compact: true, liveMessages: false, incognito: false, elsewhere: false, ssh: false, sharedServer: false, contextSize: true },
+  loop: { label: 'Taskdesk agent', rewind: true, forkSession: true, compact: true, liveMessages: true, incognito: false, elsewhere: false, ssh: false, sharedServer: false, contextSize: true },
 };
 
 /** What an engine that runs on the person's own computer (`elsewhere`) starts there through the computer channel, and

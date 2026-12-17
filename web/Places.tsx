@@ -10,7 +10,7 @@ import { amAdmin } from './team.ts';
 import { here, hubLabel, isServerMode, theHub } from './mode.ts';
 import { CloseButton, Surface } from './surface.tsx';
 import { RowMenu, type Item } from './RowMenu.tsx';
-import { Notice, Badge, Button, Kbd, SkeletonRows } from "./ui.tsx";
+import { Notice, Button, Kbd, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { inOverlay } from "./typing.ts";
@@ -31,19 +31,15 @@ export function placeSub(p: Place): string {
   return parts.join(' · ');
 }
 
-/** The last list, so a screen that opens again (New task) shows its place pill at once, then refreshes. */
-let lastPlaces: Place[] | null = null;
 export function usePlaces(open = true) {
-  const [places, setPlacesState] = useState<Place[] | null>(lastPlaces);
-  const setPlaces = (next: Place[] | null | ((l: Place[] | null) => Place[] | null)) =>
-    setPlacesState((l) => (lastPlaces = typeof next === 'function' ? next(l) : next));
+  const [places, setPlaces] = useState<Place[] | null>(null);
   const load = (fresh = false) =>
     api
       .places(fresh)
       .then(setPlaces)
-      .catch(() => setPlacesState((p) => p ?? []));
+      .catch(() => setPlaces((p) => p ?? []));
   useEffect(() => {
-    if (open) void load();
+    if (open) void load(true);
   }, [open]);
   return { places, reload: load, setPlaces };
 }
@@ -294,18 +290,63 @@ export function PlacesDialog({ task, onClose, onDone, title, startAdding = false
                   >
                     <div className="mrow-main">
                       {p?.id === AUTO ? <span className="svc auto" /> : <span className={`svc ${ok ? '' : 'bad'}`} />}
-                      <span className="mrow-name">{serverText(e.name)}</span>
-                      {p && p.id === current && <Badge tone="now">{task ? tr('This chat') : tr('New chats')}</Badge>}
-                      {p && task && p.default && p.id !== current && <Badge>{tr("New chats")}</Badge>}
-                      {p && !p.status.ok && <Badge tone="bad">{tr("Not reachable")}</Badge>}
-                      {p && group === 'devices' && p.status.ok && <Badge>{tr("Runs agents")}</Badge>}
-                      <span className="mrow-fill" />
-                      <span className="mrow-usage">{p ? (p.id === AUTO ? tr('Picks per chat') : p.status.ok ? `${tr('{n} GB free', { n: gb(p.status.memAvailableMb) })} · ${p.tasks === 1 ? tr('1 chat') : tr('{n} chats', { n: p.tasks })}` : '') : d?.online ? tr('Online') : seen || tr('Offline')}</span>
-                      <span onClick={(ev) => ev.stopPropagation()}>
+                      {/* The name; under it only what is wrong (not reachable, red) or since when a device is away. */}
+                      <span className="icol-who">
+                        <span className="mrow-name">{serverText(e.name)}</span>
+                        {p && !p.status.ok ? (
+                          <span className="icol-sub bad" data-tip={p.status.error}>
+                            {tr('Not reachable')}
+                          </span>
+                        ) : !p && d && !d.online ? (
+                          <span className="icol-sub">{seen || tr('Offline')}</span>
+                        ) : null}
+                      </span>
+                      {/* Fixed columns: this chat runs here, new chats start here, runs agents (icons); free memory and
+                          running chats (small numbers). The tooltip says each. */}
+                      <span className="icol-cells">
+                        {task && (
+                          <span className={`icol ${p && p.id === current ? 'now' : ''}`} {...(p && p.id === current ? { 'data-tip': tr('This chat runs here'), role: 'img', 'aria-label': tr('This chat') } : {})}>
+                            {p && p.id === current && <I.check />}
+                          </span>
+                        )}
+                        {(() => {
+                          const starts = !!p && (task ? p.default : p.id === current);
+                          return (
+                            <span className={`icol ${starts ? 'now' : ''}`} {...(starts ? { 'data-tip': tr('New chats start here'), role: 'img', 'aria-label': tr('New chats') } : {})}>
+                              {starts && <I.plus />}
+                            </span>
+                          );
+                        })()}
+                        {grouped && (
+                          <span className="icol" {...(p && group === 'devices' && p.status.ok ? { 'data-tip': tr('Runs agents'), role: 'img', 'aria-label': tr('Runs agents') } : {})}>
+                            {p && group === 'devices' && p.status.ok && <I.play />}
+                          </span>
+                        )}
+                        {p?.id === AUTO ? (
+                          <span className="icol-num" data-tip={tr('Picks per chat')}>
+                            <I.sparkle />
+                          </span>
+                        ) : p && p.status.ok && typeof p.status.memAvailableMb === 'number' ? (
+                          <span className="icol-num" data-tip={tr('{n} GB free', { n: gb(p.status.memAvailableMb) })}>
+                            <I.memory />
+                            {tr('{n} GB', { n: Math.round(p.status.memAvailableMb / 1024) })}
+                          </span>
+                        ) : (
+                          <span className="icol-num" />
+                        )}
+                        {p && p.id !== AUTO && p.status.ok ? (
+                          <span className="icol-num" data-tip={p.tasks === 1 ? tr('1 chat') : tr('{n} chats', { n: p.tasks })}>
+                            <I.message />
+                            {p.tasks}
+                          </span>
+                        ) : (
+                          <span className="icol-num" />
+                        )}
+                      </span>
+                      <span className="icol" onClick={(ev) => ev.stopPropagation()}>
                         <RowMenu label={e.name} items={items} />
                       </span>
                     </div>
-                    {p && !p.status.ok && p.status.error && <div className="mrow-note bad">{p.status.error}</div>}
                   </div>
                 );
               })}

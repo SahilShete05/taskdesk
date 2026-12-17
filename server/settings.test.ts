@@ -137,6 +137,12 @@ test("keybindingsOf keeps only well-formed keys of the person (Settings › Keyb
   assert.deepEqual(keybindingsOf(["task.archive"]), {});
 });
 
+test("a person's own key for Preview stays after the rename to Local browser", async () => {
+  const { keybindingsOf } = await import("./settings.ts");
+  assert.deepEqual(keybindingsOf({ "task.preview": "⌥V", "task.preview-back": "" }), { "task.local-browser": "⌥V", "task.local-browser-back": "" });
+  assert.deepEqual(keybindingsOf({ "task.local-browser": "⌥L", "task.preview": "⌥V" }), { "task.local-browser": "⌥L" }, "a newer choice wins");
+});
+
 test("botsShown reads the person's own Show Bots, not the one of the scope it runs in", () => {
   delete process.env.TASKDESK_BOTS;
   settings.saveSettings({ bots: false }, 'ana');

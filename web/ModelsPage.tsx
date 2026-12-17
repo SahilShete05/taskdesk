@@ -149,8 +149,8 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
   const [stubs, setStubs] = useState<ProviderStub[] | null>(() =>
     cached.loaded ? cached.providers.map((p) => ({ id: p.id, kind: p.kind, name: p.name, ...(p.agent ? { agent: p.agent } : {}) })) : null,
   );
-  const [providers, setProviders] = useState<ProviderStatus[]>(() => cached.providers);
-  const [loadedIds, setLoadedIds] = useState<Set<string>>(() => new Set(cached.providers.map((p) => p.id)));
+  const [providers, setProviders] = useState<ProviderStatus[]>([]);
+  const [loadedIds, setLoadedIds] = useState<Set<string>>(() => new Set());
   const [preferred, setPreferred] = useState<InUse | null>();
   const [fastSubs, setFastSubs] = useState<string[] | undefined>(undefined);
   const [fastFallback, setFastFallback] = useState<Fallback | undefined>(undefined);
@@ -211,6 +211,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
     const seq = ++loadSeq.current;
     const rev = modelsUseRev();
     setProvidersLoading(true);
+    if (force) setLoadedIds(new Set());
     const modelsReq = api.models().catch(() => null);
     api
       .providersFast()
@@ -347,13 +348,13 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
   const claudeRoom = claudeNow?.usage ? roomOf([claudeNow.usage.fiveHour, claudeNow.usage.sevenDay].filter((w): w is NonNullable<typeof w> => !!w)) : null;
   // Claude first among the vendors Automatic does not rank (vendors.ts); the Claude accounts only once there is one (or while loading).
   type Shown = Section & { list: ProviderStatus[]; stubs: ProviderStub[]; loading: boolean };
-  const claudeLoading = accounts === null;
+  const claudeLoading = accountsLoading;
   const unordered: Shown[] = vendorOrder([
     ...(claudeLoading || (accounts ?? []).length > 0
       ? [{ id: 'claude' as const, label: 'Claude', ready: claudeLoading || usable.length > 0, list: [], stubs: [], loading: claudeLoading }]
       : []),
     ...byVendor(otherStubs).map(({ vendor, providers: vStubs }) => {
-      const secLoading = vStubs.some((s) => !loadedIds.has(s.id));
+      const secLoading = providersLoading && vStubs.some((s) => !loadedIds.has(s.id));
       const list = vStubs.map((s) => providerById.get(s.id)).filter((p): p is ProviderStatus => !!p);
       return { id: vendor.id, label: tr(vendor.label), ready: secLoading ? true : list.some((p) => p.ready), list, stubs: vStubs, loading: secLoading };
     }),
@@ -542,7 +543,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         sub={[a.email !== a.name ? a.email : null, a.org, a.plan, a.connectors ? tr('claude.ai connectors') : '', a.cap ? tr('Usage cap ({cap})', { cap: capText(a.cap) }) : ''].filter(Boolean).join(' · ')}
         note={a.problem ?? (a.mayUse && !a.usage && a.hasToken ? tr('not checked yet') : undefined)}
         noteBad={!!a.problem}
-        bars={a.mayUse && !a.problem && a.usage ? <LimitBars wins={claudeWins(a.usage)} noFiveHour={a.usage.noFiveHour} /> : undefined}
+        bars={a.mayUse && !a.problem && a.usage ? <LimitBars checkedAt={a.usage.at} wins={claudeWins(a.usage)} noFiveHour={a.usage.noFiveHour} /> : undefined}
         items={items}
       >
         {capFor === a.id && <CapForm a={a} onCancel={() => setCapFor(null)} onSave={(cap) => saveCap(a, cap)} />}
@@ -726,7 +727,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         }
         note={folded ? undefined : checking ? <Shimmer>{tr('Sign-in complete. Checking your connection…')}</Shimmer> : !p.ready ? <NotReady status={p.status} onSignIn={canSignIn ? () => signIn(p) : undefined} /> : undefined}
         noteBad={!folded && !p.ready && !checking}
-        bars={p.ready && !folded ? <LimitBars wins={providerWins(p.usage)} /> : undefined}
+        bars={p.ready && !folded ? <LimitBars checkedAt={p.checkedAt} wins={providerWins(p.usage)} /> : undefined}
         items={items}
       >
         {!folded && grantForms(p)}

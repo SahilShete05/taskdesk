@@ -100,6 +100,7 @@ struct BellChips: View {
 /// a card with several questions (`more`) shows them as pages with Other and its text field (DockPages).
 struct DockAskCard: View {
     let event: ChatEvent
+    var taskId: String? = nil
     /// Shared server: the owner of a teammate's task ("Needs Alice").
     var owner: String? = nil
     /// The reply box has text: options read "X + note".
@@ -113,6 +114,7 @@ struct DockAskCard: View {
     var remindOption: ((Int) -> Void)? = nil
     /// Runs a command of the card (`card-command`); returns what happened, or throws.
     var run: ((Int) async throws -> String)? = nil
+    var runSecret: ((Int) -> Void)? = nil
     /// Sends the card's form (ask_user `fields`), or all answers of a card with several questions (`more`, MultiAsk.text), as one answer.
     var answer: ((String) -> Void)? = nil
     @State private var picked: [Int] = Picks.demo
@@ -145,7 +147,7 @@ struct DockAskCard: View {
             }
             if let fields = event.fields, !fields.isEmpty, let answer { CardForm(cardId: event.id, fields: fields, send: answer) }
             MediaList(paths: event.mediaPaths)
-            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page) }
+            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page, taskId: taskId) }
             if let a = event.approval { ApprovalButton(approval: a, open: event.answered != true && event.closed == nil) }
             if paged, let answer {
                 DockPages(event: event, send: answer)
@@ -230,7 +232,9 @@ struct DockAskCard: View {
             Button { UIPasteboard.general.string = c.command } label: {
                 Image(systemName: "doc.on.doc").frame(width: 44, height: 44).contentShape(Rectangle())
             }.accessibilityLabel(tr("Copy the command"))
-            if c.secret == true {
+            if c.secret == true, c.where != "mac", let runSecret {
+                Button(tr("Run")) { runSecret(i) }.buttonStyle(.bordered)
+            } else if c.secret == true {
                 Text(tr("Run it on the web")).font(.caption).foregroundStyle(Palette.inkFaint).multilineTextAlignment(.trailing).frame(width: 70)
             } else if let run {
                 Button {

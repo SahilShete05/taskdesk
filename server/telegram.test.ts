@@ -116,6 +116,13 @@ test('Disconnect forgets the token and who may write', () => {
   assert.throws(() => tg.telegramLink(null), /token first/);
 });
 
+test('a second person on the same server cannot connect the same Telegram bot', async () => {
+  await tg.setToken('alice', TOKEN);
+  await assert.rejects(tg.setToken('bob', TOKEN), /connected this Telegram bot already/);
+  assert.equal(tg.telegramStatus('bob').bot, null);
+  tg.telegramUnlink('alice');
+});
+
 test('Telegram HTML: formatting kept, everything else escaped', () => {
   assert.equal(tg.toTelegram('**bold** and `a<b>` & [site](https://example.com)'), '<b>bold</b> and <code>a&lt;b&gt;</code> &amp; <a href="https://example.com">site</a>');
   assert.equal(tg.toTelegram('```js\nif (a < b) {}\n```'), '<pre>if (a &lt; b) {}</pre>');

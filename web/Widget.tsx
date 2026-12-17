@@ -12,7 +12,8 @@ import { ago } from "./md.tsx";
 import { commentsText, embedAspect, fileName, readWidgetMsg, widgetDoc, type Picked, type WidgetComment, type WidgetTheme, type WidgetVersion } from "./widget.ts";
 import { isTyping } from "./typing.ts";
 import { useT } from "./i18n.ts";
-import { Button, IconButton, Select } from "./ui.tsx";
+import { isDark, useIsDark } from "./theme.ts";
+import { Count, Button, IconButton, Select } from "./ui.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "./components/ui/dialog.tsx";
 
@@ -29,7 +30,7 @@ function theme(): WidgetTheme {
     add: v("--add", "#15803d"),
     del: v("--del", "#b42318"),
     font: getComputedStyle(document.body).fontFamily || "system-ui, sans-serif",
-    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    dark: isDark(),
   };
 }
 
@@ -44,7 +45,8 @@ function Frame({ html, id, taskId, fill, picking, onPick, frameRef }: FrameProps
   const own = useRef<HTMLIFrameElement>(null);
   const ref = frameRef ?? own;
   const [height, setHeight] = useState(120);
-  const doc = useMemo(() => widgetDoc(html, id, theme()), [html, id]);
+  const dark = useIsDark();
+  const doc = useMemo(() => widgetDoc(html, id, theme()), [html, id, dark]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickRef = useRef(onPick);
   pickRef.current = onPick;
   useEffect(() => {
@@ -202,7 +204,7 @@ export function FullView({ id: startId, taskId, title, versions, onClose }: { id
             <ol>
               {comments.map((c) => (
                 <li key={c.n}>
-                  <span className="wdg-pin">{c.n}</span>
+                  <Count size="step" className="wdg-pin">{c.n}</Count>
                   <span className="wdg-c-text"><b>{c.label}</b> {c.text}</span>
                   <IconButton size="sm" onClick={() => drop(c.n)} label={tr("Delete")}><I.close /></IconButton>
                 </li>
@@ -270,7 +272,8 @@ export function WidgetCard({ id, taskId, title, html, folded, aspect, at, versio
 export function WidgetThumb({ id, html }: { id: string; html: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.2);
-  const doc = useMemo(() => widgetDoc(html, `${id}-thumb`, theme()), [html, id]);
+  const dark = useIsDark();
+  const doc = useMemo(() => widgetDoc(html, `${id}-thumb`, theme()), [html, id, dark]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = box.current;
     if (!el) return;

@@ -33,6 +33,17 @@ test('chartSvg: columns, a pie, and the file’s text only escaped', () => {
   assert.ok(p.includes('>Q1<') && p.includes('fill="#333333"'), 'legend of the points, a colour each');
 });
 
+test('chartSvg: a doughnut with one value is a ring, not a filled disc', () => {
+  for (const vals of [[5], [5, 0]]) {
+    const svg = chartSvg({ groups: [{ kind: 'doughnut', horizontal: false, grouping: 'standard', hole: 50, series: [{ name: 'D', cats: vals.map((_, i) => `Q${i + 1}`), vals, points: new Map() }] }] }, 4, 3, ['#111111']);
+    const ring = svg.match(/<circle [^>]*stroke="#111111"[^>]*>/)?.[0];
+    assert.ok(ring && /fill="none"/.test(ring) && /stroke-width="[\d.]+"/.test(ring), vals.join());
+    assert.ok(!/<circle [^>]*fill="#111111"/.test(svg), 'no filled disc');
+  }
+  const pie = chartSvg({ groups: [{ kind: 'pie', horizontal: false, grouping: 'standard', series: [{ name: 'P', cats: ['Q1'], vals: [5], points: new Map() }] }] }, 4, 3, ['#111111']);
+  assert.ok(/<circle [^>]*fill="#111111"/.test(pie), 'a pie with one value stays a disc');
+});
+
 test('niceTicks and shortNum', () => {
   assert.deepEqual(niceTicks(0, 182), [0, 50, 100, 150, 200]);
   assert.deepEqual(niceTicks(0, 1), [0, 0.2, 0.4, 0.6, 0.8, 1]);

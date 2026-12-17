@@ -16,13 +16,13 @@ const { getSettings } = await import('./settings.ts');
 const { callApi } = await import('./tools.ts');
 const { LOCAL_CTX } = await import('./ctx.ts');
 
-type View = { smartOrder: boolean; bots: boolean; onlyMine: boolean; sameTask: boolean; quietFyi: boolean; fullContext: boolean; defaultFolder: string | null; routeMode: string; fallback: { by: string; order: string[] }; useMac: string; macTasks: number | null; captchaOnComputer: boolean; memory: string; features: Record<string, boolean>; gitSeen: boolean; inboxUsed: boolean; clipboard: boolean; doneWindow?: string };
+type View = { smartOrder: boolean; bots: boolean; onlyMine: boolean; sameTask: boolean; quietFyi: boolean; fullContext: boolean; agentTodos: string; defaultFolder: string | null; routeMode: string; fallback: { by: string; order: string[] }; useMac: string; macTasks: number | null; captchaOnComputer: boolean; memory: string; features: Record<string, boolean>; gitSeen: boolean; inboxUsed: boolean; clipboard: boolean; doneWindow?: string };
 
 test('GET /api/settings/personal reads the switches with their defaults', async () => {
   const r = await callApi(LOCAL_CTX, 'GET', '/api/settings/personal');
   assert.equal(r.status, 200);
   const { routeMode, fallback, useMac, macTasks, captchaOnComputer, memory, features, gitSeen, inboxUsed, clipboard, ...switches } = r.body as View;
-  assert.deepEqual(switches, { smartOrder: false, bots: true, onlyMine: false, sameTask: false, quietFyi: true, fullContext: false, defaultFolder: null, todoStyle: 'simple', doneWindow: '14d' });
+  assert.deepEqual(switches, { smartOrder: false, bots: true, onlyMine: false, sameTask: false, quietFyi: true, fullContext: false, agentTodos: 'ask', defaultFolder: null, todoStyle: 'simple', doneWindow: '14d' });
   assert.deepEqual({ routeMode, useMac, macTasks, captchaOnComputer }, { routeMode: 'balanced', useMac: 'off', macTasks: 3, captchaOnComputer: true });
   assert.ok(fallback && (fallback.by === 'order' || fallback.by === 'room') && Array.isArray(fallback.order));
   assert.deepEqual({ memory, features, gitSeen, inboxUsed, clipboard }, { memory: 'taskdesk', features: {}, gitSeen: false, inboxUsed: false, clipboard: true });

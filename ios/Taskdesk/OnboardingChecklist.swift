@@ -149,7 +149,7 @@ struct SetupChecklistSheet: View {
     @ViewBuilder private func icon(_ state: String) -> some View {
         switch state {
         case "done": StatusMark(.done, size: .inline)
-        case "running": ShimmerMark()
+        case "running": StatusMark(.working, size: .inline)
         case "skipped", "declined": StatusMark(.canceled, size: .inline)
         default: StatusMark(.todo, size: .inline)
         }

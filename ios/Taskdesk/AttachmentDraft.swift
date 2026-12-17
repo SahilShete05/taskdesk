@@ -17,13 +17,33 @@ final class AttachmentDraft: ObservableObject {
     }
 
     @Published private(set) var items: [Item] = []
+    /// Called with the 1-based image number when an image is added or removed (composer `[image #n]` chips).
+    var onImageAdded: ((Int) -> Void)?
+    var onImageRemoved: ((Int) -> Void)?
     var uploading: Bool { items.contains { $0.path == nil && $0.error == nil } }
     var ready: [Item] { items.filter { $0.path != nil } }
     var isEmpty: Bool { items.isEmpty }
 
+    /// 1-based image index among attached image items, nil for non-images.
+    func imageNumber(of id: UUID) -> Int? {
+        var n = 0
+        for it in items where it.thumbnail != nil {
+            n += 1
+            if it.id == id { return n }
+        }
+        return nil
+    }
+
     /// The message text with the uploaded files listed for the agent (web/Attach.tsx `compose`).
     func compose(_ text: String) -> String {
-        let list = ready.compactMap(\.path).map { "- \($0)" }
+        var imgIndex = 0
+        var list: [String] = []
+        for it in items {
+            let isImg = it.thumbnail != nil
+            if isImg { imgIndex += 1 }
+            guard let path = it.path else { continue }
+            list.append(isImg ? "- \(path) (image #\(imgIndex))" : "- \(path)")
+        }
         if list.isEmpty { return text }
         return "\(text)\n\n\(Attachments.marker)\n\(list.joined(separator: "\n"))".trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -34,12 +54,17 @@ final class AttachmentDraft: ObservableObject {
         return compose(text)
     }
 
-    func remove(_ id: UUID) { items.removeAll { $0.id == id } }
+    func remove(_ id: UUID) {
+        let imgNum = imageNumber(of: id)
+        items.removeAll { $0.id == id }
+        if let imgNum { onImageRemoved?(imgNum) }
+    }
     func clear() { items = [] }
 
     func add(_ data: Data, name: String, thumbnail: UIImage?, api: API?) {
         let item = Item(name: name, size: data.count, thumbnail: thumbnail)
         items.append(item)
+        if thumbnail != nil, let n = imageNumber(of: item.id) { onImageAdded?(n) }
         upload(item.id, data, api: api)
     }
 
@@ -144,12 +169,14 @@ extension UIImage {
     }
 }
 
-/// The paperclip: photos, camera, files, paste.
+/// The paperclip: photos, camera, files, paste, and optional `@` folder reference.
 struct AttachButton: View {
     @ObservedObject var files: AttachmentDraft
     let api: API?
     /// Inside the reply box (its left end): no circle of its own, the box is the background.
     var inField = false
+    /// Optional action to open the `@` folder reference picker.
+    var onFolderRef: (() -> Void)? = nil
     @State private var photos = false
     @State private var picked: [PhotosPickerItem] = []
     @State private var camera = false
@@ -162,6 +189,9 @@ struct AttachButton: View {
                 Button { camera = true } label: { Label(tr("Take Photo"), systemImage: "camera") }
             }
             Button { importer = true } label: { Label(tr("Choose File"), systemImage: "folder") }
+            if let onFolderRef {
+                Button { onFolderRef() } label: { Label(tr("Reference a folder"), systemImage: "at") }
+            }
             if Clipboard.hasAttachments {
                 Button { files.paste(api: api) } label: {
                     Label(Clipboard.hasFiles ? tr("Paste File") : tr("Paste Image"), systemImage: "doc.on.clipboard")
@@ -195,6 +225,8 @@ struct AttachButton: View {
 /// The attached files above the text box: a thumbnail or icon, the name, its state, and a remove button.
 struct AttachmentChips: View {
     @ObservedObject var files: AttachmentDraft
+    /// Tap an image's `#n` chip to insert `[image #n]` into the composer text.
+    var onInsertRef: ((Int) -> Void)? = nil
 
     var body: some View {
         if !files.isEmpty {
@@ -208,7 +240,8 @@ struct AttachmentChips: View {
     }
 
     private func chip(_ it: AttachmentDraft.Item) -> some View {
-        HStack(spacing: 8) {
+        let imgNum = files.imageNumber(of: it.id)
+        return HStack(spacing: 8) {
             Group {
                 if let t = it.thumbnail {
                     Image(uiImage: t).resizable().scaledToFill()
@@ -220,7 +253,12 @@ struct AttachmentChips: View {
             .background(Palette.surfaceStrong)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
-                Text(it.name).font(.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 4) {
+                    if let n = imgNum {
+                        imageRefChip(n)
+                    }
+                    Text(it.name).font(.caption.weight(.medium)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
+                }
                 Group {
                     if let e = it.error { Text(e).foregroundStyle(Palette.danger) }
                     else if it.path == nil { Text(tr("Uploading…")).foregroundStyle(Palette.inkFaint) }
@@ -240,6 +278,21 @@ struct AttachmentChips: View {
         .padding(.leading, 4).padding(.trailing, 6).padding(.vertical, 4)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(it.error == nil ? Palette.line : Palette.danger.opacity(0.5), lineWidth: 1))
+    }
+
+    private func imageRefChip(_ n: Int) -> some View {
+        Button {
+            onInsertRef?(n)
+        } label: {
+            Text("#\(n)")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Palette.surfaceStrong, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Insert image #{n}", ["n": n]))
     }
 }
 

@@ -32,7 +32,7 @@ test('TaskCreate and TaskUpdate build the plan like the web PlanCard', () => {
 });
 
 test('without a plan the last step says what happens, in present tense, with its key for the apps', () => {
-  assert.deepEqual(nowOf(null, tool('Bash', { command: 'cd /w && pnpm test', description: 'Run the tests' })), { text: 'Running pnpm test', key: 'Running {command}', vars: { command: 'pnpm test' } });
+  assert.deepEqual(nowOf(null, tool('Bash', { command: 'cd /w && pnpm test', description: 'Run the tests' })), { text: 'Running a command', key: 'Running a command' });
   assert.deepEqual(nowOf(null, tool('Edit', { file_path: '/a/web/Chat.tsx', old_string: 'a', new_string: 'b' })), { text: 'Editing Chat.tsx', key: 'Editing {file}', vars: { file: 'Chat.tsx' } });
   assert.equal(nowOf(null, tool('mcp__linear__create_issue', { title: 'x' }))?.key, 'Using {server}: {what}');
   // A key without a present tense keeps its own words.

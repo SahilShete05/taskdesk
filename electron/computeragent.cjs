@@ -81,26 +81,33 @@ function shellFor(platform, command, env = process.env, exists = fs.existsSync) 
 function expandPath(p, home = os.homedir(), platform = platformName()) {
   const lib = platform === 'windows' ? path.win32 : path.posix;
   const s = String(p);
+  if (s.includes('\0')) throw new Error('Invalid path.');
   const full = s === '~' ? home : /^~[\\/]/.test(s) && (platform === 'windows' || s[1] === '/') ? lib.join(home, s.slice(2)) : s;
   if (!lib.isAbsolute(full) || (platform === 'windows' && !/^([a-zA-Z]:[\\/]|\\\\)/.test(full))) throw new Error('Use an absolute path (or ~/…).');
   return lib.resolve(full);
 }
 
+/** Resolves symlinks on the deepest existing ancestor so non-existent leaf paths still resolve symlinked parents. */
+function realPath(p, platform = platformName()) {
+  const lib = platform === 'windows' ? path.win32 : path.posix;
+  let cur = lib.resolve(p);
+  const tail = [];
+  while (true) {
+    try {
+      const resolved = fs.realpathSync.native(cur);
+      return tail.length ? lib.join(resolved, ...tail.reverse()) : resolved;
+    } catch {
+      const parent = lib.dirname(cur);
+      if (parent === cur) return lib.resolve(p);
+      tail.push(lib.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
 /** The same file (links resolved, also for a file not there yet); case-insensitive on Windows and the Mac. */
 function samePath(a, b, platform = platformName()) {
-  const real = (p) => {
-    const abs = path.resolve(p);
-    try {
-      return fs.realpathSync.native(abs);
-    } catch {
-      try {
-        return path.join(fs.realpathSync.native(path.dirname(abs)), path.basename(abs));
-      } catch {
-        return abs;
-      }
-    }
-  };
-  const x = real(a), y = real(b);
+  const x = realPath(a, platform), y = realPath(b, platform);
   return platform === 'linux' ? x === y : x.toLowerCase() === y.toLowerCase();
 }
 
@@ -108,10 +115,12 @@ function samePath(a, b, platform = platformName()) {
 function insideAny(file, dirs, platform = platformName()) {
   const lib = platform === 'windows' ? path.win32 : path.posix;
   const norm = (p) => (platform === 'linux' ? p : p.toLowerCase());
+  const resolvedFile = realPath(file, platform);
   return dirs.some((d) => {
-    if (samePath(file, d, platform)) return true;
-    const rel = lib.relative(norm(lib.resolve(d)), norm(lib.resolve(file)));
-    return !!rel && !rel.startsWith('..') && !lib.isAbsolute(rel);
+    const resolvedDir = realPath(d, platform);
+    if ((platform === 'linux' ? resolvedFile === resolvedDir : resolvedFile.toLowerCase() === resolvedDir.toLowerCase())) return true;
+    const rel = lib.relative(norm(resolvedDir), norm(resolvedFile));
+    return !!rel && rel !== '..' && !rel.startsWith(`..${lib.sep}`) && !lib.isAbsolute(rel);
   });
 }
 

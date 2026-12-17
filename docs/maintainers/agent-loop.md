@@ -27,7 +27,7 @@ and its caps, so the UI hides what the engine cannot do.
 | cap | loop | why |
 | --- | --- | --- |
 | rewind | yes | conversation only (no file checkpoints): the next turn starts a new session with a handover of the chat before that message |
-| forkSession | yes | the fork copies the session file, cut before the chosen message (`forkAt` in `runner.ts`) |
+| forkSession | yes | the fork copies the session file, cut before the chosen message (`forkAt` in `runner.ts`); when nothing before that message is in the session file, the fork starts a new session with a handover note |
 | compact | yes | `/compact` and ⇧C summarize the session |
 | liveMessages | no | messages that come while it works start the next turn |
 | incognito | no | |

@@ -109,3 +109,4 @@
 .team-sharing-row > .muted { width: 76px; flex: none; }
 .team-sharing-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 180px; }
 .team-sharing .chip-btn:has(.avatar) { padding-left: 5px; }
+.usage-checked { grid-column: 1 / -1; }

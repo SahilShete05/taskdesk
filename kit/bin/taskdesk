@@ -31,7 +31,7 @@ import { watch } from '../lib/watch.mjs'
 import { afterFirstLogin, startFirstLoginWatch } from '../lib/first-login.mjs'
 import { login } from '../lib/login.mjs'
 import { appTokenAt, githubCommand, loadToken } from '../lib/github.mjs'
-import { googleAccount, recordSignin, setMaxAge, signinState } from '../lib/signin.mjs'
+import { googleAccount, ms365EmailOf, ms365SigninState, recordSignin, setMaxAge, signinState } from '../lib/signin.mjs'
 import { update, versionLines } from '../lib/update.mjs'
 import { BIN, CONFIG_DIR, HOME, KIT, NODE, readJson, tryRun, writeJson } from '../lib/util.mjs'
 import { missingNote, profileDir, profileJson } from '../lib/profiles.mjs'
@@ -445,10 +445,12 @@ async function main() {
           // keys: the names of the stored keys it uses (Logins offers "Replace" right on the connector); email: the
           // account a Google/Microsoft connector signs in to; protected: its sign-in lives on the person's iPhone.
           const keys = secretsOf(c).filter(k => ownSecret(k) || builtinSecret(k, () => null) == null)
-          const extra = { ...(keys.length ? { keys } : {}), ...(c.email ? { email: c.email } : {}), ...(c.protected ? { protected: c.protected.provider ?? true } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
+          const email = c.email ?? ms365EmailOf(c)
+          const extra = { ...(keys.length ? { keys } : {}), ...(email ? { email } : {}), ...(c.protected ? { protected: c.protected.provider ?? true } : {}), ...(c.level === 'never' || (c.level === 'approval' && !c.protected) ? { level: c.level } : {}) }
           // A Google account (lib/signin.mjs): signed in while its token file is there; past its maximum age the
           // file goes here. loginable: Taskdesk can sign it in again (taskdesk login in the server browser).
           const g = signinState(n, c)
+          const ms = !g ? ms365SigninState(n, c) : null
           // Sealed (lib/credseal.mjs): its sign-in is in the person's vault that asks, not here; `clear`: a sign-in in
           // the clear that Taskdesk seals next (a new sign-in, or one from before).
           // A connector with keys only is "clear" until Taskdesk moved its keys and marked it sealed.
@@ -456,15 +458,19 @@ async function main() {
           const sealedNow = !!c.sealed && !clear
           // was: its names before a rename while sealed (lib/connectors.mjs renameConnector): Taskdesk moves the seal.
           const seal = { ...(sealedNow ? { sealed: true } : {}), ...(clear ? { clear: true } : {}), ...(c.sealed && c.was?.length ? { was: c.was } : {}) }
-          const google = g ? { loginable: true, signedIn: g.signedIn || sealedNow, ...(g.signedInAt ? { signedInAt: g.signedInAt } : {}), ...(g.maxAgeDays ? { maxAgeDays: g.maxAgeDays } : {}), ...(g.expiresAt ? { expiresAt: g.expiresAt } : {}) } : {}
-          return { name: n, kind, ...extra, ...google, ...seal, ...(kind === 'login' ? { signedIn: !!l?.accessToken || sealedNow, state: sealedNow ? 'ok' : loginState(l), ...(l?.expiresAt ? { expiresAt: new Date(l.expiresAt).toISOString() } : {}), renews: !!(l?.refreshToken && l?.clientId), ...(l?.refreshedAt ? { refreshedAt: new Date(l.refreshedAt).toISOString() } : {}), ...(l?.error ? { error: l.error, errorAt: new Date(l.errorAt ?? Date.now()).toISOString() } : {}) } : {}) }
+          const account = g
+            ? { loginable: true, signedIn: g.signedIn || sealedNow, ...(g.signedInAt ? { signedInAt: g.signedInAt } : {}), ...(g.maxAgeDays ? { maxAgeDays: g.maxAgeDays } : {}), ...(g.expiresAt ? { expiresAt: g.expiresAt } : {}) }
+            : ms
+              ? { codeLogin: true, signedIn: ms.signedIn || sealedNow, ...(ms.signedInAt ? { signedInAt: ms.signedInAt } : {}) }
+              : {}
+          return { name: n, kind, ...extra, ...account, ...seal, ...(kind === 'login' ? { signedIn: !!l?.accessToken || sealedNow, state: sealedNow ? 'ok' : loginState(l), ...(l?.expiresAt ? { expiresAt: new Date(l.expiresAt).toISOString() } : {}), renews: !!(l?.refreshToken && l?.clientId), ...(l?.refreshedAt ? { refreshedAt: new Date(l.refreshedAt).toISOString() } : {}), ...(l?.error ? { error: l.error, errorAt: new Date(l.errorAt ?? Date.now()).toISOString() } : {}) } : {}) }
         })
         if (flag('--json')) {
           const cfg = gatewayConfig()
           return console.log(JSON.stringify({ person: me ?? path.basename(CONFIG_DIR), port: gatewayPort({ config: cfg }), connectors: rows }, null, 2))
         }
         for (const r of rows) {
-          const how = r.loginable ? `${r.kind}, ${r.signedIn ? `signed in${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : ''}` : `NOT SIGNED IN: taskdesk login ${r.name}`}` : r.kind !== 'login' ? r.kind : r.error ? `LOGIN BROKEN (${r.error}): taskdesk gateway login ${r.name}` : r.signedIn ? `login${r.expiresAt ? `, token until ${new Date(r.expiresAt).toLocaleString()}` : ''}${r.renews ? ', renews itself' : ''}` : 'NO LOGIN: taskdesk gateway login ' + r.name
+          const how = r.loginable || r.codeLogin ? `${r.kind}, ${r.signedIn ? `signed in${r.expiresAt ? ` until ${new Date(r.expiresAt).toLocaleString()}` : ''}` : `NOT SIGNED IN: taskdesk login ${r.name}`}` : r.kind !== 'login' ? r.kind : r.error ? `LOGIN BROKEN (${r.error}): taskdesk gateway login ${r.name}` : r.signedIn ? `login${r.expiresAt ? `, token until ${new Date(r.expiresAt).toLocaleString()}` : ''}${r.renews ? ', renews itself' : ''}` : 'NO LOGIN: taskdesk gateway login ' + r.name
           console.log(`${r.name.padEnd(22)} ${how}`)
         }
         return

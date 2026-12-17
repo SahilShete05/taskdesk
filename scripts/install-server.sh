@@ -270,8 +270,10 @@ if [ "${SKIP_TAILSCALE:-0}" != 1 ] && ! have tailscale; then
     fi ;;
   esac
 fi
-apt_update
-apt_get install -y -qq --no-install-recommends "${PKGS[@]}" >/dev/null
+if [ "$(dpkg-query -W -f='${Status}\n' "${PKGS[@]}" 2>/dev/null | grep -c '^install ok installed$' || true)" -lt "${#PKGS[@]}" ]; then
+  apt_update
+  apt_get install -y -qq --no-install-recommends "${PKGS[@]}" >/dev/null
+fi
 ok "git, curl, jq, rsync, acl, build tools, ffmpeg, qrencode, keepassxc-cli, fonts"
 # The folders the units and tmpfiles below go to (a container without systemd has none of them).
 install -d -m 0755 /etc/systemd/system /etc/tmpfiles.d
@@ -419,9 +421,17 @@ if [ -e "$SKILL" ] && [ "$(readlink "$SKILL" 2>/dev/null)" != "$APP/skills/ui-wa
 else
   ln -sfn "$APP/skills/ui-walkthrough" "$SKILL"
   chown -h "$USER_NAME:$USER_NAME" "$SKILL"
-  (cd "$APP/skills/ui-walkthrough" && as_user npm install --silent --no-audit --no-fund)
+  if [ ! -f "$APP/skills/ui-walkthrough/node_modules/.package-lock.json" ] || [ "$APP/skills/ui-walkthrough/package.json" -nt "$APP/skills/ui-walkthrough/node_modules/.package-lock.json" ]; then
+    (cd "$APP/skills/ui-walkthrough" && as_user npm install --silent --no-audit --no-fund)
+  fi
 fi
-chromium_job() { cd "$APP/skills/ui-walkthrough" && as_user npx --yes playwright install chromium >/dev/null; }
+PW_STAMP="$HOME_DIR/.cache/ms-playwright/.taskdesk-ui-walkthrough.sha256"
+PW_WANT="$(sha256sum "$APP/skills/ui-walkthrough/package-lock.json" "$APP/skills/ui-walkthrough/package.json" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+PW_READY=0
+if [ -n "$PW_WANT" ] && [ "$(cat "$PW_STAMP" 2>/dev/null || true)" = "$PW_WANT" ] && compgen -G "$HOME_DIR/.cache/ms-playwright/chromium-*" >/dev/null; then
+  PW_READY=1
+fi
+chromium_job() { [ "$PW_READY" = 1 ] && return 0; cd "$APP/skills/ui-walkthrough" && as_user npx --yes playwright install chromium >/dev/null; }
 bg_start chromium chromium_job
 # The exact Go of mesh/go.mod for the native helpers (Service step), downloaded now: native_install finds it there.
 GO_CACHE=/var/cache/taskdesk-go
@@ -506,18 +516,25 @@ fi
 
 step "Headless Chromium (ui-walkthrough skill) and its system libraries"
 # Playwright runs its own `apt-get update`, so a package mirror in the middle of a sync fails it too: try again, and
-# keep the system libraries of an earlier install when it still fails.
+# keep the system libraries of an earlier install when it still fails. Once installed for the current lockfile, skip apt.
 deps_ok=0
-for try in 1 2 3 4; do
-  wait_apt
-  if (cd "$APP/skills/ui-walkthrough" && npx --yes playwright install-deps chromium >/dev/null); then deps_ok=1; break; fi
-  [ "$try" -lt 4 ] && { warn "Playwright's system libraries: apt failed (a package mirror out of sync?), try $((try + 1)) of 4 in 30s"; sleep 30; }
-done
+if [ "$PW_READY" = 1 ]; then
+  deps_ok=1
+else
+  for try in 1 2 3 4; do
+    wait_apt
+    if (cd "$APP/skills/ui-walkthrough" && npx --yes playwright install-deps chromium >/dev/null); then deps_ok=1; break; fi
+    [ "$try" -lt 4 ] && { warn "Playwright's system libraries: apt failed (a package mirror out of sync?), try $((try + 1)) of 4 in 30s"; sleep 30; }
+  done
+fi
 if [ "$deps_ok" != 1 ]; then
   compgen -G "$HOME_DIR/.cache/ms-playwright/chromium-*" >/dev/null || fail "Playwright's system libraries could not be installed (see above)"
   warn "Playwright's system libraries not updated this time: the ones from the last install stay"
 fi
 bg_wait chromium || fail "Playwright's Chromium did not download (see above)"
+if [ "$deps_ok" = 1 ] && [ -n "$PW_WANT" ] && compgen -G "$HOME_DIR/.cache/ms-playwright/chromium-*" >/dev/null; then
+  printf '%s\n' "$PW_WANT" >"$PW_STAMP" && chown "$USER_NAME:$USER_NAME" "$PW_STAMP" 2>/dev/null || true
+fi
 ok "Playwright Chromium and its system libraries"
 
 step "Server browser (Chrome for the agents and the live view)"
@@ -620,7 +637,7 @@ native_install() {
   if [ -z "${NATIVE_GO:-}" ]; then
     # Downloaded in the background since the app step; a failed download is tried once more right here.
     bg_wait go || warn "Go did not download in the background (see above): trying again"
-    NATIVE_GO=$( (ROOT="$APP" TASKDESK_GO_CACHE="$cache" XDG_CACHE_HOME="$cache"; . "$APP/scripts/mesh-go.sh"; mesh_go_bin >&2; echo "$GO") ) || NATIVE_GO=none
+    NATIVE_GO=$( (export ROOT="$APP" TASKDESK_GO_CACHE="$cache" XDG_CACHE_HOME="$cache"; . "$APP/scripts/mesh-go.sh"; mesh_go_bin >&2; echo "$GO") ) || NATIVE_GO=none
   fi
   [ "$NATIVE_GO" != none ] && [ -x "$NATIVE_GO" ] || { warn "no Go for $name: the Node version stays in use"; return 0; }
   tmp=$(mktemp /usr/local/libexec/.$name.XXXXXX) log=$(mktemp)

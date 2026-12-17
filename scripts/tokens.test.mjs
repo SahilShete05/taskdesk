@@ -10,10 +10,10 @@ test('web/tokens.css is generated from design/tokens.json', () => {
   assert.equal(fs.readFileSync(path.join(ROOT, CSS_OUT), 'utf8'), renderCss(tokens))
 })
 
-test('renderCss: light and static in :root, dark in the media query', () => {
+test('renderCss: light and static in :root, dark under data-theme="dark"', () => {
   const css = renderCss({ theme: { ink: { light: '#000', dark: '#fff' } }, static: { 'fs-sm': '13px' }, mobile: {} })
   assert.match(css, /:root \{\n {2}--ink: #000;\n {2}--fs-sm: 13px;/)
-  assert.match(css, /prefers-color-scheme: dark\) \{\n {2}:root \{\n {4}--ink: #fff;/)
+  assert.match(css, /:root:where\(\[data-theme="dark"\]\) \{\n {2}--ink: #fff;/)
 })
 
 test('readSwift and readKotlin read the phone palettes', () => {

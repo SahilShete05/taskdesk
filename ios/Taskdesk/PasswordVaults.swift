@@ -428,19 +428,27 @@ struct PwVaultView: View {
                         Button(archive ? tr("Back to the items") : tr("Archive ({n})", ["n": inArchive])) { archive.toggle() }
                     }
                 }
-                let items = v.items.filter { $0.archived == archive && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || (s.user(v, $0)?.localizedCaseInsensitiveContains(query) ?? false) || $0.hosts.contains { $0.localizedCaseInsensitiveContains(query) } || ($0.folder?.localizedCaseInsensitiveContains(query) ?? false)) }.sorted {
+                let items = SearchMatch.filter(v.items.filter { $0.archived == archive }, query) { item in
+                    [item.title, s.user(v, item), item.folder] + item.hosts.map(Optional.some)
+                }.sorted {
                     let t = $0.title.localizedCaseInsensitiveCompare($1.title)
                     return t != .orderedSame ? t == .orderedAscending : (s.user(v, $0) ?? "").localizedCaseInsensitiveCompare(s.user(v, $1) ?? "") == .orderedAscending
                 }
                 Section {
-                    if archive && items.isEmpty { Text(query.isEmpty ? tr("The archive is empty.") : tr("Nothing matches.")).foregroundStyle(.secondary) }
+                    if items.isEmpty {
+                        if !SearchMatch.terms(query).isEmpty {
+                            SearchEmptyView(query: query, things: tr("items")) { query = "" }
+                        } else if archive {
+                            Text(tr("The archive is empty.")).foregroundStyle(.secondary)
+                        }
+                    }
                     ForEach(items) { it in
                         Button { if archive { archived = it } else { editing = it } } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(it.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                                    if let u = s.user(v, it) { Text(u).font(.subheadline).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle) }
-                                    Text(PwVaultView.subtitle(it)).font(.caption).foregroundStyle(.secondary)
+                                    Text(it.title, highlighting: query).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                                    if let u = s.user(v, it) { Text(u, highlighting: query).font(.subheadline).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle) }
+                                    Text(PwVaultView.subtitle(it), highlighting: query).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if it.fields["otp"] != nil { PwCodeChip(s: s, vault: v, item: it) }
@@ -463,7 +471,7 @@ struct PwVaultView: View {
                 } footer: { Text(tr("Agents and your phone keep using it under its id {id}.", ["id": v.slug])) }
             }
         }
-        .resettableSearchable(text: $query)
+        .pinnedSearch($query, prompt: tr("Search passwords"))
         .navigationTitle(vault?.name ?? "")
         .onAppear { s.appeared() }
         .onDisappear { s.disappeared() }

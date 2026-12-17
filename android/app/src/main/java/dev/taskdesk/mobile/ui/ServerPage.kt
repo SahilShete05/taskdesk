@@ -376,7 +376,7 @@ internal fun LazyListScope.updateSettingsBlock(up: ServerUpdates, offline: Boole
     }
     if (u != null && u.installed) item {
         SetFoot(
-            if (u.admin == true) tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 45 minutes") + ". " +
+            if (u.admin == true) tr("Checks every 5 minutes and installs a new version by itself. While chats work, a restart waits: at most one every 15 minutes") + ". " +
                 (ServerInfo.channels.firstOrNull { it.first == ServerInfo.channelId(u.channel) }?.third ?: "")
             else u.admins?.takeIf { it.isNotEmpty() }?.let { tr("{names} can change the channel and automatic updates.", "names" to it.joinToString(", ")) } ?: tr("An admin of the server can change the channel and automatic updates."),
         )

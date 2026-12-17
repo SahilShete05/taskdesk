@@ -15,7 +15,6 @@ Wants=network-online.target
 Type=oneshot
 User=root
 ExecStart=@CHECKOUT@/scripts/update-server.sh --auto
-Nice=10
-IOSchedulingClass=idle
-# A first install of new tools (Chrome, Docker, Node) can take a while; a normal update takes a minute or two.
+Nice=5
+# A first install of new tools (Chrome, Docker, Node) can take a while; a normal update takes well under a minute.
 TimeoutStartSec=3600

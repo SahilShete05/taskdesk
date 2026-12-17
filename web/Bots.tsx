@@ -5,21 +5,22 @@
 // - BotTiles: channel activity for the inbox and messenger.
 // - HireBot.tsx (⇧N): Hire a Bot, from a blank Bot or a template. BotSettings (⇧G on a Bot): name, face, job, budget, level and people.
 import { expression } from "./botface.ts";
-import { Fragment, useEffect, useState, type ReactNode, type ComponentProps } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type ComponentProps } from "react";
 import { inOverlay } from "./typing.ts";
 import { t, useT, whenAt } from "./i18n.ts";
 import { api, type BotStats, type Task } from "./api.ts";
 import { record } from "./undo.ts";
 import { I } from "./icons.tsx";
 import { Avatar } from "./Team.tsx";
-import { Badge, Button, Card, Chip, Count, Dot, IconButton, InfoTip, Select, SidebarRow } from "./ui.tsx";
+import { Badge, Button, Card, Chip, Count, Dot, Highlight, IconButton, InfoTip, SearchEmpty, SearchField, Select, SidebarRow } from "./ui.tsx";
+import { matches, terms } from "./search.ts";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { Page } from "./Page.tsx";
 import { FolderHead, MAX_FOLDER_DEPTH } from "./BotFolders.tsx";
-import { BotFace, FacePicker, faceText } from "./BotFace.tsx";
+import { botAlertOf, BotFace, FacePicker, faceText } from "./BotFace.tsx";
 import { agoText } from "./ago.ts";
 import { getMe, isMultiplayer, myId, personName } from "./team.ts";
 
@@ -44,45 +45,8 @@ export const LEVEL_HINT = [
   "Merges its own PRs when CI is green. Deploys stay yours.",
   "Merges and deploys by itself. Messages to people stay cards.",
 ];
-export const WAKES = ["every 3 hours", "every morning at 9:00", "weekdays at 9:00", "3 times a day (8:00, 13:00, 18:00)", "Mondays at 9:00"];
-
-/** A ready-made Bot. `wake`, `level` and `budget` are its usual setup: the new Bot suggests them in its first card
- *  (botdir.ts builderPrompt), so Hire a Bot asks nothing about them. `needs`: the connectors it works with (NEEDS). */
-export type BotTemplate = { id: string; area: string; face: string; name: string; tagline: string; job: string; wake: string; budget: number; level: 0 | 1 | 2 | 3; needs?: NeedId[]; popular?: boolean };
-/** What a template works with, and how Hire a Bot tells whether it is there: a connector whose name starts with one of
- *  `match` (google-work, sentry, …), or for GitHub also the GitHub sign-in of the setup checklist. */
-export const NEEDS = {
-  github: { label: "GitHub", match: ["github"] },
-  sentry: { label: "Sentry", match: ["sentry"] },
-  gmail: { label: "Gmail", match: ["google", "gmail", "ms-365", "microsoft", "outlook"] },
-  crm: { label: "a CRM", match: ["hubspot", "pipedrive", "attio", "salesforce", "close"] },
-  bank: { label: "a bank or Stripe", match: ["qonto", "stripe", "bank", "wise", "revolut"] }, // i18n-ignore: tr() at render
-} as const;
-export type NeedId = keyof typeof NEEDS;
-/** The ready-made Bots, grouped by `area` in Hire a Bot; `popular` ones also show first. */
-export const TEMPLATES: BotTemplate[] = [
-  // Engineering
-  { id: "bugs", area: "Engineering", face: "g:bolt:red", name: "Production Bug Fixer", popular: true, needs: ["sentry", "github"], tagline: "New errors in production get a root cause and a fix PR", job: "Watch Sentry and the logs for new and rising errors. For each: find the root cause, open a fix PR with a test, and tell me at once when many users are hit.", wake: WAKES[0], budget: 0, level: 1 }, // i18n-ignore: tr() at render
-  { id: "release", area: "Engineering", face: "g:planet:blue", name: "Release Manager", popular: true, needs: ["github"], tagline: "The trunk stays green and every release ships with notes", job: "Keep the trunk green and ship: when CI fails, find the cause and open a fix PR; quarantine flaky tests with an issue; write release notes and keep the docs true to what shipped; check every deploy is healthy.", wake: WAKES[0], budget: 0, level: 2 }, // i18n-ignore: tr() at render
-  { id: "security", area: "Engineering", face: "g:owl:teal", name: "Security & Updates", needs: ["github"], tagline: "Dependencies fresh, security alerts closed, nothing leaked", job: "Keep us safe and up to date: group dependency updates into PRs and fix what breaks (only versions out for 3 days), close security alerts, catch leaked secrets and risky auth changes in new PRs, and watch expiring certificates. Anything serious: tell me at once.", wake: WAKES[1], budget: 0, level: 2 }, // i18n-ignore: tr() at render
-  { id: "qa", area: "Engineering", face: "g:flask:purple", name: "Daily App Tester", tagline: "Uses the app like a real user every morning and files what breaks", job: "Every morning, use the app like a real user: sign up, the main flows, payments, on staging or production. File clear issues with screenshots and steps for everything that breaks or feels wrong.", wake: WAKES[2], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  { id: "oss", area: "Engineering", face: "g:cap:blue", name: "Open-Source Maintainer", needs: ["github"], tagline: "Every issue and PR on the public repo answered within a day", job: "Run our public repo like a great full-time maintainer: every outside issue and PR answered within 24 h, the repo best in class (README, docs, community files, CI, releases), steady growth in stars and contributors, and nothing that breaks trust.", wake: WAKES[0], budget: 0, level: 1 }, // i18n-ignore: tr() at render
-  // Growth
-  { id: "growth", area: "Growth", face: "g:bulb:yellow", name: "Growth Hacker", popular: true, tagline: "Finds the channels that bring users, tests them, doubles down", job: "Find the channels that bring us users: run small, cheap experiments every week (directories, communities, launch sites, partnerships, SEO pages), measure what each brought, and double down on what works. A short weekly note with results and the next tests.", wake: WAKES[4], budget: 50, level: 1 }, // i18n-ignore: tr() at render
-  { id: "outbound", area: "Growth", face: "g:bell:orange", name: "Outbound Sales Manager", needs: ["gmail", "crm"], tagline: "Finds the right customers and books meetings with them", job: "Run our outbound: find the right customers, keep the sending healthy (domains, mailboxes, warm-up), write and test sequences, follow up on time, keep the CRM true, and book meetings. Nothing that hurts our domains or our name.", wake: WAKES[3], budget: 150, level: 1 }, // i18n-ignore: tr() at render
-  { id: "seo", area: "Growth", face: "g:note:orange", name: "SEO & AI Search Writer", tagline: "One useful page a week, so people and AI assistants find us", job: "Make us easy to find for people and AI assistants: research the questions people ask, write one useful article or page a week as a PR, fix technical SEO, and report rankings and AI-search mentions once a month.", wake: WAKES[4], budget: 0, level: 1 }, // i18n-ignore: tr() at render
-  { id: "social", area: "Growth", face: "g:smile:pink", name: "Social Media & Launches", tagline: "Posts for what we ship, replies to mentions, launch kits", job: "Keep our voice out there: draft posts for what we shipped, find mentions and questions about us or our space and draft replies, and prepare launch posts and listings for every release.", wake: WAKES[2], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  { id: "competitors", area: "Growth", face: "g:atom:purple", name: "Competitor Watch", tagline: "A weekly note on what competitors changed and what it means", job: "Watch our competitors: pricing, features, launches, hiring and reviews. A short weekly note on what changed and what it means for us; at once when something big happens.", wake: WAKES[4], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  // Customers
-  { id: "inbound", area: "Customers", face: "g:coffee:teal", name: "Inbound Manager", popular: true, needs: ["gmail"], tagline: "Every support mail, lead and request answered fast", job: "Answer everything that comes in, fast and well: support mails, contact forms and new leads. Triage, draft replies for my OK (send the clear ones when allowed), put leads into the CRM, turn repeated questions into help docs, and file real bugs as issues.", wake: WAKES[3], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  { id: "health", area: "Customers", face: "g:heart:green", name: "Product Health", tagline: "Usage, signups and churn signals in one weekly page, with next steps", job: "Know how the product is doing: one page every Monday with signups, activation, usage, revenue and churn against last week; find accounts that struggle or may leave, and propose a concrete next step for each (fix, mail, call).", wake: WAKES[4], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  { id: "feedback", area: "Customers", face: "g:checklist:blue", name: "Customer Feedback Analyst", tagline: "What customers say, grouped into a ranked list of problems", job: "Turn what customers say into product decisions: read calls, tickets, issues and mails, group them into themes with counts and quotes, and keep a ranked list of the top problems with an issue for each clear one.", wake: WAKES[4], budget: 0, level: 1 }, // i18n-ignore: tr() at render
-  // Finance
-  { id: "credits", area: "Finance", face: "g:gift:green", name: "Startup Credits Hunter", popular: true, needs: ["gmail"], tagline: "Finds and applies for free cloud, AI and SaaS credits", job: "Get us every startup credit and perk we qualify for: cloud, AI models, SaaS tools and accelerator deals. Find the programs, prepare and send the applications for my OK, track their status, and warn before credits expire.", wake: WAKES[4], budget: 0, level: 1 }, // i18n-ignore: tr() at render
-  { id: "bookkeeper", area: "Finance", face: "g:book:orange", name: "Bookkeeper", needs: ["bank", "gmail"], tagline: "Every transaction has its receipt; month-end ready for the accountant", job: "Keep the books clean: match receipts and invoices to bank transactions, chase the missing ones in the mail, set the categories, and prepare the month-end close for the accountant.", wake: WAKES[2], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-  { id: "spend", area: "Finance", face: "g:brush:red", name: "Cost Cutter", needs: ["bank"], tagline: "Finds unused tools, seats and price rises, and what to cancel", job: "Keep costs down: track SaaS subscriptions and cloud bills, flag price rises, unused seats and tools nobody uses, and propose what to cancel or downgrade with the saving for each.", wake: WAKES[4], budget: 0, level: 0 }, // i18n-ignore: tr() at render
-];
-export const AREAS = [...new Set(TEMPLATES.map((t) => t.area))];
+import { TEMPLATES, type BotTemplate } from "./bottemplates.ts";
+export { AREAS, NEEDS, TEMPLATES, WAKES, type BotTemplate, type NeedId } from "./bottemplates.ts";
 
 export const money = (n: number) => `$${n < 10 && n % 1 ? n.toFixed(2) : Math.round(n)}`;
 /** "Personal" and "Other" are the app's own group names (kept in English as ids); a company name shows as typed. */
@@ -161,99 +125,15 @@ function useGroupFold(prefix: string): [(name: string) => boolean, (name: string
   return [(name) => !!shut[name], toggle];
 }
 
-/** The sidebar section: "Bots" (opens All Bots), + (Hire), then one compact row per Bot. */
-export function BotsSide({ bots: all, selected, board, onBoard, onOpen, onHire, needMe }: { bots: BotStats[]; selected: string | null; board: boolean; onBoard: () => void; onOpen: (id: string) => void; onHire: () => void; needMe: (b: BotStats) => boolean }) {
-  // A short list: face and name only, to open a Bot. What a Bot needs is in Needs you; the details are on All Bots.
-  const tr = useT();
-  const bots = all;
-  const needing = bots.filter(needMe).length;
-  // Folded by default, remembered on this device.
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem("bots:open") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [groupShut, toggleGroup] = useGroupFold("bots:sfold:");
-  const fold = () => {
-    setOpen(!open);
-    try {
-      localStorage.setItem("bots:open", open ? "0" : "1");
-    } catch {
-      /* private mode: this session only */
-    }
-  };
-  return (
-    <div className={`bots-side${open ? "" : " folded"}`} data-testid="bots-side">
-      <SidebarRow
-        icon={<I.orchestrator />}
-        selected={board}
-        onClick={onBoard}
-        tip={tr("All Bots · G B")}
-        kbd="G B"
-        trailing={
-          needing > 0 ? (
-            <Count tone="strong" tip={tr("Bots that need you")}>
-              {needing}
-            </Count>
-          ) : (
-            bots.length > 0 && <Count>{bots.length}</Count>
-          )
-        }
-        actions={
-          <>
-            <IconButton size="sm" onClick={fold} aria-expanded={open} label={open ? tr("Fold Bots") : tr("Show the Bots")} tip={open ? tr("Fold") : tr("Show the Bots")}>
-              <span className={`chev${open ? " down" : ""}`}>
-                <I.chevron />
-              </span>
-            </IconButton>
-            <IconButton size="sm" onClick={onHire} tip={tr("Hire a Bot · ⇧N")} label={tr("Hire a Bot")}>
-              <I.plus />
-            </IconButton>
-          </>
-        }
-      >
-        {tr("Bots")}
-      </SidebarRow>
-      {open &&
-        sideGroups(bots).map((g) => (
-          <Fragment key={g.name || "all"}>
-            {g.name && (
-              <button type="button" className="bots-side-group" onClick={() => toggleGroup(g.name)} aria-expanded={!groupShut(g.name)}>
-                <span className={`chev${groupShut(g.name) ? "" : " down"}`}>
-                  <I.chevron />
-                </span>
-                {groupName(g.name)}
-              </button>
-            )}
-            {!(g.name && groupShut(g.name)) && sideRows(g.bots).map(({ head, bot: b }) =>
-              head ? (
-                <span key={`u:${head.path}`} className="bots-side-unit" style={{ paddingLeft: 34 + head.depth * 10 }} title={head.path.split(" / ").join(" › ")}>
-                  {head.name}
-                </span>
-              ) : (
-                <button type="button" key={b!.id} className={`bot-row slim ${b!.id === selected && !board ? "sel" : ""}`} onClick={() => onOpen(b!.id)}>
-                  <span className="bot-face"><BotFace state={expression(b!)} face={b!.bot.face} /></span>
-                  <span className="bot-row-name">{b!.bot.name}</span>
-                  {(b!.stuck || needMe(b!)) && <Dot tone={b!.stuck ? "bad" : "accent"} label={b!.stuck ? tr("Stuck: {why}", { why: b!.stuck.why }) : tr("Needs you")} tip={b!.stuck ? tr("Stuck: {why}", { why: b!.stuck.why }) : tr("Needs you")} />}
-                </button>
-              ),
-            )}
-          </Fragment>
-        ))}
-    </div>
-  );
-}
-
 /** The personal assistant on All Bots: a row like every Bot's. A click opens its chat (it is a Bot whose chat is
  *  also in WhatsApp); the gear opens WhatsApp's settings (⇧H). */
-function AssistantCard({ b, onOpen, onSettings }: { b: BotStats; onOpen: () => void; onSettings: () => void }) {
+function AssistantCard({ b, onOpen, onSettings, query }: { b: BotStats; onOpen: () => void; onSettings: () => void; query: string }) {
   const tr = useT();
   const wa = b.wa;
   return (
     <BotLine
       b={b}
+      query={query}
       sub={tr("In WhatsApp · {state}", { state: wa?.linked ? (wa.state === "connected" ? tr("connected") : wa.state) : tr("not linked") })}
       pill={b.stuck ? <Badge tone="bad" className="bot-pill">{tr("Not linked")}</Badge> : b.working ? <Badge tone="ok" className="bot-pill">{tr("Working")}</Badge> : null}
       gear={tr("WhatsApp settings · ⇧H")}
@@ -265,12 +145,13 @@ function AssistantCard({ b, onOpen, onSettings }: { b: BotStats; onOpen: () => v
 
 /** The Inbox manager on All Bots (server/inboxmanager.ts): a click opens its chat (its rounds' reasoning), the gear
  *  Inbox › Channels and style, where it is turned on and off. */
-function ManagerCard({ b, onOpen, onSettings }: { b: BotStats; onOpen: () => void; onSettings: () => void }) {
+function ManagerCard({ b, onOpen, onSettings, query }: { b: BotStats; onOpen: () => void; onSettings: () => void; query: string }) {
   const tr = useT();
   const ib = b.ib;
   return (
     <BotLine
       b={b}
+      query={query}
       sub={tr("In your Inbox · {n} waiting", { n: ib?.waiting ?? 0 })}
       pill={b.stuck ? <Badge tone="bad" className="bot-pill">{tr("Stuck")}</Badge> : b.working ? <Badge tone="ok" className="bot-pill">{tr("Working")}</Badge> : null}
       gear={tr("Inbox › Channels and style")}
@@ -281,13 +162,13 @@ function ManagerCard({ b, onOpen, onSettings }: { b: BotStats; onOpen: () => voi
 }
 
 /** Each Bot has one chat button and one settings button. */
-function BotLine({ b, sub, pill, gear, onOpen, onSettings }: { b: BotStats; sub?: string; pill: ReactNode; gear: string; onOpen: () => void; onSettings: () => void }) {
+function BotLine({ b, sub, pill, gear, onOpen, onSettings, query }: { b: BotStats; sub?: string; pill: ReactNode; gear: string; onOpen: () => void; onSettings: () => void; query: string }) {
   return (
     <div className={`bot-line${b.needsYou ? " needs" : ""}`}>
       <Button variant="ghost" className="bot-line-open" onClick={onOpen}>
-        <span className="bot-face"><BotFace state={expression(b)} face={b.bot.face} /></span>
+        <span className="bot-face"><BotFace state={expression(b)} alert={botAlertOf(b)} face={b.bot.face} /></span>
         <span className="bot-line-name">
-          <b>{b.bot.name}</b>
+          <b><Highlight text={b.bot.name} query={query} /></b>
           {sub && <span className="bot-sub">{sub}</span>}
         </span>
         {pill}
@@ -307,14 +188,19 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
   const bots = all.filter((b) => !b.channel);
   const pa = all.find((b) => b.channel === "whatsapp");
   const im = all.find((b) => b.channel === "inbox");
+  const search = useRef<HTMLInputElement>(null);
+  const [botQuery, setBotQuery] = useState("");
+  const searching = terms(botQuery).length > 0;
+  const showAssistant = pa && matches([pa.bot.name, pa.bot.job, pa.bot.metric?.text, "WhatsApp"], botQuery);
+  const showManager = im && matches([im.bot.name, im.bot.job, im.bot.metric?.text, tr("Inbox")], botQuery);
   // Taskdesk's fixed Bots (the assistant, the Inbox manager) lead the Personal group.
-  const fixed = (pa || im) && (
+  const fixed = (showAssistant || showManager) && (
     <>
-      {pa && <AssistantCard b={pa} onOpen={() => onOpen(pa.id)} onSettings={onAssistant} />}
-      {im && <ManagerCard b={im} onOpen={() => onOpen(im.id)} onSettings={() => onManager?.()} />}
+      {showAssistant && <AssistantCard b={pa} onOpen={() => onOpen(pa.id)} onSettings={onAssistant} query={botQuery} />}
+      {showManager && <ManagerCard b={im} onOpen={() => onOpen(im.id)} onSettings={() => onManager?.()} query={botQuery} />}
     </>
   );
-  const fixedCount = (pa ? 1 : 0) + (im ? 1 : 0);
+  const fixedCount = Number(!!showAssistant) + Number(!!showManager);
   const spent = bots.reduce((n, b) => n + b.spent, 0);
   const budget = bots.reduce((n, b) => n + b.budget, 0);
   const shipped = bots.reduce((n, b) => n + b.shipped, 0);
@@ -322,6 +208,7 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
     <BotLine
       key={b.id}
       b={b}
+      query={botQuery}
       pill={b.stuck ? <Badge tone="bad" className="bot-pill">{tr("Stuck")}</Badge> : b.needsYou ? <Badge tone="now" className="bot-pill">{tr("Needs you")}</Badge> : b.working ? <Badge tone="ok" className="bot-pill">{tr("Working")}</Badge> : null}
       gear={tr("Settings of {name}", { name: b.bot.name })}
       onOpen={() => onOpen(b.id)}
@@ -329,17 +216,15 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
     />
   );
   const [groupShut, toggleGroup] = useGroupFold("bots:gfold:");
-  const [botQuery, setBotQuery] = useState("");
   const [botGroup, setBotGroup] = useState<string>("all");
   const [botState, setBotState] = useState<"all" | "needs" | "working">("all");
   const allCompanies = companiesOf(bots);
   const allPersonal = bots.filter((b) => isPersonal(b.bot.company));
   const groupOptions: string[] = [
-    ...(fixed || allPersonal.length ? ["Personal"] : []),
+    ...(pa || im || allPersonal.length ? ["Personal"] : []),
     ...allCompanies,
     ...(bots.some((b) => !b.bot.company?.trim()) ? ["Other"] : []),
   ];
-  const q = botQuery.trim().toLowerCase();
   const matchBot = (b: BotStats) => {
     if (botState === "needs" && !(b.needsYou || b.stuck)) return false;
     if (botState === "working" && !b.working) return false;
@@ -347,10 +232,7 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
       const g = isPersonal(b.bot.company) ? "Personal" : b.bot.company?.trim() || "Other";
       if (g !== botGroup) return false;
     }
-    if (q) {
-      const hay = [b.bot.name, b.bot.job, b.bot.company, b.bot.unit, b.bot.metric?.text].filter(Boolean).join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
+    if (searching && !matches([b.bot.name, b.bot.job, b.bot.company, b.bot.unit, b.bot.metric?.text], botQuery)) return false;
     return true;
   };
   const shownBots = bots.filter(matchBot);
@@ -360,14 +242,11 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
       const g = isPersonal(t.bot?.company) ? "Personal" : t.bot?.company?.trim() || "Other";
       if (g !== botGroup) return false;
     }
-    if (q) {
-      const hay = [t.bot?.name, t.bot?.job, t.bot?.company, t.bot?.unit, t.title].filter(Boolean).join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
+    if (searching && !matches([t.bot?.name, t.bot?.job, t.bot?.company, t.bot?.unit, t.title], botQuery)) return false;
     return true;
   });
-  const showFixed = !!fixed && botState === "all" && (botGroup === "all" || botGroup === "Personal") && (!q || "personal assistant whatsapp inbox manager".includes(q));
-  const filtered = !!q || botGroup !== "all" || botState !== "all";
+  const showFixed = !!fixed && botState === "all" && (botGroup === "all" || botGroup === "Personal");
+  const filtered = searching || botGroup !== "all" || botState !== "all";
   // Grouped by company (bot.company) when any Bot has one: companies A-Z, then the rest; the assistant in "Personal".
   const companies = companiesOf(shownBots);
   const personal = shownBots.filter((b) => isPersonal(b.bot.company));
@@ -396,22 +275,15 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
       </header>
       {(bots.length > 0 || archived.length > 0) && (
         <div className="bots-filter-bar">
-          <div className={`bots-filter-search${botQuery ? " on" : ""}`}>
-            <I.search />
-            <Input
-              bare
-              value={botQuery}
-              onChange={(e) => setBotQuery(e.target.value)}
-              placeholder={tr("Filter Bots…")}
-              aria-label={tr("Filter Bots")}
-              spellCheck={false}
-            />
-            {botQuery && (
-              <IconButton size="sm" className="close-x bots-filter-clear" label={tr("Clear filter")} onClick={() => setBotQuery("")}>
-                <I.close />
-              </IconButton>
-            )}
-          </div>
+          <SearchField
+            ref={search}
+            size="sm"
+            className="bots-filter-search"
+            value={botQuery}
+            onChange={setBotQuery}
+            placeholder={tr("Search Bots")}
+            shortcut="/"
+          />
           <div className="bots-filter-chips" role="group" aria-label={tr("Filter Bots")}>
             {groupOptions.length > 1 && (
               <>
@@ -464,12 +336,16 @@ export function BotsBoard({ bots: all, archived = [], now, onOpen, onHire, onSet
           <Button size="sm" onClick={() => onHire()} tip={tr("Hire a Bot · ⇧N")}>{tr("All templates, or describe your own")}</Button>
         </>
       ) : groups.length === 0 && shownArchived.length === 0 && filtered ? (
-        <div className="bots-filter-empty">
-          <span>{tr("No Bots match this filter.")}</span>
-          <Button size="sm" variant="ghost" onClick={() => { setBotQuery(""); setBotGroup("all"); setBotState("all"); }}>
-            {tr("Clear filter")}
-          </Button>
-        </div>
+        searching && botGroup === "all" && botState === "all" ? (
+          <SearchEmpty things={tr("Bots")} query={botQuery} onClear={() => { setBotQuery(""); search.current?.focus(); }} />
+        ) : (
+          <div className="bots-filter-empty">
+            <span>{tr("No Bots match this filter.")}</span>
+            <Button size="sm" variant="ghost" onClick={() => { setBotQuery(""); setBotGroup("all"); setBotState("all"); }}>
+              {tr("Clear filter")}
+            </Button>
+          </div>
+        )
       ) : (
         <>
           {groups.map((g) => (

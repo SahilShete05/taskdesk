@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { ACT_ICONS, ACT_ICON_NAMES, activityByKey, activityItem, type ActivityItem } from './activityitem.ts';
 import { partText } from './noteitem.ts';
 import { translate, type Lang } from '../../web/i18n.ts';
+import { keyText } from '../../web/keys.ts';
 import { DE } from '../../web/i18n/de.ts';
 import { DE_SERVER } from '../../web/i18n/de/server.ts';
 
@@ -55,7 +56,7 @@ test('fuzz: never throws, a known icon, keys from the tables, vars are strings, 
     if (it.labelKey) {
       assert.ok(it.labelKey in DE_SERVER, it.labelKey);
       for (const v of Object.values(it.labelVars ?? {})) assert.equal(typeof v, 'string');
-      assert.equal(line('en', it, text), text, at);
+      assert.equal(keyText(line('en', it, text)), keyText(text), at);
       assert.equal(typeof line('de', it, text), 'string');
     }
     if (it.whoKey) {

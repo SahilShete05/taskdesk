@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DE, DE_CORE } from './i18n/de.ts';
 import { PARTS } from './i18n/de/index.ts';
-import { langOf, translate } from './i18n.ts';
+import { langOf, serverText, translate } from './i18n.ts';
 // @ts-ignore: plain .mjs script
 import { scanWeb, keysUsed } from '../scripts/i18n-scan.mjs';
 
@@ -41,6 +41,14 @@ test('translate: key hints inside a text read Ctrl, Alt and Shift outside the Ma
     'Saved texts for your replies and new mail. Insert one with Ctrl+; or by typing ;name in any compose.',
   );
   assert.equal(translate('en', '“{title}” needs you', { title: 'Notes ⌘K' }), '“Notes ⌘K” needs you');
+});
+
+test('serverText: key hints in server messages read Ctrl, Alt and Shift outside the Mac too', () => {
+  assert.equal(
+    serverText('Claude Code cannot run the model mock: Mock Loop does not have it. Download it (ollama pull mock) or pick another model: ⌘⇧M (⌘K → Model…).'),
+    'Claude Code cannot run the model mock: Mock Loop does not have it. Download it (ollama pull mock) or pick another model: Ctrl+Shift+M (Ctrl+K → Model…).',
+  );
+  assert.equal(serverText('No place "x". Add it in ⌘K → Places first.'), 'No place "x". Add it in Ctrl+K → Places first.');
 });
 
 test('a context after ## picks the German but shows the plain English', () => {

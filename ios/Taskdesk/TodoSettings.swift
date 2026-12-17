@@ -179,6 +179,16 @@ struct TodoSettingsView: View {
             } header: { Text(tr(T.view)) } footer: {
                 Text(tr("Simple: a plain checklist by due date. Advanced: like Linear, with a board, status, priority and tags. Your own setting, on all your devices"))
             }
+            if let p = personal, p.agentTodos != nil {
+                let mode = IssueRules.agentTodos(p.agentTodos)
+                Section {
+                    Picker(tr(T.agentTodos), selection: Binding(get: { mode.id }, set: { v in Task { await save("agentTodos", v) } })) {
+                        ForEach(IssueRules.agentTodoModes, id: \.id) { m in Text(tr(m.name)).tag(m.id) }
+                    }
+                } header: { Text(tr(T.aiAgents)) } footer: {
+                    Text(tr(mode.tip))
+                }
+            }
             groupsSection
             Section {
                 NavigationLink { TodoImportView() } label: {
@@ -265,7 +275,9 @@ struct TodoSettingsView: View {
     /// Instant: the picker moves at once; a failed call moves it back and shows the error. The To-dos tab follows.
     private func save(_ key: String, _ value: String) async {
         guard let api = store.api, let before = personal else { return }
-        if key == "todoStyle" { personal?.todoStyle = value } else { personal?.doneWindow = value }
+        if key == "todoStyle" { personal?.todoStyle = value }
+        else if key == "agentTodos" { personal?.agentTodos = value }
+        else { personal?.doneWindow = value }
         error = nil
         do {
             let p = try await api.setPersonal(key, value)

@@ -16,6 +16,8 @@ export type ProviderSignIn = {
   code: string | null;
   /** Antigravity: the sign-in waits for the code Google's page shows (POST …/code). */
   pasteCode: boolean;
+  /** Antigravity: Google asks to verify the account in a browser before retrying. */
+  verify?: boolean;
   done: boolean;
   ok: boolean;
   /** Why it failed: the last line it printed. */
@@ -38,11 +40,13 @@ function lastLine(output: string): string | undefined {
 }
 
 export function providerSignInOf(kind: string, output: string, exitCode: number | null): ProviderSignIn {
+  const parsed = followsSignIn(kind) ? tourSignIn(output, kind) : null;
   const link = followsSignIn(kind) ? linkFromTerminal(kind, output) : null;
   const done = exitCode !== null;
   const ok = exitCode === 0;
+  const verify = kind === 'antigravity' && !ok && !!link && !!parsed?.verify;
   // Once it ended, nothing waits for a code any more.
-  const pasteCode = !done && kind === 'antigravity' && !!link && !!tourSignIn(output, 'antigravity')?.pasteCode;
-  const error = done && !ok ? lastLine(output) : undefined;
-  return { url: link?.url ?? null, code: kind === 'codex' ? (link?.code ?? null) : null, pasteCode, done, ok, ...(error ? { error } : {}) };
+  const pasteCode = !done && kind === 'antigravity' && !!link && !!parsed?.pasteCode;
+  const error = done && !ok && !verify ? lastLine(output) : undefined;
+  return { url: link?.url ?? null, code: kind === 'codex' ? (link?.code ?? null) : null, pasteCode, ...(verify ? { verify: true } : {}), done, ok, ...(error ? { error } : {}) };
 }

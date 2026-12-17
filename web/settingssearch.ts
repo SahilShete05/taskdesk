@@ -3,6 +3,7 @@
 // type for a row that are not in its label ("dark", "sleep", "api key"). settingssearch.test.ts checks that every
 // fixed label of a SetRow / SetSwitch / SetGroup / SetTitle in web/ is in the index, so a new row cannot be left out.
 // Pure: App gives the sections shown here and what this app is (server, several people, desktop app).
+import { fold, hitParts, terms } from "./search.ts";
 import { CATALOG } from "./connectorCatalog.ts";
 import type { SettingsId } from "./Settings.tsx";
 import { t } from "./i18n.ts";
@@ -105,6 +106,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "todos", label: "Show in the sidebar", group: "View", words: "sidebar hide show todo to-do row tab navigation" }, // i18n-ignore
   { section: "todos", label: "To-do style", group: "View", words: "simple advanced checklist board kanban linear status priority tags labels todo to-do" }, // i18n-ignore
   { section: "todos", label: "Show done ones", group: "View", words: "done completed finished hide show todo to-do window days" }, // i18n-ignore
+  { section: "todos", label: "AI agents", words: "ai agent agents todo to-do add edit automatic ask never" }, // i18n-ignore
+  { section: "todos", label: "Add and edit to-dos", group: "AI agents", words: "ai agent agents todo to-do add edit tick automatic ask never" }, // i18n-ignore
   { section: "todos", label: "Groups", words: "groups projects companies colour color shared team todo to-do" }, // i18n-ignore
   { section: "todos", label: "Colour", group: "Groups", words: "group color colour dot" }, // i18n-ignore
   { section: "todos", label: "Shared with the team", group: "Groups", words: "group shared team everyone private", only: ["mp"] }, // i18n-ignore
@@ -142,6 +145,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   // App
   { section: "app", label: "App", words: "app language developer links help tour privacy" }, // i18n-ignore
   { section: "app", label: "Language", words: "english german deutsch sprache ui language translate" }, // i18n-ignore
+  { section: "app", label: "Appearance", words: "theme dark mode light mode white night system colors colours darstellung dunkel hell" }, // i18n-ignore
   { section: "app", label: "Developer tools", words: "developer coding code git folders branches terminal changes places models compact programmer" }, // i18n-ignore
   { section: "app", label: "Agents may use the clipboard", words: "clipboard copy paste clipboard_set agent text copy button" }, // i18n-ignore
   { section: "app", label: "Sidebar", words: "hidden rows hide show unhide restore navigation" }, // i18n-ignore
@@ -396,13 +400,7 @@ export function catalogEntries(mp: boolean): SettingsEntry[] {
   return CATALOG.map((c) => ({ section: mp ? "logins" : "connectors", label: c.title, group: "Connect a service", words: `${c.about} ${c.id} connector`, find: c.title }));
 }
 
-const fold = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[“”"'’`]/g, "");
-const wordsOf = (s: string) => fold(s).split(/[^a-z0-9.+]+/).filter(Boolean);
+const wordsOf = (s: string) => fold(s).split(/[^\p{L}\p{N}.+]+/u).filter(Boolean);
 
 /** Edit distance, stopped early above `max` (only 0, 1 or 2 matter here). */
 function near(a: string, b: string, max: number): boolean {
@@ -476,7 +474,7 @@ export function hitWhere(h: Pick<SettingsHit, "isSection" | "sectionLabel" | "gr
  *  other words. A label that starts with the query wins, then words at a word's start, then inside a word, then typos. */
 export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[] {
   const query = fold(q).trim();
-  const typed = wordsOf(q);
+  const typed = terms(q).flatMap((term) => term.includes(" ") ? [term] : wordsOf(term));
   if (!typed.length) return [];
   const hits: SettingsHit[] = [];
   for (const r of rows) {
@@ -486,6 +484,16 @@ export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[
     let score = 0;
     let ok = true;
     for (const t of typed) {
+      if (t.includes(" ")) {
+        const phrase = (text: string) => fold(text).replace(/ +/g, " ").includes(t);
+        const exact = phrase(r.label) ? 12 : phrase(r.words ?? "") ? 6 : phrase(`${r.group ?? ""} ${r.sectionLabel}`) ? 4.5 : 0;
+        if (!exact) {
+          ok = false;
+          break;
+        }
+        score += exact;
+        continue;
+      }
       const a = fit(t, label) * 4;
       const b = fit(t, other, false) * 2;
       const c = fit(t, place, false) * 1.5;
@@ -509,36 +517,7 @@ export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[
 
 /** The parts of a label to mark for what was typed: [text, marked][] (a word's start or inside a word). */
 export function markParts(label: string, q: string): [string, boolean][] {
-  const typed = wordsOf(q).filter((t) => t.length > 0);
-  if (!typed.length) return [[label, false]];
-  // fold() can drop characters (quotes) or change their count (accents), so fold one character at a time and
-  // remember which label character each folded character came from; matches then mark the label itself.
-  let f = "";
-  const at: number[] = [];
-  for (let i = 0; i < label.length; i++) {
-    const c = fold(label[i]);
-    f += c;
-    for (let k = 0; k < c.length; k++) at.push(i);
-  }
-  const on = new Array<boolean>(label.length).fill(false);
-  for (const t of typed) {
-    let i = f.indexOf(t);
-    // prefer the start of a word
-    for (let j = i; j !== -1; j = f.indexOf(t, j + 1)) {
-      if (j === 0 || /[^a-z0-9]/.test(f[j - 1])) {
-        i = j;
-        break;
-      }
-    }
-    if (i >= 0) for (let k = i; k < i + t.length; k++) on[at[k]] = true;
-  }
-  const parts: [string, boolean][] = [];
-  for (let i = 0; i < label.length; i++) {
-    const last = parts[parts.length - 1];
-    if (last && last[1] === on[i]) last[0] += label[i];
-    else parts.push([label[i], on[i]]);
-  }
-  return parts;
+  return hitParts(label, q).map(({ text, hit }) => [text, hit]);
 }
 
 /** The element on the open section that shows a row: the smallest one whose text starts with `find` (else contains

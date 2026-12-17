@@ -433,7 +433,9 @@ export function updateThread(person: string | null, id: string, body: Record<str
   const t = data.threads.find((x) => x.id === id);
   if (!t) throw new Error('No such thread');
   checkDraft(t, body.draft);
+  const wasDone = t.state === 'done';
   if (body.state !== undefined) t.state = cleanState(body.state);
+  if (by === 'person' && wasDone && t.state !== 'done') t.backAt = Date.now();
   if (body.summary !== undefined) t.summary = str(body.summary, 300);
   if (body.unread !== undefined) t.unread = body.unread === true;
   if (body.snoozeUntil !== undefined) t.snoozeUntil = num(body.snoozeUntil) ?? undefined;
@@ -538,6 +540,7 @@ export function wakeSnoozed(person: string | null, now = Date.now()): InboxThrea
   for (const t of data.threads) {
     if (t.snoozeUntil && t.snoozeUntil <= now) {
       t.snoozeUntil = undefined;
+      t.backAt = now;
       t.unread = true;
       if (t.state === 'done' || t.state === 'handled' || t.state === 'fyi') t.state = 'needs';
       woke.push(t);
@@ -576,6 +579,7 @@ export function answeredToDone(person: string | null, now = Date.now(), keep: (t
     if (keep(t)) continue;
     if (t.state === 'done' || (t.snoozeUntil && t.snoozeUntil > now) || t.draft?.state === 'sending') continue;
     if (!isAnswered(t)) continue;
+    if (t.backAt && !t.messages.some((m) => m.fromMe && m.at > t.backAt!)) continue;
     t.state = 'done';
     t.waits = undefined;
     t.unread = false;
@@ -619,6 +623,7 @@ export function applyMirror(person: string | null, sourceId: string, m: { inbox:
         t.snoozeUntil = undefined;
         if (t.state === 'done') {
           t.state = t.draft ? 'draft' : 'needs';
+          t.backAt = now;
           back.push(t);
         }
       }

@@ -20,6 +20,14 @@ test('approvalUrl: https pages only', () => {
   assert.equal(approvalUrl('not a url'), null);
 });
 
+test('approvalUrl: only IPv4 loopback is refused, not host names that start with 127.', () => {
+  assert.equal(approvalUrl('https://example.com'), 'https://example.com/');
+  assert.equal(approvalUrl('https://127.0.0.1/'), null);
+  assert.equal(approvalUrl('https://127.255.255'), null);
+  assert.equal(approvalUrl('https://127.1/'), null);
+  assert.equal(approvalUrl('https://2130706433/'), null);
+});
+
 test('openArgs: a small Chrome app window on the page, on the screen', () => {
   const a = openArgs(GUARD, { x: 0, y: 0, width: 1200, height: 900 }, { x: 0, y: 0, width: 1440, height: 900 });
   assert.deepEqual(a.slice(0, 4), ['-na', 'Google Chrome', '--args', `--app=${GUARD}`]);

@@ -1005,6 +1005,7 @@ let meshNode = null;
 let meshStarting = null;
 let meshHooked = false;
 // One network check at a time, and its answer for 4 s: the window's bar and the offline page share it.
+const meshStuck = mesh.createStuckTracker();
 let netLast = null;
 let netRun = null;
 function netReport(force = false) {
@@ -1015,7 +1016,11 @@ function netReport(force = false) {
       server: () => netcheck.probeServer({ url: URL, headers: meshHeaders(), mesh: !!MESH, control: MESH?.control, ensureMesh }),
       mesh: !!MESH,
     })
-    .then((r) => (netLast = r))
+    .then((r) => {
+      netLast = r;
+      if (MESH && meshNode && meshStuck.noteReport(r)) void restartMesh('stuck');
+      return r;
+    })
     .finally(() => (netRun = null));
   return netRun;
 }
@@ -1134,6 +1139,57 @@ async function ensureChromeRelay() {
     relay = null;
     relayPort = 0;
   }
+}
+
+/**
+ * Restart a stuck Taskdesk network helper: its stale connections end with it, so the window, the computer channel and
+ * the Mac's local service connect again at once instead of waiting on heartbeats or tsnet's 120 s watchdog.
+ */
+let meshRestarting = null;
+function restartMesh(why, expectNode = meshNode) {
+  if (!MESH || !expectNode || meshNode !== expectNode || meshRestarting || quitting() || joining) return meshRestarting;
+  meshRestarting = (async () => {
+    try {
+      if (meshNode !== expectNode || quitting() || joining) return;
+      meshStuck.noteRestart();
+      console.log(`[mesh] no way to the server (${why}): starting the helper again`);
+      await stopMeshAndWait();
+      await ensureMesh();
+    } catch (err) {
+      console.log(`[mesh] restart (${why})`, err?.message || err);
+    } finally {
+      meshRestarting = null;
+    }
+  })();
+  return meshRestarting;
+}
+
+/**
+ * Back from sleep or a network change with a server on the Taskdesk network: when the helper no longer reaches the
+ * server, start it again (`afterWake` in mesh.cjs has the why).
+ */
+let wakeCheck = null;
+function recoverMesh(why = 'wake') {
+  if (!MESH || !meshNode || wakeCheck || meshRestarting) return wakeCheck || meshRestarting;
+  const node = meshNode;
+  wakeCheck = (async () => {
+    try {
+      const verdict = await mesh.afterWake({
+        online: () => net.isOnline(),
+        probe: async () => {
+          const r = await fetch(`${URL}/`, { headers: { 'x-taskdesk': '1', ...meshHeaders() }, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+          return mesh.probeAnswered(r);
+        },
+      });
+      if (verdict !== 'restart' || meshNode !== node || quitting() || joining) return;
+      await restartMesh(why, node);
+    } catch (err) {
+      console.log(`[mesh] recover (${why})`, err?.message || err);
+    } finally {
+      wakeCheck = null;
+    }
+  })();
+  return wakeCheck;
 }
 
 function stopMesh() {
@@ -1346,14 +1402,24 @@ function retryNow({ keepAttempts = false } = {}) {
   void load();
 }
 
-// Network back: the offline page's own `online` event covers the page; this covers a changed network (Wi-Fi switch,
-// Tailscale up) where the page saw no event.
+// Network back or changed: the offline page's own `online` event covers the page; this covers a changed network (Wi-Fi
+// switch, hotspot, VPN toggle, slow Wi-Fi after wake) where the page or netmon saw no event.
 function watchNetwork() {
   let wasOnline = net.isOnline();
+  let lastNet = mesh.networkKey();
   setInterval(() => {
     const online = net.isOnline();
-    if (online && !wasOnline) (retryNow(), computer?.retryNow());
+    const netKey = mesh.networkKey();
+    const changed = online && (!wasOnline || (netKey && netKey !== lastNet));
     wasOnline = online;
+    if (netKey) lastNet = netKey;
+    if (changed) {
+      retryNow();
+      computer?.retryNow();
+      for (const slot of watchers.values()) slot.watcher?.poke();
+      void recoverMesh('network');
+      void recoverWatchers('network');
+    }
   }, 2000);
 }
 
@@ -2403,6 +2469,8 @@ async function startWatcher(e) {
       if (watchersOff()) return void stopWatcher(e.id);
       base = `http://127.0.0.1:${port}`;
       headers = { [mesh.HEADER]: node.secret };
+      slot.base = base;
+      slot.headers = headers;
       node.child.on('exit', () => {
         if (slot.stopped) return;
         // The background node ended by itself: try again at the next sync.
@@ -2456,6 +2524,32 @@ async function stopWatcher(id) {
 /** Every watcher stopped and its background node gone (before a switch restarts the app). */
 async function stopAllWatchers() {
   await Promise.all([...watchers.keys()].map((id) => stopWatcher(id).catch(() => {})));
+}
+/** Back from sleep or a network change: restart any background mesh helper that no longer reaches its server. */
+function recoverWatchers(why = 'wake') {
+  for (const slot of watchers.values()) {
+    if (!slot.node || !slot.base || slot.stopped || slot.wakeCheck) continue;
+    const node = slot.node;
+    slot.wakeCheck = (async () => {
+      try {
+        const verdict = await mesh.afterWake({
+          online: () => net.isOnline(),
+          probe: async () => {
+            const r = await fetch(`${slot.base}/`, { headers: { 'x-taskdesk': '1', ...(slot.headers || {}) }, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(4000) });
+            return mesh.probeAnswered(r);
+          },
+        });
+        if (verdict !== 'restart' || slot.stopped || slot.node !== node || watchers.get(slot.id) !== slot || quitting() || joining) return;
+        console.log(`[watch ${slot.id}] no way to the server (${why}): starting its helper again`);
+        await stopWatcher(slot.id);
+        void syncWatchers();
+      } catch (err) {
+        console.log(`[watch ${slot.id}] recover (${why})`, err?.message || err);
+      } finally {
+        slot.wakeCheck = null;
+      }
+    })();
+  }
 }
 function killWatchers() {
   for (const slot of watchers.values()) {
@@ -3328,6 +3422,8 @@ app.whenReady().then(() =>
       retryNow(); // back from sleep while waiting: try at once, not after the backoff
       computer?.retryNow();
       for (const slot of watchers.values()) slot.watcher?.poke();
+      void recoverMesh('wake');
+      void recoverWatchers('wake');
     }, 1000),
   ),
 );

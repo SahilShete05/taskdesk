@@ -41,6 +41,12 @@ export function shortDay(at: number): string {
   return new Date(at).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" });
 }
 
+function shortAxisDate(at: number, showTimes: boolean): string {
+  return showTimes
+    ? new Date(at).toLocaleTimeString(uiLocale(), { hour: "numeric", minute: "2-digit" })
+    : shortDay(at);
+}
+
 function smoothPath(pts: [number, number][]): string {
   if (pts.length < 2) return "";
   let d = `M${pts[0][0]},${pts[0][1]}`;
@@ -90,7 +96,7 @@ export function BentoSparkline({ goal, mini = false }: { goal: Goal; mini?: bool
   const pad = mini ? { l: 1, r: 3, t: 3, b: 2 } : { l: 0, r: 10, t: 6, b: 6 };
   const { w, h } = size;
 
-  if (readings.length < 2) {
+  if (readings.length === 0) {
     const yMid = h / 2;
     return (
       <span ref={wrapRef} className={mini ? "bento-minispark" : "bento-spark"} aria-hidden="true">
@@ -109,12 +115,12 @@ export function BentoSparkline({ goal, mini = false }: { goal: Goal; mini?: bool
   lo -= span * 0.08;
   hi += span * 0.1;
 
-  const X = (i: number) => pad.l + (i * (w - pad.l - pad.r)) / (vals.length - 1);
+  const X = (i: number) => vals.length === 1 ? (pad.l + (w - pad.r)) / 2 : pad.l + (i * (w - pad.l - pad.r)) / (vals.length - 1);
   const Y = (v: number) => pad.t + ((hi - v) / (hi - lo)) * (h - pad.t - pad.b);
   const pts: [number, number][] = vals.map((v, i) => [Number(X(i).toFixed(1)), Number(Y(v).toFixed(1))]);
   const line = smoothPath(pts);
   const lastPt = pts[pts.length - 1];
-  const area = `${line} L${lastPt[0]},${h - pad.b} L${pts[0][0]},${h - pad.b} Z`;
+  const area = line ? `${line} L${lastPt[0]},${h - pad.b} L${pts[0][0]},${h - pad.b} Z` : "";
   const ty = Y(goal.target);
 
   return (
@@ -128,8 +134,8 @@ export function BentoSparkline({ goal, mini = false }: { goal: Goal; mini?: bool
           </linearGradient>
         </defs>
         <line x1={pad.l} x2={w - pad.r} y1={ty} y2={ty} stroke="var(--ink-faint)" strokeOpacity={0.45} strokeDasharray="3 4" strokeWidth={1.2} />
-        <path d={area} fill={`url(#${gradId})`} />
-        <path d={line} fill="none" stroke={color} strokeWidth={mini ? 1.6 : 2} strokeLinecap="round" strokeLinejoin="round" />
+        {area && <path d={area} fill={`url(#${gradId})`} />}
+        {line && <path d={line} fill="none" stroke={color} strokeWidth={mini ? 1.6 : 2} strokeLinecap="round" strokeLinejoin="round" />}
         <circle cx={lastPt[0]} cy={lastPt[1]} r={mini ? 3.5 : 5} fill={color} fillOpacity={0.18} />
         <circle cx={lastPt[0]} cy={lastPt[1]} r={mini ? 2 : 2.6} fill={color} />
       </svg>
@@ -163,7 +169,7 @@ export function BentoBigChart({ goal }: { goal: Goal }) {
   const color = ok ? "var(--bento-ok)" : "var(--bento-off)";
   const pad = { l: 50, r: 14, t: 34, b: 20 };
 
-  if (readings.length < 2) {
+  if (readings.length === 0) {
     return (
       <div ref={wrapRef} className="bento-bigchart bento-bigchart-empty">
         <span>{tr("Not enough readings for a chart yet")}</span>
@@ -178,16 +184,23 @@ export function BentoBigChart({ goal }: { goal: Goal }) {
   lo -= span * 0.08;
   hi += span * 0.1;
 
-  const X = (i: number) => pad.l + (i * (width - pad.l - pad.r)) / (vals.length - 1);
+  const X = (i: number) => vals.length === 1 ? (pad.l + (width - pad.r)) / 2 : pad.l + (i * (width - pad.l - pad.r)) / (vals.length - 1);
   const Y = (v: number) => pad.t + ((hi - v) / (hi - lo)) * (height - pad.t - pad.b);
   const pts: [number, number][] = vals.map((v, i) => [Number(X(i).toFixed(1)), Number(Y(v).toFixed(1))]);
   const line = smoothPath(pts);
   const lastPt = pts[pts.length - 1];
-  const area = `${line} L${lastPt[0]},${height - pad.b} L${pts[0][0]},${height - pad.b} Z`;
+  const area = line ? `${line} L${lastPt[0]},${height - pad.b} L${pts[0][0]},${height - pad.b} Z` : "";
   const ty = Y(goal.target);
   const y0 = Y(vals[0]);
+  const firstAt = readings[0].at;
+  const lastAt = readings[readings.length - 1].at;
+  const showTimes = readings.length > 1 && new Date(firstAt).toDateString() === new Date(lastAt).toDateString() && firstAt !== lastAt;
 
   const pickIndex = (e: PointerEvent<HTMLDivElement>) => {
+    if (vals.length === 1) {
+      setHoverIdx(0);
+      return;
+    }
     const el = wrapRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -226,8 +239,8 @@ export function BentoBigChart({ goal }: { goal: Goal }) {
           </linearGradient>
         </defs>
         <line x1={pad.l} x2={width - pad.r} y1={ty} y2={ty} stroke="var(--ink-faint)" strokeOpacity={0.7} strokeDasharray="3 4" strokeWidth={1.2} />
-        <path d={area} fill={`url(#${gradId})`} />
-        <path d={line} fill="none" stroke={color} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />
+        {area && <path d={area} fill={`url(#${gradId})`} />}
+        {line && <path d={line} fill="none" stroke={color} strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round" />}
         {readings.map((r, i) =>
           r.note ? (
             <circle key={i} cx={pts[i][0]} cy={pts[i][1]} r={6.5} fill="none" stroke={color} strokeOpacity={0.35} strokeWidth={2} />
@@ -239,8 +252,10 @@ export function BentoBigChart({ goal }: { goal: Goal }) {
         {Math.abs(ty - y0) > 14 && (
           <text x={pad.l - 8} y={ty + 4} textAnchor="end">{formatGoalValue(goal.target, goal.unit)}</text>
         )}
-        <text x={pad.l} y={height - 2}>{shortDay(readings[0].at)}</text>
-        <text x={width - pad.r} y={height - 2} textAnchor="end">{shortDay(readings[readings.length - 1].at)}</text>
+        <text x={readings.length === 1 ? lastPt[0] : pad.l} y={height - 2} textAnchor={readings.length === 1 ? "middle" : "start"}>{shortAxisDate(firstAt, showTimes)}</text>
+        {readings.length > 1 && (
+          <text x={width - pad.r} y={height - 2} textAnchor="end">{shortAxisDate(lastAt, showTimes)}</text>
+        )}
         {activePt && (
           <>
             <line x1={activePt[0]} x2={activePt[0]} y1={pad.t} y2={height - pad.b} stroke="var(--ink-faint)" strokeOpacity={0.5} strokeWidth={1} />

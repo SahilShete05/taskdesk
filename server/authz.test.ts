@@ -223,6 +223,23 @@ describe('phone tokens (mobile.ts)', () => {
     assert.equal(await mobileCtxFor(fakeReq(null, '100.64.0.5'), noWhois), null);
   });
 
+  test('single-user: a local caller is classified, a phone elsewhere is not', async () => {
+    setPeople(false);
+    const shared = mobileToken();
+    const agent = { ...LOCAL_CTX, via: 'task-1' };
+    let calls = 0;
+    const localCtx = async (_req: http.IncomingMessage, _ctx: typeof LOCAL_CTX) => {
+      calls++;
+      return agent;
+    };
+    assert.deepEqual(await mobileCtxFor(fakeReq(shared, '127.0.0.1'), noWhois, localCtx), agent);
+    assert.equal(calls, 1);
+    assert.deepEqual(await mobileCtxFor(fakeReq(shared, '203.0.113.5'), noWhois, localCtx), LOCAL_CTX);
+    assert.equal(calls, 1, 'a tailnet phone is not classified as this machine');
+    assert.equal(await mobileCtxFor(fakeReq('x'.repeat(43), '127.0.0.1'), noWhois, localCtx), null);
+    assert.equal(calls, 1, 'a wrong token never reaches the local lookup');
+  });
+
   test('multiplayer: a token per person, the shared one refused, whois must agree', async () => {
     setPeople(true);
     try {

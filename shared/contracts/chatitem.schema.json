@@ -21,8 +21,8 @@
       "enum": ["info", "retry", "warn", "danger"]
     },
     "ActionKey": {
-      "description": "The one button a notice may carry: send the message again, switch the account, sign in to the provider again, move the task.",
-      "enum": ["retry", "switchAccount", "signIn", "move"]
+      "description": "The one button a notice may carry: send the message again, switch the account, sign in to the provider again, move the task, prioritize a waiting chat.",
+      "enum": ["retry", "switchAccount", "signIn", "move", "prioritize"]
     },
     "RanBy": {
       "description": "Who ran a command: the agent, the person from a card (here or on their computer), or Taskdesk (a slash command it answers itself).",

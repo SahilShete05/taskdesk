@@ -7,10 +7,8 @@
 import { isServer } from './mode.ts';
 import { RESERVED_NAMES, cleanName, isMultiplayer, listPeople } from './people.ts';
 import { getSettings, type Language } from './settings.ts';
-
-/** "<name>'s" in English; German "<name>s", or "<name>'" after s, ß, x, z ("Max' Server", never "Maxs"). Also the
- *  devices' names (devicename.ts: "Alex's MacBook Pro"). */
-export const possessive = (name: string, lang: Language = 'en') => (lang === 'de' ? `${name}${/[sßxz]$/i.test(name) ? "'" : 's'}` : `${name}'s`);
+// One copy of the German rule ("Max' Server"), shared with the translator, so an activity row names the server the same.
+import { possessive } from '../web/i18n/server.ts';
 
 const LABEL: Record<Language, { by: (name: string) => string; none: string }> = {
   en: { by: (name) => `${possessive(name, 'en')} server`, none: 'Your server' },

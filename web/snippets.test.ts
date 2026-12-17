@@ -116,3 +116,48 @@ test("firstNameOf / fullNameOf: titles and degrees are not the name", () => {
   assert.equal(fullNameOf('"Jane Doe, PhD" <jane@example.com>'), "Jane Doe");
   assert.equal(fullNameOf('"Doe, Jane, PhD" <jane@example.com>'), "Jane Doe");
 });
+
+test("firstNameOf: Portuguese, Spanish, French and Italian titles are not the name (#3803)", () => {
+  for (const [who, first] of [
+    ['"Sr. João Silva" <j@example.com>', "João"],
+    ['"Sra. Maria Souza" <m@example.com>', "Maria"],
+    ['"Srta. Lucía Pérez" <l@example.com>', "Lucía"],
+    ['"Dra. Ana Lima" <a@example.com>', "Ana"],
+    ['"Profa. Beatriz Rocha" <b@example.com>', "Beatriz"],
+    ['"Prof.ª Carla Dias" <c@example.com>', "Carla"],
+    ['"Eng. Paulo Reis" <p@example.com>', "Paulo"],
+    ['"Eng.ª Rita Matos" <r@example.com>', "Rita"],
+    ['"Doña Carmen Ruiz" <c@example.com>', "Carmen"],
+    ['"Mme Claire Dubois" <c@example.com>', "Claire"],
+    ['"Mlle Julie Martin" <j@example.com>', "Julie"],
+    ['"Dott.ssa Giulia Romano" <g@example.com>', "Giulia"],
+    ['"Ing. Marco Bruno" <m@example.com>', "Marco"],
+    ['"Sig.ra Laura Bianchi" <l@example.com>', "Laura"],
+    ['"Sig. Mario Rossi" <m@example.com>', "Mario"],
+    // A title and a surname only: the surname, as "Dr. Smith" already gives "Smith".
+    ['"Sig.ra Bianchi" <l@example.com>', "Bianchi"],
+    ['"Silva, Sr. João" <j@example.com>', "João"],
+    ["SR. JOÃO SILVA <j@example.com>", "JOÃO"],
+  ]) assert.equal(firstNameOf(who), first, who);
+});
+
+test("firstNameOf: names starting like titles and bare titles (#3803)", () => {
+  for (const [who, first] of [
+    ["Don Smith <don@example.com>", "Don"],
+    ["Don Michael Smith <don@example.com>", "Don"],
+    ["Sig Hansen <sig@example.com>", "Sig"],
+    // Names that only start like a title.
+    ["Sarah Lee <s@example.com>", "Sarah"],
+    ["Ingrid Berg <i@example.com>", "Ingrid"],
+    ["Engel Torres <e@example.com>", "Engel"],
+    ["Donna Reed <d@example.com>", "Donna"],
+    ["Marta Silva <m@example.com>", "Marta"],
+    // Eng, Ing and Sig are titles only with the dot.
+    ["Eng Lee <e@example.com>", "Eng"],
+    ["Ing Berg <i@example.com>", "Ing"],
+    // A title alone: the first name comes from the address.
+    ['"Sra." <maria.souza@example.com>', "Maria"],
+    ['"Dra." <info@example.com>', ""],
+    ['"Sig.ra" <laura.bianchi@example.com>', "Laura"],
+  ]) assert.equal(firstNameOf(who), first, who);
+});

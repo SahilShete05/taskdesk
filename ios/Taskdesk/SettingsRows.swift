@@ -122,11 +122,10 @@ struct DefaultFolderRow: View {
 /// path has the search text, recent ones before the repositories.
 enum FolderSearch {
     struct Row: Equatable { var path: String; var recent: Bool; var typed: Bool }
-    static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
     static func rows(_ folders: [Folder], _ q: String) -> [Row] {
         let t = q.trimmingCharacters(in: .whitespaces)
-        let needle = fold(t)
-        let match = folders.filter { needle.isEmpty || fold($0.path).contains(needle) }.map { Row(path: $0.path, recent: $0.recent, typed: false) }
+        let match = SearchMatch.rank(folders, q) { [DefaultFolderRow.name($0.path), $0.path] }
+            .map { Row(path: $0.path, recent: $0.recent, typed: false) }
         let typed = (t.hasPrefix("~") || t.hasPrefix("/")) && !folders.contains { $0.path == t } ? [Row(path: t, recent: false, typed: true)] : []
         return typed + match.filter(\.recent) + match.filter { !$0.recent }
     }
@@ -159,11 +158,11 @@ struct FolderSearchView: View {
                 Section(tr("Repositories")) { ForEach(repos, id: \.path) { f in row(DefaultFolderRow.name(f.path), f.path, on: f.path == current, sub: f.path) } }
             }
             if !loaded { Section { SkeletonRows(count: 4, trailing: .toggle) } }
-            else if rows.isEmpty && !q.isEmpty { Text(tr("No folder matches.")).foregroundStyle(.secondary) }
+            else if rows.isEmpty && !SearchMatch.terms(q).isEmpty {
+                SearchEmptyView(query: q, things: tr("folders")) { q = "" }
+            }
         }
-        .resettableSearchable(text: $q, prompt: tr("Search folders, or type a path"))
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
+        .pinnedSearch($q, prompt: tr("Search folders, or type a path"))
         .navigationTitle(tr(SettingsTree.Behavior.defaultFolder))
         .navigationBarTitleDisplayMode(.inline)
         .task { folders = (try? await store.api?.folders()) ?? []; loaded = true }
@@ -176,8 +175,8 @@ struct FolderSearchView: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(.primary)
-                    if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                    Text(title, highlighting: q).foregroundStyle(.primary)
+                    if let sub { Text(sub, highlighting: q).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
                 }
                 Spacer()
                 if on { Image(systemName: "checkmark").foregroundStyle(Palette.live) }
@@ -298,7 +297,7 @@ struct DictationLanguagesView: View {
     }
 
     var body: some View {
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let searching = !SearchMatch.terms(query).isEmpty
         let found = LanguageAdd.list(searching ? rows : rows.filter { !mine.contains($0.code) }, query, suggested: LanguageAdd.suggest(offered, device: Locale.preferredLanguages))
         Form {
             if !searching {
@@ -326,11 +325,12 @@ struct DictationLanguagesView: View {
             Section {
                 ForEach(found.rest) { languageRow($0) }
                 if found.rest.isEmpty && found.suggested.isEmpty {
-                    Text(tr("No language matches “{q}”.", ["q": query.trimmingCharacters(in: .whitespaces)])).foregroundStyle(.secondary)
+                    if searching { SearchEmptyView(query: query, things: tr("languages")) { query = "" } }
+                    else { Text(tr("No languages to add.")).foregroundStyle(.secondary) }
                 }
             } header: { Text(searching ? tr("Add a language") : tr("All languages")) }
         }
-        .resettableSearchable(text: $query, prompt: tr("Search languages"))
+        .pinnedSearch($query, prompt: tr("Search languages"))
         .navigationTitle(tr(SettingsTree.Voice.languages))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -344,12 +344,12 @@ struct DictationLanguagesView: View {
             Task { await set(mine + [r.code]) }
         } label: {
             HStack {
-                Text(r.name).foregroundStyle(Palette.ink)
+                Text(r.name, highlighting: query).foregroundStyle(Palette.ink)
                 Spacer()
                 if added {
                     Label(tr("Added"), systemImage: "checkmark").font(.footnote).foregroundStyle(.secondary)
                 } else if !r.native.isEmpty && r.native.lowercased() != r.name.lowercased() {
-                    Text(r.native).font(.footnote).foregroundStyle(.secondary)
+                    Text(r.native, highlighting: query).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())

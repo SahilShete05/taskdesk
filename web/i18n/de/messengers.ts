@@ -728,6 +728,7 @@ export const DE_MESSENGERS: Record<string, string> = {
   "Popular": "Beliebt",
   "Back to Blank Bot and the templates · esc": "Zurück zu Leerer Bot und den Vorlagen · esc",
   "← All templates": "← Alle Vorlagen",
+  "templates": "Vorlagen",
   "Search templates": "Vorlagen suchen",
   "⌥↑ ⌥↓ move through the list": "⌥↑ ⌥↓ durch die Liste gehen",
   "No template fits. Start with Blank Bot and describe it.": "Keine Vorlage passt. Starte mit Leerer Bot und beschreibe ihn.",

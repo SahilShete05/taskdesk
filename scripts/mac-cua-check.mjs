@@ -171,8 +171,8 @@ if (hadApp) {
 // 8. launchd: the app's service job (electron/localservice.cjs) on port 5270.
 step('launchd job of the app\'s service');
 {
-  ok(L.shouldStart({ bundle: {}, selfService: false, platform: 'darwin', privateUrl: 'http://127.0.0.1:5270' }), 'shouldStart: a Mac with a server');
-  ok(!L.shouldStart({ bundle: {}, selfService: false, platform: 'darwin', privateUrl: 'http://127.0.0.1:5270', smoke: true }), 'shouldStart: not in the smoke test');
+  ok(L.shouldStart({ bundle: {}, selfService: false, platform: 'darwin', beside: 'http://127.0.0.1:5270' }), 'shouldStart: a Mac with a server');
+  ok(!L.shouldStart({ bundle: {}, selfService: false, platform: 'darwin', beside: 'http://127.0.0.1:5270', smoke: true }), 'shouldStart: not in the smoke test');
   const url = `http://127.0.0.1:${L.DEFAULT_PORT}`;
   const home = mkdirs(root, 'home-launchd');
   const svc = mkdirs(root, 'service');

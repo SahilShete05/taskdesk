@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeTab, crumbs, openTab, splitDiff, statusWord, toggleTab, tabLabel, parentOf, withLineEnds } from './sidepane.ts';
+import { closeTab, crumbs, humanSize, openTab, splitDiff, statusWord, toggleTab, tabLabel, parentOf, withLineEnds } from './sidepane.ts';
 
 test('tabs: open focuses an open tab, adds a new one after the active one', () => {
   let p = openTab(null, { kind: 'changes' });
@@ -97,4 +97,13 @@ test('unmerged paths show Conflict, including both-added and both-deleted paths'
 test('withLineEnds: a CRLF file stays CRLF after an edit in a textarea', () => {
   assert.equal(withLineEnds('a\nb\n', 'x\r\ny\r\n'), 'a\r\nb\r\n');
   assert.equal(withLineEnds('a\nb', 'x\ny\n'), 'a\nb');
+});
+
+test('humanSize: a size just under 1 MB reads 1.0 MB, not 1024 KB', () => {
+  assert.equal(humanSize(512), '512 B');
+  assert.equal(humanSize(1024), '1 KB');
+  assert.equal(humanSize(1023 * 1024), '1023 KB');
+  assert.equal(humanSize(1024 * 1024 - 1), '1.0 MB');
+  assert.equal(humanSize(1023.5 * 1024), '1.0 MB');
+  assert.equal(humanSize(1.5 * 1024 * 1024), '1.5 MB');
 });

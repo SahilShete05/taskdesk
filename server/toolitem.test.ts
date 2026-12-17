@@ -16,7 +16,7 @@ type ToolEv = Extract<ChatEvent, { kind: 'tool' }>;
 test('addEvent sets act, label and icon for every engine shape', () => {
   const t = store.createTask({ prompt: 'x', cwd: dir, model: 'opus' });
   const bash = store.addEvent(t.id, { kind: 'tool', name: 'Bash', summary: 'npm test', input: JSON.stringify({ command: "bash -lc 'cd /w && npm test'" }) }) as ToolEv;
-  assert.deepEqual([bash.act, bash.label, bash.icon, bash.labelKey, bash.labelVars], ['command', 'Ran npm test', 'terminal', 'Ran {command}', { command: 'npm test' }]);
+  assert.deepEqual([bash.act, bash.label, bash.icon, bash.labelKey, bash.labelVars], ['command', 'Ran a command', 'terminal', 'Ran a command', undefined]);
   const cua = store.addEvent(t.id, { kind: 'tool', name: 'mcp__cua_mac__run_steps', summary: '', input: JSON.stringify({ steps: [{ tool: 'click', args: { element_token: 's1:2', label: 'Bisheriges Finanzamt' } }] }) }) as ToolEv;
   assert.equal(cua.label, 'Clicked “Bisheriges Finanzamt”');
   assert.deepEqual(cua.source, { name: 'Computer' });
@@ -60,7 +60,7 @@ test('slimEvents: the phone gets the model, short args, the command and the outp
   ] as unknown as ChatEvent[];
   const [a, b, c] = slimEvents(evs) as Record<string, unknown>[];
   assert.equal(a.input, undefined);
-  assert.equal(a.label, 'Ran ls -la');
+  assert.equal(a.label, 'Ran a command');
   assert.equal(a.cmd, 'ls -la');
   assert.ok((a.kv as { v: string }[]).every((r) => r.v.length <= 240));
   assert.deepEqual((a.kv as unknown[])[0], { k: 'description', v: 'List' });

@@ -199,8 +199,15 @@ export function pickInPage(opts: PickOptions = {}): Promise<Picked | null> {
         break;
       }
       let p = e.tagName.toLowerCase();
-      const test = e.getAttribute('data-testid') || e.getAttribute('data-test') || e.getAttribute('data-cy');
-      if (test) p += `[data-testid="${test.replace(/"/g, '\\"')}"]`;
+      let test: [string, string] | null = null;
+      for (const a of ['data-testid', 'data-test', 'data-cy']) {
+        const v = e.getAttribute(a);
+        if (v) {
+          test = [a, v];
+          break;
+        }
+      }
+      if (test) p += `[${test[0]}="${test[1].replace(/[\\"]/g, '\\$&')}"]`;
       else {
         const cls = Array.from(e.classList).filter((c) => /^[a-zA-Z_-][\w-]*$/.test(c) && c.length < 40 && !madeUp(c)).slice(0, 2);
         if (cls.length) p += `.${cls.map(esc).join('.')}`;

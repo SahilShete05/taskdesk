@@ -4,13 +4,13 @@
 // is named in it or in a file it imports by its path (a cases file, a script it starts, a doc it reads). Files that
 // every test depends on (package.json, the lockfile, the test setup, this script, the CI file) select every test.
 // A new test or module needs no list: the graph is read from the code.
-//   affected-tests.mjs [--mode] <base>          print the affected test files, or ALL
-//   affected-tests.mjs [--mode] --run <base>    run them (--mode limits to server-mode-dependent tests)
+//   affected-tests.mjs [--mode] [--shard=i/n] <base>          print the affected test files, or ALL
+//   affected-tests.mjs [--mode] [--shard=i/n] --run <base>    run them (--mode limits to server-mode-dependent tests)
 import { readFileSync, existsSync, statSync, globSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { importsOf, modeTests, runTestFiles, testGlobs } from './mode-tests.mjs'
+import { importsOf, modeTests, runTestFiles, shardArg, shardTestFiles, testGlobs } from './mode-tests.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const GLOBAL = /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|tsconfig[^/]*\.json|server\/testenv\.ts|scripts\/(affected|mode)-tests\.mjs|\.github\/workflows\/ci\.yml)$/
@@ -63,6 +63,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   const mode = args.includes('--mode')
   const run = args.includes('--run')
+  const shard = shardArg(args)
   const base = args.find((a) => !a.startsWith('--'))
   const diff = spawnSync('git', ['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
   // A base commit that cannot be read (not fetched) must never skip tests: the whole suite runs.
@@ -72,13 +73,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const pool = mode ? modeTests(all) : all
   const label = mode ? 'server-mode test files' : 'test files'
   const sel = affected(pool, changed)
+  const relPool = pool.map((f) => relative(ROOT, f))
   const files = sel === 'ALL' ? 'ALL' : sel.map((f) => relative(ROOT, f))
-  if (!run) { console.log(files === 'ALL' ? 'ALL' : files.join('\n')); process.exit(0) }
-  if (files === 'ALL') {
-    console.error(`${changed.length} changed files include one every test depends on: running all ${pool.length} ${label}`)
-    process.exit(runTestFiles(pool.map((f) => relative(ROOT, f))))
+  if (!run) {
+    if (files === 'ALL' && !shard) { console.log('ALL'); process.exit(0) }
+    const list = files === 'ALL' ? relPool : files
+    const out = shard ? shardTestFiles(list, shard.index, shard.total) : list
+    console.log(out.join('\n'))
+    process.exit(0)
   }
-  console.error(`${files.length} of ${pool.length} ${label} can be affected by ${changed.length} changed files`)
-  if (!files.length) process.exit(0)
-  process.exit(runTestFiles(files))
+  const shardNote = (list, slice) => (shard ? ` (shard ${shard.index}/${shard.total}: ${slice.length} of ${list.length})` : '')
+  if (files === 'ALL') {
+    const slice = shard ? shardTestFiles(relPool, shard.index, shard.total) : relPool
+    console.error(`${changed.length} changed files include one every test depends on: running all ${pool.length} ${label}${shardNote(relPool, slice)}`)
+    process.exit(runTestFiles(slice))
+  }
+  const slice = shard ? shardTestFiles(files, shard.index, shard.total) : files
+  console.error(`${files.length} of ${pool.length} ${label} can be affected by ${changed.length} changed files${shardNote(files, slice)}`)
+  if (!slice.length) process.exit(0)
+  process.exit(runTestFiles(slice))
 }

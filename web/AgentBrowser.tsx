@@ -10,7 +10,9 @@ import { useT } from "./i18n.ts";
 import { amAdmin } from "./team.ts";
 import { SetGroup, SetRow, SetSwitch, SetTitle } from "./Settings.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { Button, CloseX, Notice, Select, Shimmer, SkeletonRows } from "./ui.tsx";
+import { Button, CloseX, Highlight, Notice, SearchEmpty, SearchField, Select, Shimmer, SkeletonRows } from "./ui.tsx";
+
+import { filterBy } from "./search.ts";
 
 type Routes = { defaultExit: string; exits: string[]; sites: Record<string, string>; careful: string[] };
 
@@ -229,8 +231,7 @@ export function BrowserSitesPage({ flash }: { flash: (text: string) => void }) {
   };
 
   const all = Object.entries(routes?.sites ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  const q = query.trim().toLowerCase();
-  const shown = q ? all.filter(([site]) => site.includes(q)) : all;
+  const shown = filterBy(all, query, ([site]) => site);
   const exits = [...new Set(all.map(([, exit]) => exit))].sort((a, b) => (a === "careful" ? -1 : b === "careful" ? 1 : a.localeCompare(b)));
   const defaultText = routes ? (routes.defaultExit.startsWith("direct") ? tr("The server's own internet address") : tr("The server's default proxy")) : <Shimmer>{tr("Loading…")}</Shimmer>;
 
@@ -255,9 +256,9 @@ export function BrowserSitesPage({ flash }: { flash: (text: string) => void }) {
             </Button>
           </SetRow>
         )}
-        {all.length > 12 && (
+        {(all.length > 12 || query) && (
           <SetRow label={tr("Find a site")}>
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Search {n} sites", { n: all.length })} aria-label={tr("Find a site")} className="w-52" />
+            <SearchField size="sm" value={query} onChange={setQuery} placeholder={tr("Search {n} sites", { n: all.length })} className="w-52" />
           </SetRow>
         )}
       </SetGroup>
@@ -268,7 +269,7 @@ export function BrowserSitesPage({ flash }: { flash: (text: string) => void }) {
         return (
           <SetGroup key={exit} title={`${exitName(exit)} · ${sites.length}`}>
             {sites.map(([site]) => (
-              <SetRow key={site} label={site}>
+              <SetRow key={site} label={<Highlight text={site} query={query} />}>
                 {admin && (
                   <>
                     {own.length > 1 && <Select value={exit} options={ownOptions.some((o) => o.value === exit) ? ownOptions : [...ownOptions, { value: exit, label: exit }]} onChange={(x) => void route(site, x)} ariaLabel={tr("Exit for {site}", { site })} disabled={busy === site} />}
@@ -280,11 +281,7 @@ export function BrowserSitesPage({ flash }: { flash: (text: string) => void }) {
           </SetGroup>
         );
       })}
-      {q && shown.length === 0 && (
-        <SetGroup>
-          <SetRow label={tr("No site matches “{q}”", { q: query.trim() })} />
-        </SetGroup>
-      )}
+      {query.trim() && shown.length === 0 && <SearchEmpty query={query} things={tr("sites")} onClear={() => setQuery("")} />}
     </>
   );
 }

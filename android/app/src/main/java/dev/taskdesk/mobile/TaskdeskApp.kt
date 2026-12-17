@@ -40,6 +40,7 @@ class TaskdeskApp : Application() {
         LinkOpening.load(this)
         LiveText.load(this)
         Haptics.load(this)
+        AppTheme.load(this)
         SideHide.load(this)
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {

@@ -122,3 +122,122 @@ test('tracking confirms the exact previewed first check and detects a newly occu
   assert.deepEqual(tracked.jobs, [preview]);
   assert.equal(tracked.goal!.remaining, 0);
 });
+
+test('propose and history accept chronological historical readings, validate timestamps and protect live tracking', () => {
+  const now = Date.parse('2026-12-16T20:00:00Z');
+  const d1 = Date.parse('2026-12-14T09:00:00Z');
+  const d2 = Date.parse('2026-12-15T09:00:00Z');
+  const d3 = Date.parse('2026-12-16T09:00:00Z');
+  const future = now + 60_000;
+
+  // Propose with historical readings (unsorted ISO + ms) and current value.
+  const proposed = ok(
+    changeGoal(
+      undefined,
+      [],
+      {
+        ...proposal,
+        value: 6,
+        readings: [
+          { at: '2026-12-15T09:00:00Z', value: 7.2, note: 'n=40' },
+          { at: d1, value: 8.5 },
+        ],
+      },
+      false,
+      'UTC',
+      now,
+    ),
+  ).goal!;
+  assert.deepEqual(
+    proposed.readings.map((r) => [r.at, r.value]),
+    [
+      [d1, 8.5],
+      [d2, 7.2],
+      [now, 6],
+    ],
+  );
+  assert.equal(proposed.readings[1].note, 'n=40');
+
+  // Propose with only readings (no separate value).
+  const onlyHistory = ok(
+    changeGoal(
+      undefined,
+      [],
+      {
+        action: 'propose',
+        metric: 'Queue time',
+        target: 4,
+        direction: 'down',
+        source: 'CI',
+        unit: 'min',
+        readings: [
+          { at: d1, value: 7 },
+          { at: d2, value: 6.5 },
+        ],
+      },
+      false,
+      'UTC',
+      now,
+    ),
+  ).goal!;
+  assert.equal(onlyHistory.readings.length, 2);
+  assert.equal(onlyHistory.readings.at(-1)!.value, 6.5);
+
+  // Reject future timestamps, empty arrays, and null without note.
+  assert.ok('error' in changeGoal(undefined, [], { ...proposal, readings: [] }, false, 'UTC', now));
+  assert.ok('error' in changeGoal(undefined, [], { ...proposal, readings: [{ at: future, value: 5 }] }, false, 'UTC', now));
+  assert.ok('error' in changeGoal(undefined, [], { ...proposal, readings: [{ at: d1, value: null }] }, false, 'UTC', now));
+
+  // Backfill history on an existing draft goal without starting tracking or changing permissions.
+  const draft = ok(changeGoal(undefined, [], proposal, false, 'UTC', now)).goal!;
+  const backfilled = ok(
+    changeGoal(
+      draft,
+      [],
+      {
+        action: 'history',
+        id: draft.id,
+        readings: [
+          { at: d2, value: 14 },
+          { at: d1, value: 16 },
+        ],
+        chart: 'line',
+      },
+      false,
+      'UTC',
+      now,
+    ),
+  );
+  assert.equal(backfilled.goal!.tracking, false);
+  assert.equal(backfilled.goal!.chart, 'line');
+  assert.deepEqual(
+    backfilled.goal!.readings.map((r) => [r.at, r.value]),
+    [
+      [d1, 16],
+      [d2, 14],
+      [now, 13],
+    ],
+  );
+
+  // Reject unrelated fields in history updates.
+  assert.ok('error' in changeGoal(draft, [], { action: 'history', id: draft.id, readings: [{ at: d1, value: 16 }], remaining: 3 }, false, 'UTC', now));
+
+  // Tracked goal allows backfilling earlier timestamps, but rejects timestamps >= latest live reading.
+  const tracked = ok(changeGoal(draft, [], { action: 'track', id: draft.id }, true, 'UTC', now));
+  const trackedBackfill = ok(
+    changeGoal(tracked.goal, tracked.jobs, { action: 'history', id: draft.id, readings: [{ at: d3, value: 15 }] }, false, 'UTC', now),
+  );
+  assert.deepEqual(
+    trackedBackfill.goal!.readings.map((r) => [r.at, r.value]),
+    [
+      [d3, 15],
+      [now, 13],
+    ],
+  );
+  assert.ok('error' in changeGoal(tracked.goal, tracked.jobs, { action: 'history', id: draft.id, readings: [{ at: now, value: 1 }] }, false, 'UTC', now));
+  assert.ok('error' in changeGoal(tracked.goal, tracked.jobs, { action: 'history', id: draft.id, readings: [{ at: now + 1, value: 1 }] }, false, 'UTC', now + 10));
+
+  // Pending null baseline rejects history until measured.
+  const pending = ok(changeGoal(undefined, [], { ...proposal, value: null, note: 'No runs yet' }, false, 'UTC', now)).goal!;
+  assert.ok('error' in changeGoal(pending, [], { action: 'history', id: pending.id, readings: [{ at: d1, value: 10 }] }, false, 'UTC', now));
+});

@@ -27,7 +27,8 @@ TAG="${BACKUP_TAG:-taskdesk}"
 SECRETS_DIR="${TASKDESK_SECRETS_DIR:-/srv/taskdesk/secrets}"
 LAST_OK="${BACKUP_LAST_OK:-/var/lib/taskdesk-backup.last-ok}"
 [ -n "${RESTIC_REPOSITORY:-}" ] || { echo "RESTIC_REPOSITORY is empty in $ENV" >&2; exit 78; }
-repo_exists() { restic cat config >/dev/null 2>&1; }
+# --no-lock: a locked repository exists too.
+repo_exists() { restic cat config --no-lock >/dev/null 2>&1; }
 # restic's errors (its stderr in $1) are all files that were gone by the time it read them, and there is one.
 gone_only() { awk '/^error: / { if (/: no such file or directory$/) gone = 1; else other = 1 } END { exit !(gone && !other) }' "$1"; }
 
@@ -122,6 +123,9 @@ cmd="${1:-run}"
 case "$cmd" in
   init) if repo_exists; then echo "repository exists"; else restic init; fi ;;
   run)
+    # A run that a reboot or a kill cut off leaves its lock in the repository, and with it every later forget, prune or
+    # backup fails. unlock removes only locks whose process is gone.
+    restic unlock || true
     repo_exists || { echo "No repository yet: taskdesk-backup init" >&2; exit 1; }
     if [ -n "${BACKUP_PATHS:-}" ]; then
       # shellcheck disable=SC2086  # a list of paths

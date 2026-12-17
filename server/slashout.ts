@@ -51,7 +51,8 @@ export function bar(pct: number, width = BAR): string {
 
 /** 168000 → "168k", 1000000 → "1M", 950 → "950". */
 export function tok(n: number): string {
-  if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0))}M`;
+  // From 999,500 on the k figure would round to 1000: that is "1M".
+  if (Math.round(n / 1000) >= 1000) return `${Number((n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0))}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(Math.round(n));
 }

@@ -13,7 +13,7 @@ final class LanguageAddTests: XCTestCase {
     ]
 
     func testScore() {
-        XCTAssertEqual(LanguageAdd.score(rows[0], "deu"), 2)
+        XCTAssertEqual(LanguageAdd.score(rows[0], "deu"), 4)
         XCTAssertEqual(LanguageAdd.score(rows[0], "de"), 0)
         XCTAssertEqual(LanguageAdd.score(rows[1], "maori"), 0)
         XCTAssertEqual(LanguageAdd.score(rows[2], "francais"), 0)
@@ -22,7 +22,7 @@ final class LanguageAddTests: XCTestCase {
 
     func testQueryOrder() {
         XCTAssertEqual(LanguageAdd.list(rows, "mala", suggested: []).rest.map(\.code), ["ms", "ml"])
-        XCTAssertEqual(LanguageAdd.list(rows, "ma", suggested: []).rest.map(\.code), ["ms", "ml", "mi"])
+        XCTAssertEqual(LanguageAdd.list(rows, "ma", suggested: []).rest.map(\.code), ["ms", "ml", "mi", "de"])
     }
 
     func testSuggestedFirst() {

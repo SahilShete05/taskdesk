@@ -41,8 +41,8 @@ export function badgeClass(tone: BadgeTone = "neutral", extra?: string, size: "s
   return join("badge", tone !== "neutral" && tone, size === "sm" && "sm", extra);
 }
 
-/** `.count`: a small number (16 px high, round): neutral (grey) or strong (ink fill) for what needs the person. Red
- *  only in the system's own places (a tab bar, the dock), never inside the app. */
+/** `.count`: a small number (16 px high, round): neutral (grey) or strong (ink fill) for what needs the person. Alerts
+ *  (overdue to-dos and navigation notifications) supply their own colour. */
 export function countClass(tone: CountTone = "neutral", extra?: string) {
   return join("count", tone === "strong" && "strong", extra);
 }

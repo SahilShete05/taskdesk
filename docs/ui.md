@@ -68,8 +68,9 @@ Android (`android/…/Theme.kt`) apps use the same tokens and button kinds. Wher
      `design/skeletons.json`, checked by `web/skeletons.test.ts`) so every loading screen reuses the real layout
      containers/rows and stays in sync on future adjustments; `SetRowsSkeleton` / `SkeletonRows` for Settings groups
      and generic lists (title always wider than meta), `Shimmer` for a line or badge that waits ("Checking the code…"),
-     and `<Button busy>` while a click is answered (its label shimmers, its size stays). A running step's label shimmers
-     (tool rows, the working line).
+     and `<Button busy>` while a click is answered (its label shimmers, its size stays). The working line shimmers
+     while the agent writes; a running tool row keeps its known label calm with a live dot and shimmers `Running…`
+     only inside its opened detail while waiting for output.
    - Coming in: `td-enter` (fade and a 4 px rise) for what appears (toasts, banners, cards, new rows); `td-pop` (fade
      and scale from 95 %) for what opens over the page, the same as the shadcn overlays. Going: a short fade.
    - Hover and press change colour only. `prefers-reduced-motion` stops all of it. Determinate progress stays a
@@ -90,7 +91,7 @@ The gallery at `#/design` shows the set. Keep the shared cases in `web/ui/parts.
 
 - A **StatusMark** shows the state of a row. Use an outline question for a question (info), an exclamation for a failure (danger), a key for approval (ink), the live wave while working, a clock for later and a muted check in a circle for done. Review has its own symbol. Only a checkbox fills when checked.
 - Use an 8-unit **Dot** in lists or 6 inside text and chips, with a gap of 6. A waiting dot is a ring. Keep group colours chosen by the person.
-- A **Badge** holds a short state word. Use neutral, outline, ok, bad, warn or now, 22 high or 18 in tight spaces. A **Count** holds a number, 16 high and at least 16 wide. Use neutral or strong ink in lists, filters, headers and the sidebar. Keep the platform's red notification badge on iOS tabs, Android's Material navigation bar and the macOS Dock.
+- A **Badge** holds a short state word. Use neutral, outline, ok, bad, warn or now, 22 high or 18 in tight spaces. A **Count** holds a number, 16 high and at least 16 wide. Use neutral or strong ink in lists, filters, headers and the sidebar. Preserve the alert colour for overdue to-dos. Use the same part at 14 on provider logos and at 20 for step numbers (web `StepNumber`). Centre the digits between cap height and baseline, clear inherited tracking, and let multiple digits widen the circle into a pill. Keep the platform's red notification badge on iOS tabs, Android's Material navigation bar and the macOS Dock.
 - A **Chip** selects a filter or performs a small action. Use a capsule with an outline when off and ink fill when selected. The two heights are 26/22 on web and 32/28 on phones.
 - Use the platform's own icons. The three sizes for inline text, rows and toolbars are 12/16/20 px on web, caption/body/title3 with Dynamic Type on iOS and 16/20/24 dp on Android. Web icon buttons are 30 px or 24 px for inline actions. Keep 44 pt hit areas on iOS and Material's 48 dp on Android (40 dp for dense toolbars).
 - Centre a symbol on its text. For wrapping labels use **IconRow** with `wrap` on web or **IconLabel** on phones so it stays on the first line. Keep accessible names for standalone marks and icon buttons. Hide decorative icons from screen readers.
@@ -100,7 +101,7 @@ The gallery at `#/design` shows the set. Keep the shared cases in `web/ui/parts.
 `pnpm design:check` (CI, job "Typecheck, test, build") reads web, iOS and Android and fails on new raw colors,
 font sizes, radii, z-index values, fixed inline styles, inline `<svg>` outside `web/icons.tsx`, own dialogs,
 `var(--…)` names that no file defines, and one-off parts: a `<button>` with a class of its own (`button-raw`), a
-hand-written class of a part that has a component (`part-class`, `badge` → `<Badge>`, `notice` and `field-error` → `<Notice>`, `dot` → `<Dot>`, `progress` → `<Progress>`, `empty` → `<Empty>`, `seg` → `<Segmented>`, `chip-btn` → `<Chip>`, `menu` → `<Menu>`), a hand-made `role="menu"` popover (`menu-raw`), a native field, dropdown, `<details>` or hand-made scrim outside the
+hand-written class of a part that has a component (`part-class`, `count` → `<Count>`, `badge` → `<Badge>`, `notice` and `field-error` → `<Notice>`, `dot` → `<Dot>`, `progress` → `<Progress>`, `empty` → `<Empty>`, `seg` → `<Segmented>`, `chip-btn` → `<Chip>`, `menu` → `<Menu>`), a hand-made `role="menu"` popover (`menu-raw`), a native field, dropdown, `<details>` or hand-made scrim outside the
 parts (`control-raw`), a `Select` inside a `<label>` (`select-in-label`), a toggle hover that makes an off toggle look
 on (`toggle-hover`), SwiftUI's `.borderedProminent` on the iPhone (`prominent-raw`: its label is always white, white on
 the near-white ink in dark mode; use `InkButtonStyle`), styled/filled buttons inside phone navigation toolbars
@@ -108,7 +109,7 @@ the near-white ink in dark mode; use `InkButtonStyle`), styled/filled buttons in
 inside a pill; Android `TopAppBar` `actions` use `TextButton`/`IconButton`, not `Button`), `all: unset`
 (`css-unset`), a selector given a rule a second time outside `@media` (`selector-dup`; `.a, .b { … }` lists are fine),
 and every rule in `web/styles.css` (`styles-rule`: that file only shrinks, new CSS goes into `web/css/`). Today's findings are in `design/lint-baseline.json`; the counts may only go
-down: after a fix run `node scripts/design-lint.mjs --update`. `--list` prints every finding. A value that must
+down (checked against both `design/lint-baseline.json` and the git base commit, so feature PRs do not need to edit `design/lint-baseline.json` when counts drop — only run `node scripts/design-lint.mjs --update` when intentionally resyncing the snapshot or adding a rule). `--list` prints every finding. A value that must
 stay gets `design-lint: allow <reason>` on its line. Rules and tests: `scripts/design-lint.mjs`.
 
 ## Design audit

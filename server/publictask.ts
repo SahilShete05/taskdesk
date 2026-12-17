@@ -6,7 +6,7 @@
 // publictask.test.ts, which also fails when a new token-like field appears on Task without being listed here.
 
 /** Task fields only the service reads. Never in an API answer, a live message or an agent's `api` result. */
-export const INTERNAL_TASK_FIELDS = ['relay'] as const;
+export const INTERNAL_TASK_FIELDS = ['relay', 'judgingStop'] as const;
 
 /** A stored task or a copy of one (a list row, a live message's task): an object with the fields every task has. */
 function isTaskLike(v: unknown): v is Record<string, unknown> {

@@ -20,6 +20,15 @@
         };
       })();
     </script>
+    <script>
+      // Light or dark before the first paint: the choice in Settings › App › Appearance (web/theme.ts), else the system's.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('taskdesk-theme'); } catch (e) {}
+        if (t !== 'light' && t !== 'dark') t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-512.png" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10.5' fill='%231C1917'/%3E%3Cg transform='translate(5.5 5.5) scale(.77)'%3E%3Ccircle cx='24' cy='24' r='14' fill='none' stroke='%23FAFAF8' stroke-width='5' stroke-linecap='round' stroke-dasharray='60.9 27.0' transform='rotate(-112 24 24)'/%3E%3Ccircle cx='11.1' cy='18.5' r='4.5' fill='%234ADE80'/%3E%3C/g%3E%3C/svg%3E" />
@@ -47,13 +56,11 @@
       .boot i.time { width: 28px; height: 10px; flex: none; }
       @keyframes boot-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
       @media (max-width: 700px) { .boot-side { display: none; } .boot-chat { padding: 24px 18px 0; } }
-      @media (prefers-color-scheme: dark) {
-        html, body { background: #0c0c0e; }
-        .boot-side { background: #111114; border-color: #27272a; }
-        .boot-drawers, .boot-bar { border-color: #27272a; }
-        .boot-user { background: #18181b; }
-        .boot i { background-image: linear-gradient(90deg, #27272a 0%, #18181b 50%, #27272a 100%); }
-      }
+      html:where([data-theme="dark"]), :where([data-theme="dark"]) body { background: #0c0c0e; }
+      :where([data-theme="dark"]) .boot-side { background: #111114; border-color: #27272a; }
+      :where([data-theme="dark"]) .boot-drawers, :where([data-theme="dark"]) .boot-bar { border-color: #27272a; }
+      :where([data-theme="dark"]) .boot-user { background: #18181b; }
+      :where([data-theme="dark"]) .boot i { background-image: linear-gradient(90deg, #27272a 0%, #18181b 50%, #27272a 100%); }
       @media (prefers-reduced-motion: reduce) { .boot i { animation: none; } }
     </style>
   </head>

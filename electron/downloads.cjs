@@ -7,7 +7,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** A plain file name from what the page or the server named: no folders, no leading dots, no control characters. */
+/** The most UTF-8 bytes of a name: a folder entry may have 255 (macOS, Linux), and freePath may add " (999)". */
+const MAX_BYTES = 200;
+
+/** The longest start of `s` (whole letters, never half an emoji) that fits `bytes` UTF-8 bytes. */
+function fit(s, bytes) {
+  let out = '';
+  let used = 0;
+  for (const c of s) {
+    used += Buffer.byteLength(c);
+    if (used > bytes) break;
+    out += c;
+  }
+  return out;
+}
+
+/** A plain file name from what the page or the server named: no folders, no leading dots, no control characters. A
+ *  long one is cut before its extension (".pdf" stays), to at most MAX_BYTES bytes: 200 letters of a script with 3
+ *  bytes each would be more than the file system takes, and the download would fail. */
 function safeName(raw) {
   const base = String(raw || '')
     .split(/[\\/]/)
@@ -16,7 +33,9 @@ function safeName(raw) {
     .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_')
     .replace(/^[.\s]+/, '')
     .trim();
-  return base.slice(0, 200) || 'download';
+  if (Buffer.byteLength(base) <= MAX_BYTES) return base || 'download';
+  const ext = /\.[\p{L}\p{N}]{1,10}$/u.exec(base)?.[0] ?? '';
+  return fit(base.slice(0, base.length - ext.length), MAX_BYTES - Buffer.byteLength(ext)).trimEnd() + ext;
 }
 
 /** `name` in `dir`, or `name (2).ext`, `name (3).ext`, … when a file of that name is there already. */

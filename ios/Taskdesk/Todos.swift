@@ -91,6 +91,18 @@ enum TodoRules {
         }
     }
 
+    static func changingDay(_ date: Date, to day: Date) -> Date {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return Calendar.current.date(bySettingHour: c.hour ?? 9, minute: c.minute ?? 0, second: 0, of: day) ?? day
+    }
+    static func nextMonday(_ date: Date) -> Date {
+        let days = (8 - Calendar.current.component(.weekday, from: date)) % 7 + 1
+        return Calendar.current.date(byAdding: .day, value: days, to: date) ?? date
+    }
+    static func dueString(_ date: Date, timed: Bool) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return dayString(date) + (timed ? String(format: "T%02d:%02d", c.hour ?? 0, c.minute ?? 0) : "")
+    }
     static func dayString(_ d: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
@@ -208,6 +220,21 @@ struct TodoGroupChips: View {
     @State private var adding = false
     @State private var name = ""
 
+    @State private var changing: TodoGroup?
+    private func saveGroup(_ group: TodoGroup, name: String, color: String) {
+        Task {
+            guard let api = store.api else { return }
+            do {
+                try await api.editTodoGroup(group.id, name: name, color: color)
+                await store.refresh()
+                store.issueUndo(tr("Saved")) { api in
+                    try await api.editTodoGroup(group.id, name: group.name, color: group.color)
+                    await store.refresh()
+                }
+            } catch { store.notice = error.localizedDescription }
+        }
+    }
+
     init(filter: Binding<String>) { _filter = filter }
 
     var body: some View {
@@ -218,6 +245,12 @@ struct TodoGroupChips: View {
                     Button { filter = filter == g.id ? "all" : g.id } label: { GroupTag(group: g).padding(.horizontal, 10).frame(height: 28) }
                         .buttonStyle(ChipStyle(on: filter == g.id))
                         .contextMenu {
+                            Button(tr("Rename")) { changing = g; name = g.name }
+                            Button(tr("Next colour")) {
+                                let colors = TodoImportWords.colors
+                                let next = ((colors.firstIndex(of: g.color) ?? -1) + 1) % colors.count
+                                saveGroup(g, name: g.name, color: colors[next])
+                            }
                             Button(role: .destructive) { Task { try? await store.api?.deleteTodoGroup(g.id); if filter == g.id { filter = "all" }; await store.refresh() } } label: { Label(tr("Remove group (its to-dos stay)"), systemImage: "trash") }
                         }
                 }
@@ -226,6 +259,12 @@ struct TodoGroupChips: View {
             }
             .font(.footnote)
             .padding(.horizontal, 16)
+        }
+        .alert(tr("Rename"), isPresented: Binding(get: { changing != nil }, set: { if !$0 { changing = nil } }), presenting: changing) { g in
+            TextField(tr("Name"), text: $name)
+            Button(tr("Save")) { saveGroup(g, name: name, color: g.color); name = "" }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(tr("Cancel"), role: .cancel) { name = "" }
         }
         .alert(tr("New group"), isPresented: $adding) {
             TextField(tr("Name, e.g. Private"), text: $name)
@@ -298,6 +337,11 @@ struct TodoEditor: View {
                     Button(tr("New group…")) { newGroup = true }
                 }
                 Section {
+                    HStack {
+                        Button(tr("Today")) { quickDay(Date()) }
+                        Button(tr("Tomorrow")) { quickDay(Calendar.current.date(byAdding: .day, value: 1, to: Date())!) }
+                        Button(tr("Next Monday")) { quickDay(TodoRules.nextMonday(Date())) }
+                    }.buttonStyle(.borderless)
                     Toggle(tr("Due date"), isOn: $hasDue.animation())
                     if hasDue {
                         DatePicker(tr("Day"), selection: $date, displayedComponents: .date)
@@ -395,6 +439,11 @@ struct TodoEditor: View {
         guard let id = await store.handTodoToAgent(e, note: e.own != nil && changed ? notes : nil) else { return }
         dismiss()
         openTask?(id)
+    }
+
+    private func quickDay(_ day: Date) {
+        hasDue = true
+        date = TodoRules.changingDay(date, to: day)
     }
 
     private func save() async {

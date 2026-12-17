@@ -14,6 +14,7 @@ import SwiftUI
 /// A screen of the wizard; the raw values are the web's ids.
 enum ScreenId: String, CaseIterable, Codable {
     case whereTo = "where"
+    case ownServer = "own-server"
     case host
     case hostKey = "host-key"
     case hostPlan = "host-plan"
@@ -61,8 +62,10 @@ enum SetupFlow {
 
     /// The person's answers. Each screen's forward sets its own answer.
     struct Answers: Codable, Equatable {
-        /// S1: "rent", "own", "invite" or "local".
+        /// S1: "rent", "existing" or "local".
         var `where`: String?
+        /// S2b: "install" or "invite".
+        var ownServer: String?
         /// S2: a hosting company Taskdesk rents at (`rent`), or "other".
         var host: String?
         /// S3: "Create the server by hand instead".
@@ -80,6 +83,7 @@ enum SetupFlow {
         func merged(_ patch: Answers) -> Answers {
             var out = self
             if let v = patch.`where` { out.`where` = v }
+            if let v = patch.ownServer { out.ownServer = v }
             if let v = patch.host { out.host = v }
             if let v = patch.byHand { out.byHand = v }
             if let v = patch.other { out.other = v }
@@ -121,9 +125,12 @@ enum SetupFlow {
     static let screens: [ScreenDef] = [
         ScreenDef(id: .whereTo, code: "S1", phase: .server, title: "Your agents need a computer that never sleeps", primary: "Continue", shown: serverShown, next: [ // i18n-ignore: a key of tr
             Edge(to: .host, when: { _, a in (a.`where` ?? "rent") == "rent" }),
-            Edge(to: .command, when: { _, a in a.`where` == "own" }),
-            Edge(to: .invite, when: { _, a in a.`where` == "invite" }),
+            Edge(to: .ownServer, when: { _, a in a.`where` == "existing" }),
             Edge(to: .practice, when: { c, a in a.`where` == "local" && c.canLocal }),
+        ]),
+        ScreenDef(id: .ownServer, code: "S2b", phase: .server, title: "Is Taskdesk already on your server?", primary: "Continue", shown: serverShown, next: [ // i18n-ignore: a key of tr
+            Edge(to: .command, when: { _, a in (a.ownServer ?? "install") == "install" }),
+            Edge(to: .invite, when: { _, a in a.ownServer == "invite" }),
         ]),
         ScreenDef(id: .host, code: "S2", phase: .server, title: "Which hosting company should run your server?", primary: "Continue", shown: serverShown, next: [ // i18n-ignore: a key of tr
             Edge(to: .hostKey, when: { _, a in a.host != "other" }),

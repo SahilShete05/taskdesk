@@ -264,7 +264,7 @@ function tableHtml(rows: Map<number, Map<number, Cell>>, widths: Map<number, num
     h += '</tr>';
   }
   h += '</tbody></table></div>';
-  if (nRows > MAX_ROWS || nCols > MAX_COLS) h = `<div class="note">Showing the first ${Math.min(nRows, MAX_ROWS)} rows and ${cols} columns of ${nRows} × ${nCols}. Download the file for all of it.</div>` + h;
+  if (nRows > MAX_ROWS || nCols > MAX_COLS) h = `<div class="note">Showing the first ${Math.min(nRows, MAX_ROWS)} rows and ${Math.min(nCols, MAX_COLS)} columns of ${nRows} × ${nCols}. Download the file for all of it.</div>` + h;
   return h;
 }
 

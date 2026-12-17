@@ -37,11 +37,15 @@ test('firstBelow finds the first row reaching into view, skipping rows without a
 
 test("leavesBottom: only a move up leaves the bottom, growth below keeps following", () => {
   // The person scrolled up.
-  assert.equal(leavesBottom(1400, 1200), true);
+  assert.equal(leavesBottom(1400, 1200, 1400), true);
   // Content grew below (a widget loaded, the side panel opened): the position stayed, the gap is closed again.
-  assert.equal(leavesBottom(1400, 1400), false);
+  assert.equal(leavesBottom(1400, 1400, 1700), false);
   // A chat that just opened at the top and jumps down.
-  assert.equal(leavesBottom(0, 900), false);
+  assert.equal(leavesBottom(0, 900, 1400), false);
   // Rounding of fractional pixels.
-  assert.equal(leavesBottom(1400, 1399.5), false);
+  assert.equal(leavesBottom(1400, 1399.5, 1700), false);
+  // A slow scroll, 1 px per event: the first step counts, the next text of the agent would undo it.
+  assert.equal(leavesBottom(1400, 1399, 1400), true);
+  // Content got shorter and took the chat up with it: still at the bottom.
+  assert.equal(leavesBottom(1400, 1370, 1370), false);
 });

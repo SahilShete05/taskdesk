@@ -15,7 +15,7 @@
 //                   read as part of its name; the control gives the key in aria-keyshortcuts, web/keys.ts ariaKeys)
 //   btn-class       a hand-written className="btn …" or "icon-btn" instead of <Button>/<IconButton> (web/ui.tsx)
 //   button-raw      a <button> with a class of its own (not btn/icon-btn): a one-off button beside the shared ones
-//   part-class      a hand-written class of a shared part that has a component ("badge" → <Badge>, "notice"/"field-error" → <Notice>, "dot" → <Dot>, "progress" → <Progress>, "empty" → <Empty>, "seg" → <Segmented>, "chip-btn" → <Chip>, "menu"/"menu-sep" → <Menu>/<MenuSep>, "side-row" → <SidebarRow>)
+//   part-class      a hand-written class of a shared part that has a component ("count" → <Count>, "badge" → <Badge>, "notice"/"field-error" → <Notice>, "dot" → <Dot>, "progress" → <Progress>, "empty" → <Empty>, "seg" → <Segmented>, "chip-btn" → <Chip>, "menu"/"menu-sep" → <Menu>/<MenuSep>, "side-row" → <SidebarRow>)
 //   css-unset       `all: unset` in CSS: a control rebuilt from nothing instead of a shared part
 //   selector-dup    a CSS selector given a rule again in another place (outside @media/@supports): one definition each
 //   styles-rule     a rule in web/styles.css: new CSS goes into its own file in web/css/ (the count only falls)
@@ -46,12 +46,16 @@
 //                   (:not(.on) / :not([aria-pressed=true])): the hover face must never make an off toggle look on
 //
 // Today's findings are counted per file and rule in design/lint-baseline.json. The check fails when a count goes
-// up (new drift) and when it goes down without the baseline being updated (a ratchet: the numbers only fall).
-// `--update` writes the baseline. A line with `design-lint: allow <reason>` (on it or the line above) is skipped.
+// up (new drift) relative to both the baseline file and the git base commit (`min(baseline, base)`), so counts
+// never creep back up even before the baseline file is resynced. Counts going down pass without requiring a baseline
+// edit in every PR (which caused merge-queue conflicts on shared counters like `web/styles.css:styles-rule`).
+// `--update` writes the baseline; `--strict` also fails when counts go down. A line with `design-lint: allow <reason>`
+// (on it or the line above) is skipped.
 //
-//   node scripts/design-lint.mjs            check (CI: pnpm design:check)
-//   node scripts/design-lint.mjs --update   write design/lint-baseline.json
-//   node scripts/design-lint.mjs --list     print every finding with its line
+//   node scripts/design-lint.mjs [--base <ref>]   check (CI: pnpm design:check)
+//   node scripts/design-lint.mjs --update         write design/lint-baseline.json
+//   node scripts/design-lint.mjs --list           print every finding with its line
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -254,7 +258,7 @@ export function lintText(file, text, defined = null) {
         const cls = /className=(\{[^}]*\}|["'][^"']*["'])/.exec(tag)
         if (cls && !/(?:^|[\s"'`{])(?:btn|icon-btn)(?=[\s"'`$}])/.test(cls[1])) hit('button-raw', i)
       }
-      if (/className=(?:["']|\{\s*`|\{\s*["'])(?:[^"'`]*\s)?(badge|notice|field-error|dot|progress|empty|seg|chip-btn|menu|menu-sep|side-row)(?=[\s"'`$])/.test(l)) hit('part-class', i)
+      if (/className=(?:["']|\{\s*`|\{\s*["'])(?:[^"'`]*\s)?(count|badge|notice|field-error|dot|progress|empty|seg|chip-btn|menu|menu-sep|side-row)(?=[\s"'`$])/.test(l)) hit('part-class', i)
     } else if (kind === 'page') {
       // The desktop app's own pages and web/index.html (their CSS sits in a template string): only the loading rule.
       if (/rotate\(\s*(?:360deg|1turn)\s*\)/.test(l)) hit('spinner', i)
@@ -299,6 +303,22 @@ export function duplicateSelectors(texts) {
   return out
 }
 
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.gradle', 'public'])
+
+/** Whether a repo-relative path (forward slashes) is linted by design-lint. */
+export function isLintedPath(rel) {
+  if (rel === 'web/index.html') return true
+  const parts = rel.split('/')
+  if (parts.length < 2) return false
+  for (let i = 1; i < parts.length - 1; i++) if (SKIP_DIRS.has(parts[i])) return false
+  const top = parts[0], name = parts[parts.length - 1]
+  if (top === 'web') return /\.(tsx|css)$/.test(name) && !/\.test\./.test(name)
+  if (top === 'ios') return name.endsWith('.swift') && !/Tests?\.swift$/.test(name)
+  if (top === 'android') return name.endsWith('.kt') && !/Test\.kt$/.test(name)
+  if (top === 'electron') return /\.(cjs|html)$/.test(name) && !/\.test\./.test(name)
+  return false
+}
+
 /** Every file the lint reads, repo-relative. */
 export function listFiles(root = ROOT) {
   const out = []
@@ -306,7 +326,7 @@ export function listFiles(root = ROOT) {
     if (!fs.existsSync(path.join(root, dir))) return
     for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = `${dir}/${e.name}`
-      if (e.isDirectory()) { if (!['node_modules', 'dist', 'build', '.gradle', 'public'].includes(e.name)) walk(rel, test) }
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) walk(rel, test) }
       else if (test(e.name)) out.push(rel)
     }
   }
@@ -318,7 +338,6 @@ export function listFiles(root = ROOT) {
   return out.sort()
 }
 
-/** Counts per file and rule: { file: { rule: n } }. */
 /** Custom properties some file defines: `--x:` in CSS or a style object, or a "--x" string set from code. */
 export function definedProps(texts) {
   const out = new Set()
@@ -329,11 +348,10 @@ export function definedProps(texts) {
   return out
 }
 
-export function countAll(root = ROOT) {
+/** Counts per file and rule for an in-memory map of linted file texts plus top-level web/*.ts texts. */
+export function countTexts(texts, webTs = []) {
   const counts = {}, findings = []
-  const files = listFiles(root)
-  const texts = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]))
-  const webTs = fs.readdirSync(path.join(root, 'web')).filter(n => n.endsWith('.ts')).map(n => fs.readFileSync(path.join(root, 'web', n), 'utf8'))
+  const files = Object.keys(texts).sort()
   const defined = definedProps([...Object.values(texts), ...webTs])
   const add = (f, x) => { findings.push({ file: f, ...x }); (counts[f] ??= {})[x.rule] = (counts[f][x.rule] ?? 0) + 1 }
   for (const f of files) for (const x of lintText(f, texts[f], defined)) add(f, x)
@@ -341,7 +359,83 @@ export function countAll(root = ROOT) {
   return { counts, findings }
 }
 
-/** Compare counts with the baseline: what went up (new drift) and what went down (baseline to update). */
+export function countAll(root = ROOT) {
+  const files = listFiles(root)
+  const texts = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]))
+  const webDir = path.join(root, 'web')
+  const webTs = fs.existsSync(webDir)
+    ? fs.readdirSync(webDir).filter(n => n.endsWith('.ts')).map(n => fs.readFileSync(path.join(webDir, n), 'utf8'))
+    : []
+  return countTexts(texts, webTs)
+}
+
+/** Read and lint the tree at a git commit without touching the working copy (one `git cat-file --batch` call). */
+export function countAllAtRef(ref, root = ROOT) {
+  const listed = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', ref, '--', 'web', 'ios', 'android', 'electron'], {
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  const allPaths = listed.split('\n').filter(Boolean)
+  const lintPaths = allPaths.filter(isLintedPath).sort()
+  const webTsPaths = allPaths.filter(p => p.startsWith('web/') && !p.slice(4).includes('/') && p.endsWith('.ts')).sort()
+  const wanted = [...lintPaths, ...webTsPaths]
+  if (!wanted.length) return { counts: {}, findings: [] }
+  const input = wanted.map(p => `${ref}:${p}\n`).join('')
+  const raw = execFileSync('git', ['-C', root, 'cat-file', '--batch'], {
+    input,
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  const texts = {}
+  const webTs = []
+  let pos = 0
+  for (let i = 0; i < wanted.length; i++) {
+    const nl = raw.indexOf(0x0a, pos)
+    if (nl < 0) break
+    const header = raw.subarray(pos, nl).toString('utf8')
+    pos = nl + 1
+    if (header.endsWith(' missing')) continue
+    const size = Number(header.split(' ').pop())
+    const body = raw.subarray(pos, pos + size).toString('utf8')
+    pos += size + 1 // trailing newline
+    if (i < lintPaths.length) texts[wanted[i]] = body
+    else webTs.push(body)
+  }
+  return countTexts(texts, webTs)
+}
+
+/** Tightest ceiling per file and rule: min(baseline, base) when a base commit is available, so lower counts on the
+ *  base branch cannot creep back up even while design/lint-baseline.json is not updated in every PR. */
+export function effectiveBaseline(baseline, baseCounts) {
+  if (!baseCounts) return baseline
+  const out = {}
+  const files = new Set([...Object.keys(baseline), ...Object.keys(baseCounts)])
+  for (const f of files) {
+    const rules = new Set([...Object.keys(baseline[f] ?? {}), ...Object.keys(baseCounts[f] ?? {})])
+    for (const r of rules) {
+      const cap = Math.min(baseline[f]?.[r] ?? 0, baseCounts[f]?.[r] ?? 0)
+      if (cap > 0) (out[f] ??= {})[r] = cap
+    }
+  }
+  return out
+}
+
+/** Resolve the git base commit for ratcheting: explicit `--base <ref>`, else merge-base with origin/master, else HEAD. */
+export function resolveBaseRef(argv, root = ROOT) {
+  const git = (...args) => {
+    try { return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() }
+    catch { return '' }
+  }
+  const idx = argv.indexOf('--base')
+  const eq = argv.find(a => a.startsWith('--base='))
+  const explicit = idx >= 0 ? (argv[idx + 1] ?? '') : eq ? eq.slice('--base='.length) : null
+  if (explicit !== null) {
+    if (!explicit || /^0+$/.test(explicit)) return null
+    return git('rev-parse', '--verify', `${explicit}^{commit}`) || null
+  }
+  return git('merge-base', 'HEAD', 'origin/master') || git('rev-parse', '--verify', 'HEAD^{commit}') || null
+}
+
+/** Compare counts with the baseline: what went up (new drift) and what went down (below baseline). */
 export function compare(counts, baseline) {
   const up = [], down = []
   const files = new Set([...Object.keys(counts), ...Object.keys(baseline)])
@@ -375,7 +469,15 @@ function main(argv) {
     return 0
   }
   const baseline = fs.existsSync(bpath) ? JSON.parse(fs.readFileSync(bpath, 'utf8')) : {}
-  const { up, down } = compare(counts, baseline)
+  const baseRef = resolveBaseRef(argv)
+  let baseCounts = null
+  if (baseRef) {
+    try { baseCounts = countAllAtRef(baseRef).counts } catch { /* shallow or unreadable base: fall back to baseline file */ }
+  }
+  const cap = effectiveBaseline(baseline, baseCounts)
+  const { up } = compare(counts, cap)
+  const { down } = compare(counts, baseline)
+  const strict = argv.includes('--strict')
   if (up.length) {
     console.error('design-lint: new design drift. Use the tokens and shared parts (docs/ui.md):\n')
     for (const u of up) {
@@ -385,12 +487,16 @@ function main(argv) {
     }
     console.error('\nA value that must stay: add `design-lint: allow <reason>` on its line.')
   }
-  if (down.length) {
-    console.error(`design-lint: ${down.length} count(s) went down. Nice. Lock it in: node scripts/design-lint.mjs --update`)
+  if (down.length && strict) {
+    console.error(`design-lint: ${down.length} count(s) went down. Lock it in: node scripts/design-lint.mjs --update`)
     for (const d of down) console.error(`  ${d.file}  ${d.rule}: ${d.was} → ${d.now}`)
   }
-  if (up.length || down.length) return 1
-  console.log(`design-lint: ok (${total(counts)} known findings left in the baseline).`)
+  if (up.length || (strict && down.length)) return 1
+  if (down.length) {
+    console.log(`design-lint: ok (${total(counts)} known findings; ${down.length} count(s) below ${BASELINE} — no baseline edit needed in PRs).`)
+  } else {
+    console.log(`design-lint: ok (${total(counts)} known findings left in the baseline).`)
+  }
   return 0
 }
 

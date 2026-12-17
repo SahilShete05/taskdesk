@@ -130,9 +130,22 @@ jobs:
           # The newest build tag (of this minor for a hotfix branch) and its fingerprint (scripts/desktop-files.mjs).
           last="$(node scripts/desktop-files.mjs newest ${hotfix_branch:+--minor "$mm"})"
           prev=""
-          if [ -n "$last" ]; then prev="$(node scripts/desktop-files.mjs info --tag "$last" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s||"null")?.fingerprint||""))')"; fi
-          echo "fingerprint $fp, newest release ${last:-none} ($prev)${hotfix_branch:+ (hotfix $hotfix_branch)}"
-          if [ "$fp" = "$prev" ] && [ "${{ inputs.force }}" != "true" ]; then
+          prev_mac="true"
+          if [ -n "$last" ]; then
+            info_json="$(node scripts/desktop-files.mjs info --tag "$last")"
+            prev="$(node -e 'const j=JSON.parse(process.argv[1]||"null");console.log(j?.fingerprint||"")' "$info_json")"
+            prev_mac="$(node -e 'const j=JSON.parse(process.argv[1]||"null");console.log(j?.mac===true?"true":"false")' "$info_json")"
+          fi
+          want_mac="false"
+          if [ -f scripts/desktop-mac.mjs ]; then want_mac="true"; fi
+          edge_has_mac="true"
+          if [ "$want_mac" = "true" ] && [ -z "$hotfix_branch" ]; then
+            if ! gh release view desktop-edge -R "${{ github.repository }}" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'Taskdesk-darwin-arm64.zip'; then
+              edge_has_mac="false"
+            fi
+          fi
+          echo "fingerprint $fp, newest release ${last:-none} ($prev, mac=$prev_mac, edge_has_mac=$edge_has_mac)${hotfix_branch:+ (hotfix $hotfix_branch)}"
+          if [ "$fp" = "$prev" ] && { [ "$want_mac" != "true" ] || { [ "$prev_mac" = "true" ] && [ "$edge_has_mac" = "true" ]; }; } && [ "${{ inputs.force }}" != "true" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "The app did not change since the newest release, nothing to publish." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -258,7 +271,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x64, universal]
+        # Universal bridge (until 2026-12-20) builds inside the arm64 job below so each release needs only one macos-26 runner.
+        arch: [arm64, x64]
     environment: desktop-release
     timeout-minutes: 90
     steps:
@@ -341,6 +355,35 @@ jobs:
             HOME="$smoke/home" TASKDESK_DATA="$smoke/data" TASKDESK_URL="http://127.0.0.1:$port" TASKDESK_MOBILE_PORT="$mobile" \
             TASKDESK_SMOKE=1 TASKDESK_SMOKE_SERVICE=1 \
             "$mnt/Taskdesk.app/Contents/MacOS/Taskdesk" --user-data-dir="$smoke/electron"
+      - name: Universal bridge (until 2026-12-20)
+        if: matrix.arch == 'arm64'
+        continue-on-error: true
+        env:
+          MAC_CSC_P12_B64: ${{ secrets.MAC_CSC_P12_B64 }}
+          MAC_CSC_PASSWORD: ${{ secrets.MAC_CSC_PASSWORD }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          MAC_LOGINS_PROFILE_B64: ${{ secrets.MAC_LOGINS_PROFILE_B64 }}
+        run: |
+          if [ "$(date -u +%F)" '>' "2026-12-20" ]; then
+            echo "Universal bridge window ended after 2026-12-20; skipping."
+            exit 0
+          fi
+          v='${{ needs.decide.outputs.version }}'
+          node scripts/build-desktop.mjs --out dist-desktop --version "$v" --build ${{ needs.decide.outputs.build }} --mac --mac-arch universal --require-net
+          uapp="dist-desktop/Taskdesk-darwin-universal/Taskdesk.app"
+          [ -d "$uapp" ] || { echo "::warning::build-desktop.mjs --mac made no $uapp"; exit 1; }
+          node scripts/mac-sign.mjs --app "$uapp" --entitlements electron/entitlements.mac.plist --out dist-desktop/mac --arch universal --version "$v"
+          umnt="$(mktemp -d)"
+          ditto -x -k dist-desktop/mac/Taskdesk-darwin-universal.zip "$umnt"
+          uout="$(spctl -a -t exec -vv "$umnt/Taskdesk.app" 2>&1)"
+          echo "$uout"
+          grep -q 'source=Notarized Developer ID' <<<"$uout"
+          xcrun stapler validate "$umnt/Taskdesk.app"
+          codesign --verify --deep --strict "$umnt/Taskdesk.app"
+          uarchs="$(lipo -archs "$umnt/Taskdesk.app/Contents/MacOS/Taskdesk" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
+          [ "$uarchs" = "arm64 x86_64" ] || { rm -f dist-desktop/mac/Taskdesk-darwin-universal.zip; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-mac-${{ matrix.arch }}
@@ -413,7 +456,7 @@ jobs:
 
   publish:
     needs: [decide, windows, linux, mac]
-    if: ${{ !cancelled() && needs.decide.outputs.publish == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' }}
+    if: ${{ !cancelled() && needs.decide.outputs.publish == 'true' && needs.windows.result == 'success' && needs.linux.result == 'success' && (needs.decide.outputs.mac != 'true' || needs.mac.result == 'success') }}
     name: Publish
     outputs:
       before: ${{ steps.before.outputs.version }}
@@ -488,15 +531,13 @@ jobs:
           # The macOS update feeds name the address of their zip: they are made for each release the files go to.
           rm -f RELEASES*.json
           files=(TaskdeskSetup.exe RELEASES *-full.nupkg Taskdesk-win32-x64.zip Taskdesk-x86_64.AppImage Taskdesk-aarch64.AppImage taskdesk_amd64.deb taskdesk_arm64.deb taskdesk-x86_64.rpm taskdesk-aarch64.rpm)
-          # The Mac files go out when the arm64 and x64 builds made them (each leg uploads its artifact only as its last
-          # step, so a file here means its leg passed). The universal leg is only the bridge for apps from before
-          # (LEGACY_UNIVERSAL_UNTIL): when it fails or never gets a runner (macOS runner capacity, run 49679455396),
-          # the others still go out, else the release drops every Mac file and the signed logins helper with them.
+          # When macOS builds are enabled, both arm64 and x64 files are required so desktop-edge never loses its Mac
+          # downloads or update feeds when a hosted macOS runner fails to acquire. The universal bridge zip is optional.
           mac=false
           macfiles=(Taskdesk-arm64.dmg Taskdesk-x64.dmg Taskdesk-darwin-arm64.zip Taskdesk-darwin-x64.zip)
-          if ls "${macfiles[@]}" >/dev/null 2>&1; then
+          if [ "${{ needs.decide.outputs.mac }}" = "true" ]; then
+            for f in "${macfiles[@]}"; do [ -f "$f" ] || { echo "::error::missing macOS release asset $f"; exit 1; }; done
             mac=true
-            [ '${{ needs.mac.result }}' = success ] || echo "::warning::A macOS leg did not pass (${{ needs.mac.result }}); the arm64 and x64 files go out without it."
             files+=("${macfiles[@]}")
             [ -f Taskdesk-darwin-universal.zip ] && files+=(Taskdesk-darwin-universal.zip)
             # The signed logins helper on its own, for computers that run Taskdesk from a checkout (install.sh).

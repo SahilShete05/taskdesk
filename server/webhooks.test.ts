@@ -97,6 +97,12 @@ describe('webhooks store & security', () => {
     assert.throws(() => webhooks.createWebhook('alice', { name: 'One too many' }), /At most/);
   });
 
+  test('rejects duplicate webhook name for the same person but allows it for another person', () => {
+    webhooks.createWebhook('alice', { name: 'GitHub CI' });
+    assert.throws(() => webhooks.createWebhook('alice', { name: 'github ci' }), /already there/);
+    assert.equal(webhooks.createWebhook('bob', { name: 'github ci' }).webhook.name, 'github ci');
+  });
+
   test('per-token sliding-window rate limiter', () => {
     const t0 = 10_000;
     for (let i = 0; i < webhooks.WEBHOOK_RATE_LIMIT; i++) {
@@ -141,6 +147,20 @@ describe('payload parsing & untrusted framing', () => {
     assert.equal(webhooks.parseWebhookPayload('{"text":"ok"}', 'application/xml').ok, false);
   });
 
+  test('takes a form with the same fields as the JSON body', () => {
+    const form = new URLSearchParams({ title: 'New  signup', text: 'Ann <ann@example.com> wants a demo & a call', folder: '~/code/app', source: 'site form' });
+    const r = webhooks.parseWebhookPayload(form.toString(), 'application/x-www-form-urlencoded; charset=UTF-8');
+    assert.deepEqual(r, {
+      ok: true,
+      payload: { text: 'Ann <ann@example.com> wants a demo & a call', title: 'New signup', cwd: '~/code/app', source: 'site form' },
+    });
+    const reply = webhooks.parseWebhookPayload('taskId=t1&text=Retry+%232+logs', 'application/x-www-form-urlencoded');
+    assert.deepEqual(reply, { ok: true, payload: { text: 'Retry #2 logs', taskId: 't1' } });
+    const noText = webhooks.parseWebhookPayload('title=Only+a+title', 'application/x-www-form-urlencoded');
+    assert.deepEqual(noText, { ok: false, error: 'Field "text" is required and must be a non-empty string.' });
+    assert.equal(webhooks.parseWebhookPayload('', 'application/x-www-form-urlencoded').ok, false);
+  });
+
   test('takes GitHub, Sentry and Linear deliveries as they are sent', () => {
     const gh = webhooks.webhookEvent({ 'x-github-event': 'workflow_run', 'x-github-delivery': '72d3162e-cc78-11e3-81ab-4c9367dc0958' });
     assert.deepEqual(gh, { sender: 'GitHub', event: 'workflow_run', delivery: '72d3162e-cc78-11e3-81ab-4c9367dc0958' });
@@ -163,7 +183,7 @@ describe('payload parsing & untrusted framing', () => {
     // GitHub's default content type: the same JSON in the form field `payload`.
     const form = webhooks.parseWebhookPayload(`payload=${encodeURIComponent(JSON.stringify(run))}`, 'application/x-www-form-urlencoded', gh);
     assert.equal(form.ok && form.payload.title, 'GitHub workflow_run completed: CI');
-    // A form post without a sender's header is still refused.
+    // Without a sender's header a form's `payload` field is no delivery: the form needs `text` like a JSON body.
     assert.equal(webhooks.parseWebhookPayload('payload=%7B%7D', 'application/x-www-form-urlencoded').ok, false);
 
     const sentry = webhooks.parseWebhookPayload(JSON.stringify({ action: 'created', data: { issue: { title: 'TypeError: x is undefined' } } }), 'application/json', { sender: 'Sentry', event: 'issue' });

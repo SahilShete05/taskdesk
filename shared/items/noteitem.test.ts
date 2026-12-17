@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { NOTE_ICONS, NOTE_KEYS, NOTE_PARTS, NOTE_TONES, noteByKey, noteDef, noteItem, noteStays, noteText, type NoteItem } from './noteitem.ts';
+import { NOTE_ICONS, NOTE_KEYS, NOTE_PARTS, NOTE_TEMPLATES, NOTE_TONES, noteByKey, noteDef, noteItem, noteStays, noteText, type NoteItem } from './noteitem.ts';
 import { translate } from '../../web/i18n.ts';
 import { keyText } from '../../web/keys.ts';
 import { DE } from '../../web/i18n/de.ts';
@@ -34,18 +34,18 @@ test('every note key and part has German on the web, iOS and Android, with the s
   assert.equal(new Set(NOTE_KEYS).size, NOTE_KEYS.length, 'no key twice');
 });
 
-test('each key read back: a line made from a key with any values gives that key and those values', () => {
+test('each key read back: a line made from a key with any values gives its display key and those values', () => {
   const words = ['Codex', 'x', '~/Source/a b', '12', 'OpenRouter (team)', '“quoted”', 'a: b', 'ünïcødé 🙂'];
-  for (const key of NOTE_KEYS) {
-    const names = [...key.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+  for (const { prompt, display } of NOTE_TEMPLATES) {
+    const names = [...prompt.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     words.forEach((w, i) => {
       const vars = Object.fromEntries(names.map((n, j) => [n, `${w}${j ? i + j : ''}`]));
-      const text = key.replace(/\{(\w+)\}/g, (_, n: string) => vars[n]);
+      const text = prompt.replace(/\{(\w+)\}/g, (_, n: string) => vars[n]);
+      const want = display.replace(/\{(\w+)\}/g, (_, n: string) => vars[n]);
       for (const kind of ['status', 'error', 'user']) {
         const it = noteItem({ kind, text, by: 'system' });
         if (!it.labelKey) continue; // a key of another kind's table (a system message read as a status line)
-        // The same text back from the key, in English, whatever template matched.
-        assert.equal(noteText({ ...it, text }, en), keyText(text), `${kind}: ${key} with ${w}`);
+        assert.equal(noteText({ ...it, text }, en), keyText(want), `${kind}: ${prompt} with ${w}`);
       }
     });
   }

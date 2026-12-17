@@ -51,17 +51,21 @@ below do not change. Details: [care.md, "Report upstream"](care.md#4-report-upst
 - **The agent's draft** (bugs and ideas, issue #963): when the person tells an agent about a bug in Taskdesk or a
   feature they want, the agent writes the issue with them and calls `POST /api/bug-reports/offer` with
   `{task: 'self', kind: 'bug'|'idea', title, text}` (`offerDraft` in `bugreport.ts`). The card shows the exact title and
-  text, masked as it will be posted, with Send and Not now. It is a plain question card (`report: <id>`, no
+  text, masked as it will be posted, with Report it (via GitHub), Report it (via Email) (only while sending by email is
+  on) and Not now. It is a plain question card (`report: <id>`, no
   `proposal`), so the web, the desktop app and both phone apps show the whole text with no change of their own, and it
-  replaces the agent's earlier open card. **The person's click on Send is the approval**: the reply route
-  (`answerDraft` in `routes/tasks.ts`) starts the chat that posts exactly that text (`githubReportPrompt` with
-  `approved`: no second card; a duplicate gets it as a comment), and the agent gets a note. Only the chat's owner
-  presses Send; an agent's own `report-send` is refused (403), and `POST /api/bug-reports/github` stays the person's
+  replaces the agent's earlier open card. **The person's click is the approval**: on Report it (via GitHub) the reply
+  route (`answerDraft` in `routes/tasks.ts`) starts the chat that posts exactly that text (`githubReportPrompt` with
+  `approved`: no second card; a duplicate gets it as a comment), and the agent gets a note. Report it (via Email)
+  sends that text to the team's receiver instead. Only the chat's owner picks; an agent's own `report-send` or
+  `report-email` is refused (403), and `POST /api/bug-reports/github` stays the person's
   own. A message typed instead closes the card like any card: the agent changes the text and puts it up again.
   "Never ask" (offers on errors) does not stop these: the person asked for them.
 - **In the assistant chat on a messenger** (WhatsApp, Telegram, Slack, Discord, Email; [channels.md](channels.md)): the
-  draft card goes out as a numbered question with the whole text, and the person approves it right there: its hint says
-  "Answer 1 to send it" (`isDraftCard` in `channels.ts`). "1" (or a tap on Send) is the Send, "2" Not now; other words
+  draft card goes out as a numbered question with the whole text, and the person approves it right there:
+  its hint names the numbers (`isDraftCard` in `channels.ts`): while sending by email is on, "1" posts it on GitHub
+  (public), "2" sends it by email and "3" is Not now; with sending by email off, "1" posts it and "2" is Not now. On a
+  messenger with buttons a tap picks; other words
   go to the agent and close the card, and the agent puts it up again. The message comes from the person's own linked
   account, so it is the person's approval like a click; an agent still cannot send.
 - Settings › Maintenance › Bug reports (web, desktop app and phones): the page keeps Report a bug and GitHub; one row
@@ -76,9 +80,9 @@ below do not change. Details: [care.md, "Report upstream"](care.md#4-report-upst
 | `POST /api/bug-reports` | input below + `contact?`, `offer?` → `{id, status, error}`; the person only, 10 an hour |
 | `POST /api/bug-reports/github` | input below + `offer?` → `{ok, task}`: the new chat that takes it to GitHub; the person only |
 | `GET /api/bug-reports/<id>` | an offered report of the person: `{id, status, task, report}` |
-| `POST /api/bug-reports/offer` | `{task ('self' for an agent), summary}`: puts the offer card up; with `{kind, title, text}` the agent's draft card with Send |
+| `POST /api/bug-reports/offer` | `{task ('self' for an agent), summary}`: puts the offer card up; with `{kind, title, text}` the agent's draft card (Report it via GitHub, via Email while sending is on, Not now) |
 | `POST /api/settings/bug-offers` | `{on: boolean}` |
-| `POST /api/tasks/<id>/reply` | a draft card: `{askId, text: 'report-send'\|'report-no'}` (the owner only; Send answers `{ok, newTaskId}`). An offer card: `{askId, text: 'bug-github'\|'bug-send'\|'bug-look'\|'bug-no'\|'bug-never', note?, client?}`; `bug-github` answers `{ok, newTaskId}` |
+| `POST /api/tasks/<id>/reply` | a draft card: `{askId, text: 'report-send'\|'report-email'\|'report-no'}` (the owner only; `report-send` answers `{ok, newTaskId}`, `report-email` `{ok, report: {id, status}}` or 409 while sending by email is off). An offer card: `{askId, text: 'bug-github'\|'bug-send'\|'bug-look'\|'bug-no'\|'bug-never', note?, client?}`; `bug-github` answers `{ok, newTaskId}` |
 
 Input: `{kind: 'bug'|'idea', text, task?, include?: {system, errors, steps, screenshot}, client?: {platform, version,
 device, screen, userAgent}, clientErrors?: string[], screenshot?: <data:image/png|jpeg;base64,…> or the path an

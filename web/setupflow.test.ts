@@ -156,7 +156,9 @@ test('the phase bar: Server ticked on a server, no server phase in a browser, "T
 
 test('jump (an agent did the screen shown, Start over) and the saved flow', () => {
   const c = desktopMac;
-  const f = forward(begin(c), c, { where: 'own' }).flow;
+  const f1 = forward(begin(c), c, { where: 'existing' }).flow;
+  assert.equal(f1.at, 'own-server');
+  const f = forward(f1, c, { ownServer: 'install' }).flow;
   assert.equal(f.at, 'command');
   const j = jump(f, 'progress');
   assert.equal(back(j).at, 'command');
@@ -192,6 +194,16 @@ test('the phones: same wizard without the keys; every screen they leave out says
   for (const s of SCREENS) if (!shown.has(s.id)) assert.ok(PHONE_WHY_KEYS.includes(s.id), `${s.id} is not on the phones and has no why`);
   // The GitHub step only for code, as on the desktop.
   for (const w of walk(after)) assert.equal(w.path.includes('github'), !!w.flows.at(-1)!.answers.dev);
+});
+
+test('onboarding layout cannot push cards off-screen and every server screen is handled', () => {
+  const styles = fs.readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.tour-body\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, '.tour-body must bound its grid track');
+  assert.match(styles, /\.tour-card\s*\{[^}]*min-width:\s*0/, '.tour-card must allow shrinking below min-content');
+  const wizard = fs.readFileSync(new URL('./ServerWizard.tsx', import.meta.url), 'utf8');
+  for (const s of SCREENS.filter((x) => x.phase === 'server')) {
+    assert.ok(wizard.includes(`at === '${s.id}'`), `ServerWizard.tsx must handle server screen "${s.id}"`);
+  }
 });
 
 test('every word of the wizard is the web\'s own (tr) and has German', () => {

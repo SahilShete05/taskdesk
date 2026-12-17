@@ -59,3 +59,15 @@ test('removing a place from a missing file leaves it missing', () => {
   removePlace('missing');
   assert.equal(fs.existsSync(file), false);
 });
+
+test('duplicate SSH host and duplicate name on edit are rejected', () => {
+  const first = savePlace({ name: 'Dev box', ssh: 'alice@192.0.2.50' });
+  assert.throws(() => savePlace({ name: 'Dev box copy', ssh: 'ALICE@192.0.2.50' }), /already added as "Dev box"/);
+  // Same host with a different home folder is allowed.
+  const otherHome = savePlace({ name: 'Dev box alt', ssh: 'alice@192.0.2.50', home: '/srv/alt' });
+  assert.equal(otherHome.home, '/srv/alt');
+  // Editing a place to take another place's name (case-insensitive) is rejected.
+  assert.throws(() => savePlace({ id: otherHome.id, name: 'dev box', ssh: 'alice@192.0.2.50', home: '/srv/alt' }), /already there/);
+  // Editing a place in place with its own name and host succeeds.
+  assert.equal(savePlace({ id: first.id, name: 'Dev box', ssh: 'alice@192.0.2.50' }).id, first.id);
+});

@@ -99,6 +99,16 @@ test('undo send: held 10 s on the service; leaves Inbox at once; Undo puts it an
   assert.equal(sent.length, 0, 'a cancelled send never goes');
 });
 
+test('a reply with To emptied is refused, it does not go to the sender the person took out', async () => {
+  const id = await thread('t-to');
+  const body = { text: 'Only for you, Max', mode: 'all', to: '', cc: 'max@example.com' };
+  const held = await api('POST', '/api/inbox/outbox', { key: 'empty-to-1', kind: 'reply', thread: id, body });
+  assert.deepEqual([held.status, held.body.error], [400, 'Name who it goes to.']);
+  // The way out of the outbox too: a Send later can wait there since before this rule.
+  const now = await api('POST', `/api/inbox/threads/${id}/send`, body);
+  assert.deepEqual([now.status, now.body.error], [400, 'Name who it goes to.']);
+});
+
 test('undo send: after the window it goes out once through the Inbox send path; Cancel then says it went', async () => {
   const id = await thread('t2');
   await api('POST', '/api/inbox/outbox', { key: 'send-0002', kind: 'reply', thread: id, body: { text: 'Sure.', mode: 'all' } });

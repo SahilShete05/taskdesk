@@ -4,7 +4,8 @@
 // Tested in release-lib.test.mjs.
 
 /** The checks a commit on master needs (the required checks of master's branch protection). */
-export const REQUIRED_CHECKS = ['Typecheck, test, build', 'Server mode (Linux)', 'Private data scan']
+export const REQUIRED_CHECKS = ['CI passed', 'Private data scan']
+const LEGACY_REQUIRED_CHECKS = ['Typecheck, test, build', 'Server mode (Linux)', 'Private data scan']
 
 /** "v0.3.1-beta.2" or "0.3.1" → { major, minor, patch, beta } (beta: null for a stable version); null when not a version. */
 export function parseVersion(text) {
@@ -175,11 +176,18 @@ export async function pickBuild(builds, contains) {
  * branch protection let it merge), 'pending' (still running, nothing else to go by) or 'unknown'.
  */
 export function ciState(own, pr = null, required = REQUIRED_CHECKS) {
+  // Older commits before the aggregate `CI passed` job used the individual CI job names.
+  let checks = required
+  if (required === REQUIRED_CHECKS) {
+    const hasAggregate = [...(own ?? []), ...(pr ?? [])].some((r) => r.name === 'CI passed' && r.conclusion !== 'skipped')
+    const hasLegacy = [...(own ?? []), ...(pr ?? [])].some((r) => r.name === 'Typecheck, test, build' || r.name === 'Server mode (Linux)')
+    if (!hasAggregate && hasLegacy) checks = LEGACY_REQUIRED_CHECKS
+  }
   // A check can have several runs (re-runs): the newest one counts.
   const pick = (runs) => {
     const m = new Map()
     for (const r of runs ?? []) {
-      if (!required.includes(r.name) || r.conclusion === 'skipped') continue
+      if (!checks.includes(r.name) || r.conclusion === 'skipped') continue
       const had = m.get(r.name)
       if (!had || (r.started_at ?? '') > (had.started_at ?? '')) m.set(r.name, r)
     }
@@ -188,10 +196,10 @@ export function ciState(own, pr = null, required = REQUIRED_CHECKS) {
   const mine = pick(own)
   const bad = ['failure', 'timed_out', 'action_required', 'startup_failure']
   if ([...mine.values()].some((r) => bad.includes(r.conclusion))) return 'red'
-  if (required.every((n) => mine.get(n)?.conclusion === 'success')) return 'green'
+  if (checks.every((n) => mine.get(n)?.conclusion === 'success')) return 'green'
   if (pr) {
     const theirs = pick(pr)
-    if (required.every((n) => theirs.get(n)?.conclusion === 'success')) return 'green-pr'
+    if (checks.every((n) => theirs.get(n)?.conclusion === 'success')) return 'green-pr'
     if ([...theirs.values()].some((r) => bad.includes(r.conclusion))) return 'red'
   }
   if ([...mine.values()].some((r) => r.status !== 'completed')) return 'pending'

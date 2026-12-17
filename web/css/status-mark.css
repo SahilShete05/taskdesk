@@ -17,7 +17,13 @@
 @media (prefers-reduced-motion: reduce) { .smark .rm-w1, .smark .rm-w2, .smark .rm-w3 { animation: none; } }
 @keyframes rmwave { 0%, 100% { transform: translateY(1.5px); opacity: 0.3; } 50% { transform: translateY(-1.5px); opacity: 1; } }
 /* A task row's mark (`row-mark`: the sidebar, the side tabs, Later, Scheduled, a project's chats; rule `rowMark` in
-   web/rowstatus.ts) and the sidebar's folder of a Bot group next to them: 16 px, 20 px in the phone layout. */
-.side-bot-group-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--ink-faint); }
-.side-bot-group-icon svg { width: 16px; height: 16px; }
-.phone .row-mark, .phone .row-mark > svg, .phone .side-bot-group-icon, .phone .side-bot-group-icon svg { width: 20px; height: 20px; }
+   web/rowstatus.ts) and the sidebar's folder of a Bot group next to them: SVG stays 20 px while the leading slot
+   matches the 28 px Bot icon width, so titles start on the exact same vertical line. */
+.row-mark, .side-bot-group-icon { width: 20px; height: 20px; }
+.row-mark > svg, .side-bot-group-icon svg { width: 20px; height: 20px; }
+.srow > .row-mark,
+.srow > .side-bot-group-icon { width: 28px; height: 20px; }
+.side-bot-group-icon { flex: none; display: grid; place-items: center; color: var(--ink-faint); }
+.phone .row-mark > svg, .phone .side-bot-group-icon svg { width: 20px; height: 20px; }
+.phone .srow > .row-mark,
+.phone .srow > .side-bot-group-icon { width: 28px; height: 20px; }

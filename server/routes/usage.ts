@@ -43,13 +43,13 @@ function feeAccounts(ctx: Ctx, all: boolean): { id: string; label: string; owner
 }
 
 /** The ChatGPT and Google AI plans behind Codex and Antigravity: each person's own sign-in (admins: everyone's), only
- *  where the vendor says the plan. A person without such a sign-in has no row. */
-async function engineSubs(ctx: Ctx, all: boolean): Promise<Sub[]> {
+ *  where the vendor says the plan. A person without such a sign-in has no row. One lookup per vendor, so each vendor's
+ *  plans count as soon as its own lookup is done; a vendor without a provider here has none. */
+function engineSubs(ctx: Ctx, all: boolean): Partial<Record<'openai' | 'google', Promise<Sub[]>>> {
   const providers = listProviders();
   const kinds = new Set(providers.map((p) => p.kind));
   const codexAccounts = providers.filter((p) => p.kind === 'codex' && accountOf(p));
   const agyAccounts = providers.filter((p) => p.kind === 'antigravity');
-  if (!kinds.has('codex') && !kinds.has('antigravity')) return [];
   const people: (string | null)[] = !isMultiplayer() ? [null] : all ? listPeople().map((p) => p.id) : ctx.person ? [ctx.person] : [];
   const nameOf = (p: string | null) => (p ? (getPerson(p)?.name ?? p) : null);
   // An account reads by its email, like a Claude account; without one known, by its provider's name.
@@ -57,30 +57,34 @@ async function engineSubs(ctx: Ctx, all: boolean): Promise<Sub[]> {
     const label = accountEmailOf(p, a.id) ?? a.name;
     return p ? `${nameOf(p)} · ${label}` : label;
   };
-  const jobs: Promise<Sub | null>[] = [];
-  for (const p of people) {
-    if (kinds.has('codex')) {
-      jobs.push(
-        codexPlan(p).then((plan) => (plan ? { id: `openai:${p ?? 'me'}`, vendor: 'openai', label: named(p, { id: 'codex', name: 'Codex' }), ...(p ? { owner: p } : {}), plan } : null)),
-      );
+  const settle = async (jobs: Promise<Sub | null>[]) => (await Promise.allSettled(jobs)).flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+  const out: Partial<Record<'openai' | 'google', Promise<Sub[]>>> = {};
+  if (kinds.has('codex')) {
+    const jobs: Promise<Sub | null>[] = [];
+    for (const p of people) {
+      jobs.push(codexPlan(p).then((plan) => (plan ? { id: `openai:${p ?? 'me'}`, vendor: 'openai', label: named(p, { id: 'codex', name: 'Codex' }), ...(p ? { owner: p } : {}), plan } : null)));
       // Every other Codex account (providers.ts accountOf) is a plan of its own.
       for (const c of codexAccounts)
-        jobs.push(
-          codexPlan(p, accountOf(c)).then((plan) => (plan ? { id: `openai:${p ?? 'me'}:${c.id}`, vendor: 'openai', label: named(p, c), ...(p ? { owner: p } : {}), plan } : null)),
-        );
+        jobs.push(codexPlan(p, accountOf(c)).then((plan) => (plan ? { id: `openai:${p ?? 'me'}:${c.id}`, vendor: 'openai', label: named(p, c), ...(p ? { owner: p } : {}), plan } : null)));
     }
-    // Every Antigravity sign-in is a Google AI plan of its own: the person's own and each further account.
-    for (const g of agyAccounts)
-      jobs.push(
-        googleAccountPlan(p, accountOf(g)).then((plan) => (plan ? { id: `google:${p ?? 'me'}${accountOf(g) ? `:${g.id}` : ''}`, vendor: 'google', label: named(p, g), ...(p ? { owner: p } : {}), plan: plan.id, planName: plan.name } : null)),
-      );
+    out.openai = settle(jobs);
   }
-  const results = await Promise.allSettled(jobs);
-  return results.flatMap((r) => r.status === 'fulfilled' && r.value ? [r.value] : []);
+  if (agyAccounts.length) {
+    const jobs: Promise<Sub | null>[] = [];
+    // Every Antigravity sign-in is a Google AI plan of its own: the person's own and each further account.
+    for (const p of people)
+      for (const g of agyAccounts)
+        jobs.push(
+          googleAccountPlan(p, accountOf(g)).then((plan) => (plan ? { id: `google:${p ?? 'me'}${accountOf(g) ? `:${g.id}` : ''}`, vendor: 'google', label: named(p, g), ...(p ? { owner: p } : {}), plan: plan.id, planName: plan.name } : null)),
+        );
+    out.google = settle(jobs);
+  }
+  return out;
 }
 
-type DetectedPlans = { detected: Record<string, string | null>; engines: Sub[] };
-type PlanSnapshot = { at: number; value: DetectedPlans; pending?: Promise<void> };
+type PlanVendor = (typeof VENDORS)[number];
+/** Each vendor finishes independently. A previous price must not stand in for a lookup still in progress. */
+type PlanSnapshot = { busy: Set<PlanVendor>; detected: Record<string, string | null>; engines: Sub[]; pending?: Promise<void>; checked: number };
 const planSnapshots = new Map<string, PlanSnapshot>();
 
 /** One refresh per visibility scope. Ledger reads never need to wait for a cold provider lookup. */
@@ -88,25 +92,45 @@ function subscriptionSnapshot(ctx: Ctx, all: boolean, accounts: ReturnType<typeo
   const key = JSON.stringify([all, all ? null : ctx.person, accounts.map((a) => [a.id, a.owner])]);
   let snapshot = planSnapshots.get(key);
   if (!snapshot) {
-    snapshot = { at: 0, value: { detected: {}, engines: [] } };
+    snapshot = { busy: new Set(), detected: {}, engines: [], checked: 0 };
     planSnapshots.set(key, snapshot);
   }
-  if (snapshot.pending || Date.now() - snapshot.at < 60_000) return snapshot;
+  if (snapshot.pending || Date.now() - snapshot.checked < 60_000) return snapshot;
   const entry = snapshot;
-  entry.pending = setImmediate().then(async () => {
-    const [claude, engines] = await Promise.all([
-      Promise.allSettled(accounts.map(async (a) => [a.id, await detectPlan(a.id, await planTokenOf(a.id))] as const)),
-      engineSubs(ctx, all),
-    ]);
-    entry.value = { detected: Object.fromEntries(claude.flatMap((r) => r.status === 'fulfilled' ? [r.value] : [])), engines };
-  }).catch((error: unknown) => {
+  const done = (v: PlanVendor) => { entry.busy.delete(v); };
+  const engines = engineSubs(ctx, all);
+  const lookups: Promise<void>[] = [
+    Promise.allSettled(accounts.map(async (a) => [a.id, await detectPlan(a.id, await planTokenOf(a.id))] as const)).then((claude) => {
+      entry.detected = Object.fromEntries(claude.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])));
+    }).finally(() => done('claude')),
+  ];
+  if (accounts.length) entry.busy.add('claude');
+  for (const v of ['openai', 'google'] as const) {
+    const job = engines[v];
+    if (!job) {
+      // No such provider here: nothing to look up, and an earlier lookup's plans are gone.
+      entry.engines = entry.engines.filter((e) => e.vendor !== v);
+      done(v);
+      continue;
+    }
+    entry.busy.add(v);
+    lookups.push(job.then((subs) => {
+      entry.engines = [...entry.engines.filter((e) => e.vendor !== v), ...subs];
+    }).finally(() => done(v)));
+  }
+  entry.pending = setImmediate().then(() => Promise.all(lookups)).then(() => undefined).catch((error: unknown) => {
     console.error('Could not refresh usage plans:', error instanceof Error ? error.name : 'unknown error');
   }).finally(() => {
-    entry.at = Date.now();
+    entry.checked = Date.now();
     entry.pending = undefined;
-    for (const [k, cached] of planSnapshots) if (!cached.pending && entry.at - cached.at > 600_000) planSnapshots.delete(k);
+    for (const [k, cached] of planSnapshots) if (!cached.pending && entry.checked - cached.checked > 600_000) planSnapshots.delete(k);
   });
   return entry;
+}
+
+/** Even a recent snapshot can change during a refresh. Otherwise clients skip the follow-up read entirely. */
+export function plansLoading(s: Pick<PlanSnapshot, 'busy'>): PlanVendor[] {
+  return VENDORS.filter((v) => s.busy.has(v));
 }
 
 /** The ACP agents (Kiro, Cursor, …) tasks ran on in the period: they report no usage, so their cost is not counted. */
@@ -166,7 +190,8 @@ export function register(router: Router) {
       antigravity.tokens += r.antigravityTokens;
     }
     const names = (id: string) => getPerson(id)?.name ?? (id === 'unknown' ? (isMultiplayer() ? 'Unknown' : userName()) : id);
-    const { detected, engines } = snapshot.value;
+    const { detected, engines } = snapshot;
+    const loading = plansLoading(snapshot);
     const prices = Object.fromEntries(VENDORS.map((v) => [v, planPrices(v)])) as Record<(typeof VENDORS)[number], ReturnType<typeof planPrices>>;
     const fees: FeeRow[] = feeRows([...accounts, ...engines], detected, loadPicks(DATA_DIR), Object.fromEntries(VENDORS.map((v) => [v, prices[v].plans])), span);
     const split = costSplit(rows, fees, { from, to, antigravity: agTurns, label: (k) => KINDS[k as Kind]?.label ?? k, names, title: titleOf });
@@ -188,7 +213,9 @@ export function register(router: Router) {
       return json(res, 200, {
         ...report,
         total: { cost: split.work, perUse, subscriptions, paid: subscriptions + perUse, calls: rows.length },
-        plansPending: !!snapshot.pending,
+        // Old apps: wait for the plans and say "Updating subscription costs…". plansLoading: the vendors not known yet.
+        plansPending: loading.length > 0,
+        plansLoading: loading,
       });
     }
     void classifyMissing(unsortedTasks(rows), classifierKey(ctx.person));

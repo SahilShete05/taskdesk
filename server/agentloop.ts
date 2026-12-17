@@ -71,6 +71,8 @@ export type LoopOptions = LoopHooks & {
   /** Before each tool call (`tool`: the name Claude Code would see, Bash or mcp__server__tool): `block` refuses it with
    *  that text, `input` runs it with other arguments (loophooks.ts: the person's PreToolUse hooks, Bot levels). */
   guard?: (tool: string, input: Record<string, unknown>) => Promise<{ block?: string; input?: Record<string, unknown> } | null>;
+  /** Pull queued person messages waiting in the inbox between tool batches (or before ending a turn). */
+  takeMessages?: () => string[];
   fetch?: typeof fetch;
 };
 
@@ -479,12 +481,15 @@ export async function runBuiltin(name: string, a: Record<string, unknown>, o: { 
       return { text: cut(shown.join('\n') + more) };
     }
     case 'Write': {
+      if (typeof a.content !== 'string') return { text: 'Write requires content as a string.', isError: true };
       const file = abs(a.file_path);
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, str(a.content));
+      fs.writeFileSync(file, a.content);
       return { text: `Wrote ${file} (${lineCount(a.content)} lines).` };
     }
     case 'Edit': {
+      if (typeof a.old_string !== 'string' || typeof a.new_string !== 'string') return { text: 'Edit requires old_string and new_string as strings.', isError: true };
+      if (a.replace_all !== undefined && typeof a.replace_all !== 'boolean') return { text: 'replace_all must be a boolean.', isError: true };
       const file = abs(a.file_path);
       const bytes = fs.readFileSync(file);
       if (!isUtf8(bytes)) return { text: 'Edit requires valid UTF-8. The file was left unchanged.', isError: true };
@@ -494,8 +499,8 @@ export async function runBuiltin(name: string, a: Record<string, unknown>, o: { 
       const crlf = raw.includes('\r\n') && !/(^|[^\r])\n/.test(raw);
       const lf = (s: string) => (crlf ? s.replace(/\r\n/g, '\n') : s);
       const text = lf(raw);
-      const old = lf(str(a.old_string));
-      const neu = lf(str(a.new_string));
+      const old = lf(a.old_string);
+      const neu = lf(a.new_string);
       if (!old) return { text: 'old_string is empty.', isError: true };
       const count = text.split(old).length - 1;
       if (!count) return { text: `old_string not found in ${file}. Read the file and copy the text exactly.`, isError: true };
@@ -665,7 +670,21 @@ export async function runLoop(o: LoopOptions, message: string, sessionId: string
       lastText = text;
       o.onText?.(text);
     }
-    if (!toolCalls.length) return { lastText, steps: step + 1, stopped: 'end', sessionId: s.id };
+    const appendIncoming = () => {
+      if (o.signal?.aborted) return false;
+      const incoming = o.takeMessages?.() ?? [];
+      if (!incoming.length) return false;
+      for (const msg of incoming) {
+        s.messages.push({ role: 'user', content: msg });
+        used += Math.ceil(msg.length / 4);
+      }
+      save();
+      return true;
+    };
+    if (!toolCalls.length) {
+      if (appendIncoming()) continue;
+      return { lastText, steps: step + 1, stopped: 'end', sessionId: s.id };
+    }
     for (const c of toolCalls) {
       let args: Record<string, unknown> = {};
       let result: ToolResult;
@@ -693,6 +712,7 @@ export async function runLoop(o: LoopOptions, message: string, sessionId: string
       used += Math.ceil(Math.min(result.text.length, OUT_MAX) / 4);
       save();
     }
+    appendIncoming();
   }
   return { lastText, steps: max, stopped: 'max_steps', sessionId: s.id };
 }

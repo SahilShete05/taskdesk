@@ -33,7 +33,7 @@
 .mp-rail-btn.off { opacity: 0.5; }
 .mp-rail-btn svg { width: 18px; height: 18px; }
 .mp-fav-tab svg { width: 16px; height: 16px; fill: currentColor; }
-.mp-rail-tag { position: absolute; right: 1px; bottom: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: var(--radius-full); background: var(--ink); color: var(--surface); font-size: 9px; font-weight: 600; line-height: 12px; text-align: center; }
+.mp-rail-tag { position: absolute; right: 1px; bottom: 1px; }
 .mp-rail-sep { flex: none; width: 1px; height: 18px; margin: 0 2px; background: var(--mp-line); }
 .mp-rail-add { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-muted); cursor: pointer; padding: 0; }
 .mp-rail-add:hover { color: var(--ink); background: var(--sidebar-hover); }
@@ -41,12 +41,7 @@
 
 /* List column */
 .mp-listcol { width: 360px; max-width: 100vw; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
-.mp-search { position: relative; margin: 8px 8px 2px; border-radius: var(--radius-sm); background: var(--surface-hover); border: 1px solid transparent; }
-.mp-search:focus-within { background: var(--surface); border-color: var(--line-soft); }
-.mp-search-icon { position: absolute; left: 8px; top: 7px; color: var(--ink-faint); display: inline-flex; }
-.mp-search-icon svg { width: 15px; height: 15px; }
-.mp-search input { width: 100%; height: 30px; padding: 0 8px 0 30px; border: 0; outline: none; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); }
-.mp-search input::placeholder { color: var(--ink-faint); }
+.mp-search { margin: 8px 8px 2px; }
 .mp-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 6px 6px 6px; display: flex; flex-direction: column; gap: 2px;
   mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); /* design-lint: allow a mask, not a colour */ }
 .mp-row { min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 3px 8px; border-radius: var(--radius-xs); cursor: pointer; user-select: none; }

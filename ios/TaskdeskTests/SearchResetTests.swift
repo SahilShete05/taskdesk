@@ -1,9 +1,7 @@
-import UIKit
 import XCTest
 @testable import Taskdesk
 
-/// Verifies that `SearchReset` bumps its reset token and deactivates nested `UISearchController` instances
-/// across tabs and navigation controllers so no glass search capsule survives a tab or Duo posture switch (#2712).
+/// Inline search fields observe this token to clear their query and keyboard focus.
 @MainActor
 final class SearchResetTests: XCTestCase {
     func testClearBumpsToken() {
@@ -13,24 +11,5 @@ final class SearchResetTests: XCTestCase {
         XCTAssertEqual(reset.token, before &+ 1)
     }
 
-    func testDismissSearchWalksNestedTabAndNavControllers() {
-        final class FakeSearchController: UISearchController {
-            var activeFlag = true
-            override var isActive: Bool {
-                get { activeFlag }
-                set { activeFlag = newValue }
-            }
-        }
 
-        let sc = FakeSearchController(searchResultsController: nil)
-        let leaf = UIViewController()
-        leaf.navigationItem.searchController = sc
-        let nav = UINavigationController(rootViewController: leaf)
-        let tabs = UITabBarController()
-        tabs.viewControllers = [UIViewController(), nav]
-
-        XCTAssertTrue(sc.isActive)
-        SearchReset.dismissSearch(in: tabs)
-        XCTAssertFalse(sc.isActive)
-    }
 }

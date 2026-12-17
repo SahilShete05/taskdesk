@@ -71,3 +71,22 @@ test('an answered card stays right above the reply that answered it, the agent t
   const items = toItems([user('Go'), card, after, reply]);
   assert.deepEqual(items.map((it) => (it.type === 'event' ? it.ev.id : 'tools')), [items[0].type === 'event' ? items[0].ev.id : '', after.id, card.id, reply.id]);
 });
+
+test('a finished or closed decision stack stays right above the reply (or at the end before the reply arrives)', () => {
+  const doneStack: ChatEvent = {
+    id: 'st-1',
+    at: 2,
+    kind: 'stack',
+    title: 'PR round',
+    cards: [{ id: 'pr-1', question: 'Merge?', links: [], options: [{ label: 'Merge' }], rev: 1, state: 'decided', decision: { option: 0, label: 'Merge', reply: 'Merge', at: 3 } }],
+  };
+  const after = said('Prepared 1 decision.');
+  const u0 = user('Go');
+  // Before flushStacks sends the Decisions message: stack stays at the bottom, right where the dock was.
+  const beforeFlush = toItems([u0, doneStack, after]);
+  assert.deepEqual(beforeFlush.map((it) => (it.type === 'event' ? it.ev.id : 'tools')), [u0.id, after.id, doneStack.id]);
+  // Once the Decisions message arrives: stack stays right above it without jumping.
+  const flush: ChatEvent = { id: 'u-flush', at: 4, kind: 'user', text: 'Decisions: pr-1 Merge', by: 'system', mode: 'continue' };
+  const afterFlush = toItems([u0, doneStack, after, flush]);
+  assert.deepEqual(afterFlush.map((it) => (it.type === 'event' ? it.ev.id : 'tools')), [u0.id, after.id, doneStack.id, flush.id]);
+});

@@ -204,8 +204,9 @@ come back and click "Signed in" or "Done" (`server/cardwatch.ts`). The card's ow
   - `taskdesk secret set [--service S] NAME` as every command on the card: the key is stored or replaced after the
     card came up (seen in the key store's list; the value is never read);
   - a connector sign-in or key (shared servers; a link to Settings › Connectors, `taskdesk login <name>`, or a card
-    with a sign-in phrase that names a connector): the connector was seen signed out, expired or missing (or failing
-    two reads in a row) while the card was open and works now, or its key was stored since;
+    with a sign-in phrase that names a connector): the connector was seen signed out, expired, missing or with a key
+    missing (or failing two reads in a row) while the card was open and works now with all its keys stored, or its key
+    was stored since and none is missing;
   - an AI provider sign-in (its own sign-in command on the card, or a link to Settings › AI providers and its name):
     the provider was seen not signed in while the card was open and is now, read from Taskdesk's account and key
     lists only (no key value, no network). Sign-ins Taskdesk cannot see that way (Codex with ChatGPT, Antigravity

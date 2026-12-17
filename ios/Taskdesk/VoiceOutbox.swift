@@ -198,7 +198,8 @@ final class VoiceOutbox: ObservableObject {
             guard !text.isEmpty else { throw APIError.http(0, tr("Nothing heard")) }
             if let n = it.newTask {
                 let taskId = it.taskId
-                _ = try await Self.retrying { try await api.newTask(prompt: text, cwd: n.incognito ? "" : n.cwd, place: n.place, id: taskId, incognito: n.incognito, provider: n.provider, model: n.model, traits: n.traits, projectId: n.projectId) }
+                let created = try await Self.retrying { try await api.newTask(prompt: text, cwd: n.incognito ? "" : n.cwd, place: n.place, id: taskId, incognito: n.incognito, provider: n.provider, model: n.model, traits: n.traits, projectId: n.projectId) }
+                store.finishStarting(taskId, task: created)
                 _ = await store.refresh()
             } else {
                 let taskId = it.taskId, askId = it.askId
@@ -217,9 +218,10 @@ final class VoiceOutbox: ObservableObject {
         guard let voiceId = it.voiceId else { return }
         if let n = it.newTask {
             let typed = it.typed, taskId = it.taskId, asText = it.asText == true
-            _ = try await Self.retrying {
+            let created = try await Self.retrying {
                 try await api.newTask(prompt: typed, cwd: n.incognito ? "" : n.cwd, place: n.place, id: taskId, incognito: n.incognito, voice: voiceId, voiceText: asText, provider: n.provider, model: n.model, traits: n.traits, projectId: n.projectId)
             }
+            store.finishStarting(taskId, task: created)
             _ = await store.refresh()
         } else {
             let typed = it.typed, taskId = it.taskId, askId = it.askId, asText = it.asText == true

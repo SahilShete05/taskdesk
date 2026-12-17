@@ -6,16 +6,20 @@
 // computer, where their tokens stay sealed.
 import { useRef, useState, type ReactNode } from "react";
 import { api } from "./api.ts";
-import { CopyForm, Devices, hasDevices, ImportFile, loginVaults, NewVault, SyncRows, usePwPage, useVaultAction, VaultPage, VaultList, BackTo } from "./PasswordVaults.tsx";
+import { CopyForm, Devices, PwCell, PwNum, hasDevices, ImportFile, loginVaults, NewVault, SyncRows, usePwPage, useVaultAction, VaultPage, VaultList, BackTo } from "./PasswordVaults.tsx";
 import { useSiteLogins } from "./Mac.tsx";
 import { SetGroup, SetRow, SetTitle, SubpageRow } from "./Settings.tsx";
-import { Notice, Segmented, Button, Card, SkeletonRows } from "./ui.tsx";
+import { Notice, Segmented, Button, Card, IconButton, SkeletonRows } from "./ui.tsx";
+import { I } from "./icons.tsx";
+import { PW_APPS, PwAppLogo } from "./pwapps.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { useT, useTN } from "./i18n.ts";
 import { useConfirm } from "./ConfirmDialog.tsx";
 
 type Manager = "onepassword" | "bitwarden" | "keepassxc";
 const LABEL: Record<Manager, string> = { onepassword: "1Password", bitwarden: "Bitwarden", keepassxc: "KeePassXC" };
+/** The logo of each manager (pwapps.data.ts). */
+const APP: Record<Manager, string> = { onepassword: "1password", bitwarden: "bitwarden", keepassxc: "keepassxc" };
 /** The fields of a free vault per manager: [key, placeholder, secret?, optional?]. "name" is the vault (scope). */
 const FIELDS: Record<Manager, [string, string, boolean, boolean?][]> = {
   onepassword: [
@@ -250,17 +254,32 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
     >
       {confirmUi}
       {connected.length === 0 && <SetRow label={tr("None connected")}>{tr("Optional")}</SetRow>}
-      {connected.map((v) => ({ ...v, manager: (v.manager ?? "onepassword") as Manager })).map((v) => (
-        <SetRow key={v.slug} label={v.name} tip={tr(v.tier === "free" ? "Free: agents use these logins without asking you" : "On request: you approve on your phone or computer (fingerprint or face)")}>
-          <span className="muted small">
-            {LABEL[v.manager ?? "onepassword"]} · {tierText(v.tier)}
-            {v.items !== null ? ` · ${tr("{n} logins", { n: v.items })}` : ""}
-          </span>
-          <Button variant="ghost" size="sm" onClick={() => void remove(v.slug, v.name, v.manager ?? "onepassword")}>
-            {tr("Remove")}
-          </Button>
-        </SetRow>
-      ))}
+      {connected.map((v) => ({ ...v, manager: (v.manager ?? "onepassword") as Manager })).map((v) => {
+        const app = PW_APPS.find((a) => a.id === APP[v.manager]);
+        const level = `${tierText(v.tier)} · ${tr(v.tier === "free" ? "Free: agents use these logins without asking you" : "On request: you approve on your phone or computer (fingerprint or face)")}`;
+        return (
+          <div key={v.slug} className="mrow set-row pwl-row">
+            <span className="pwl-lead" data-tip={LABEL[v.manager]} aria-label={LABEL[v.manager]} role="img">
+              {app && <PwAppLogo app={app} size={22} />}
+            </span>
+            <span className="pwl-who">
+              <span className="set-label-text pwl-name" title={v.name}>{v.name}</span>
+            </span>
+            <span className="pwl-cells">
+              <PwNum n={v.items} tip={tr("{n} logins", { n: v.items ?? 0 })}><I.key /></PwNum>
+              <PwCell tip={level}>
+                {v.tier === "free" ? <I.zap /> : <I.fingerprint />}
+                {v.tier !== "free" && v.tier !== "request" && <span className="pwl-one">1</span>}
+              </PwCell>
+              <span className="pwl-end">
+                <IconButton size="sm" onClick={() => void remove(v.slug, v.name, v.manager)} label={tr("Remove {name}", { name: v.name })} tip={tr("Remove {name}", { name: v.name })}>
+                  <I.trash />
+                </IconButton>
+              </span>
+            </span>
+          </div>
+        );
+      })}
       {own && <SyncRows page={own} reload={loadPw} />}
     </SetGroup>
   );

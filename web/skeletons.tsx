@@ -314,17 +314,32 @@ export function UsageSkeleton({ label }: { label?: string }) {
         <div className="sk-mgroup-head">
           <Skeleton className="sk-head" />
         </div>
-        <div className="aic-days">
-          {DAY_COLS.map((h, i) => (
-            <div key={i} className="aic-day">
-              <div className="aic-plot">
-                <Skeleton shape="block" className={`aic-stack td-skel ${h}`} />
-              </div>
-              <Skeleton className="sk-aic-lbl" />
-            </div>
-          ))}
-        </div>
+        <DayBars />
       </div>
+    </div>
+  );
+}
+
+function DayBars() {
+  return (
+    <div className="aic-days" aria-hidden="true">
+      {DAY_COLS.map((h, i) => (
+        <div key={i} className="aic-day">
+          <div className="aic-plot">
+            <Skeleton shape="block" className={`aic-stack td-skel ${h}`} />
+          </div>
+          <Skeleton className="sk-aic-lbl" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** AI cost › Per day while the subscription plans are still being read: the day bars without their heights known. */
+export function UsageDaysSkeleton({ label }: { label?: string }) {
+  return (
+    <div role="status" aria-busy="true" aria-label={label ?? t("Loading…")}>
+      <DayBars />
     </div>
   );
 }

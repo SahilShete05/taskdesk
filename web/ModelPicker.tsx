@@ -14,11 +14,10 @@ import { barOptions, claudeOptions, columnOptions, currentValue, levelLabel, nex
 import { providerRank } from './vendors.ts';
 import { FAV, favKey, foldAccounts, foldPicks, forPlace, initialTab, kindTags, readRecents, routeModeOption, rowsFor, ROUTE_MODE_ID, ROUTE_MODE_INFO, saveRecent, stickyTraits, saveSticky, type Fav, type PickRow } from './modelpicker.ts';
 import { AUTO_PICK, isAutoPick, useModels, type Pick } from './Models.tsx';
-import { Badge, Chip, Segmented, Kbd } from './ui.tsx';
+import { Badge, Chip, Count, Highlight, SearchEmpty, SearchField, Segmented, Kbd } from './ui.tsx';
 import { ModelPickerSkeleton } from './skeletons.tsx';
 import { accountLabel, accountOf, agentIdOf, providerOf } from './provideraccount.ts';
 import { Button as UiButton } from './components/ui/button.tsx';
-import { Input } from './components/ui/input.tsx';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './components/ui/popover.tsx';
 
 export const OPEN_MODEL_PICKER = 'taskdesk:model-picker';
@@ -163,7 +162,8 @@ export function ModelPicker({
   const column = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
 
-  const rows = useMemo(() => rowsFor({ models, providers: shownProviders, favs, recents, tab, q, open, auto: !!auto && !only && !incognito, current }), [models, shownProviders, favs, recents, tab, q, open, auto, only, incognito, current]);
+  const automaticLabel = tr('Automatic');
+  const rows = useMemo(() => rowsFor({ models, providers: shownProviders, favs, recents, tab, q, open, auto: !!auto && !only && !incognito, automaticLabel, current }), [models, shownProviders, favs, recents, tab, q, open, auto, only, incognito, automaticLabel, current]);
   const tags = useMemo(() => kindTags(shownProviders), [shownProviders]);
   const pickable = rows.filter((r): r is Extract<PickRow, { kind: 'model' }> => r.kind === 'model');
   const name = (id: string) => (shownProviders.find((p) => p.id === id) ?? providers.find((p) => p.id === id))?.name ?? id;
@@ -257,7 +257,7 @@ export function ModelPicker({
                   : [p.ready === false ? tr('{name}: Not ready. {msg}', { name: p.name, msg: p.status ?? '' }) : p.name, p.email].filter(Boolean).join(' · ')}
                 onClick={() => { setQ(''); setTab(p.id); }} onKeyDown={(e) => railKey(e, rail.current, input.current)}>
                 <Logo kind={logoKey(p)} size={18} />
-                {tags.get(p.id) && <span className="mp-rail-tag">{tags.get(p.id)}</span>}
+                {tags.get(p.id) && <Count size="compact" tone="strong" className="mp-rail-tag" n={tags.get(p.id)} />}
               </Btn>
             ))}
           </div>
@@ -269,16 +269,12 @@ export function ModelPicker({
       )}
       <div className="mp-main">
         <div className="mp-listcol">
-          <div className="mp-search">
-            <span className="mp-search-icon"><I.search /></span>
-            <Input
-              bare
+            <SearchField
+              className="mp-search"
               ref={input}
-              placeholder={tabProvider && tabProvider.kind !== 'claude' ? tr('Search models, or type a model id') : tr('Search models...')}
+              placeholder={tabProvider && tabProvider.kind !== 'claude' ? tr('Search models, or type a model id') : tr('Search models')}
               value={q}
-              spellCheck={false}
-              aria-label={tr('Search models')}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={setQ}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === 'ArrowDown') setActive((a) => Math.min(rows.length - 1, a + 1));
@@ -287,8 +283,7 @@ export function ModelPicker({
                   const r = rows[active];
                   if (r?.kind === 'model') pick(r);
                   else if (r?.kind === 'more') toggleMore(r.provider);
-                } else if (e.key === 'Escape') onClose();
-                else if ((e.key === 'ArrowLeft' && !q) || (e.key === 'Tab' && e.shiftKey)) {
+                } else if ((e.key === 'ArrowLeft' && !q) || (e.key === 'Tab' && e.shiftKey)) {
                   const b = rail.current?.querySelector<HTMLButtonElement>('.mp-rail-btn.sel') ?? rail.current?.querySelector<HTMLButtonElement>('.mp-rail-btn');
                   if (!b) return;
                   b.focus();
@@ -302,10 +297,11 @@ export function ModelPicker({
                 e.nativeEvent.stopImmediatePropagation();
               }}
             />
-          </div>
           <div className="mp-list" ref={list} role="listbox">
             {rows.length === 0 && !modelsLoaded && <ModelPickerSkeleton rows={5} label={tr('Loading…')} />}
-            {rows.length === 0 && modelsLoaded && <div className="mp-empty">{tab === FAV && !q ? tr('No favorites yet') : tr('No models found')}</div>}
+            {rows.length === 0 && modelsLoaded && (q.trim()
+              ? <SearchEmpty query={q} things={tr('models')} onClear={() => setQ('')} />
+              : <div className="mp-empty">{tab === FAV ? tr('No favorites yet') : tr('No models found')}</div>)}
             {rows.map((r, i) => {
               if (r.kind === 'more')
                 return (
@@ -320,11 +316,11 @@ export function ModelPicker({
                 <div key={`${r.typed ? 't' : ''}${r.provider}/${r.id}`} className={`mp-row${i === active ? ' on' : ''}`} role="option" aria-selected={sel}
                   onMouseEnter={() => setActive(i)} onClick={() => pick(r)} aria-keyshortcuts={ariaKeys(num <= 9 && `⌘${num}`)}>
                   <span className="mp-row-icon">{r.provider === 'auto' ? <I.repeat /> : <Logo kind={kindOf(r.provider)} size={16} />}</span>
-                  <span className="mp-row-name" title={r.label}>{r.provider === 'auto' ? tr(r.label) : r.label}</span>
+                  <span className="mp-row-name" title={r.label}><Highlight text={r.provider === 'auto' ? tr(r.label) : r.label} query={q} /></span>
                   {r.isDefault && <span className="mp-row-sub">{tab === FAV && !q ? tr('Recommended') : tr('Default')}</span>}
                   {r.recent && tab === FAV && !q && !r.isDefault && <span className="mp-row-sub">{tr('Last used')}</span>}
                   {sel && <span className="mp-row-check"><I.check /></span>}
-                  {(q || tab === FAV) && r.provider !== 'auto' && !r.typed && <span className="mp-row-sub">{name(r.provider)}</span>}
+                  {(q || tab === FAV) && r.provider !== 'auto' && !r.typed && <span className="mp-row-sub"><Highlight text={name(r.provider)} query={q} /></span>}
                   <span className="mp-row-end">
                     {r.provider !== 'auto' && !r.typed && (
                       <Btn className={`mp-star${fav ? ' fav' : ''}`} aria-label={fav ? tr('Remove from favorites') : tr('Add to favorites')} data-tip={fav ? tr('Remove from favorites') : tr('Add to favorites')}

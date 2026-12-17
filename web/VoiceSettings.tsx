@@ -10,7 +10,7 @@ import { langLocale, useLang, useT } from "./i18n.ts";
 import { SetAdvanced, SetGroup, SetRow, SetSwitch, SetTitle } from "./Settings.tsx";
 import { VoiceShortcuts } from "./VoiceShortcuts.tsx";
 import { Button as UiButton } from "./components/ui/button.tsx";
-import { Badge, Button, Dialog, IconButton, InfoTip, Notice, Select, SkeletonRows, Switch, type SelectOption } from "./ui.tsx";
+import { Badge, Button, Dialog, IconButton, InfoTip, Notice, Select, SkeletonRows, Switch, type SelectOption, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover.tsx";
 import { Embedded } from "./surface.tsx";
@@ -904,7 +904,7 @@ function LanguageAdd({ offered, added, nameOf, add }: { offered: string[]; /** a
   };
   const onKey = (e: React.KeyboardEvent) => {
     e.stopPropagation();
-    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Escape" && !query) { e.preventDefault(); close(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); setHi(next?.code); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setHi(previous?.code); }
     else if (e.key === "Enter") { e.preventDefault(); pick(current); }
@@ -923,13 +923,13 @@ function LanguageAdd({ offered, added, nameOf, add }: { offered: string[]; /** a
         onMouseEnter={disabled ? undefined : () => setHi(r.code)}
         onMouseDown={(e) => { e.preventDefault(); pick(r); }}
       >
-        <span className="lang-name">{r.name}</span>
+        <span className="lang-name"><Highlight text={r.name} query={query} /></span>
         {disabled ? (
           <span className="lang-native">
             <I.check /> {tr("Added")}
           </span>
         ) : (
-          r.native && r.native.toLowerCase() !== r.name.toLowerCase() && <span className="lang-native">{r.native}</span>
+          r.native && r.native.toLowerCase() !== r.name.toLowerCase() && <span className="lang-native"><Highlight text={r.native} query={query} /></span>
         )}
       </div>
     );
@@ -945,28 +945,25 @@ function LanguageAdd({ offered, added, nameOf, add }: { offered: string[]; /** a
         </Button>
       </PopoverTrigger>
       <PopoverContent className="lang-pop" align="end" aria-label={tr("Add a language")}>
-        <div className="lang-search">
-          <I.search />
-          <input
+        <SearchField
+            className="lang-search"
             autoFocus
             value={query}
             placeholder={tr("Search languages")}
-            aria-label={tr("Search languages")}
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={current && optionId(current)}
             aria-autocomplete="list"
-            onChange={(e) => { setQuery(e.target.value); setHi(undefined); }}
+            onChange={(value) => { setQuery(value); setHi(undefined); }}
             onKeyDown={onKey}
-          />
-        </div>
+        />
         <div ref={list} id={listId} className="lang-list" role="listbox" aria-label={tr("Languages")}>
           {suggested.length > 0 && <div className="lang-head">{tr("Suggested")}</div>}
           {suggested.map(row)}
           {suggested.length > 0 && rest.length > 0 && <div className="lang-head">{tr("All languages")}</div>}
           {rest.map(row)}
-          {!suggested.length && !rest.length && <div className="lang-empty">{tr("No language matches “{q}”.", { q: query.trim() })}</div>}
+          {!suggested.length && !rest.length && <SearchEmpty query={query} things={tr("languages")} onClear={() => (setQuery(""), setHi(undefined))} />}
         </div>
       </PopoverContent>
     </Popover>

@@ -323,7 +323,7 @@ const born = new WeakMap<net.Socket, number>();
 export function callerOf(
   sock: net.Socket,
   rules: () => Rules,
-  o: { platform?: NodeJS.Platform; lookup?: (sock: net.Socket, platform: NodeJS.Platform) => Promise<Found | null>; ms?: number } = {},
+  o: { platform?: NodeJS.Platform; lookup?: (sock: net.Socket, platform: NodeJS.Platform) => Promise<Found | null>; ms?: number; trustRoot?: boolean } = {},
 ): Promise<Caller> {
   const platform = o.platform ?? process.platform;
   const lookup = o.lookup ?? lookupOf;
@@ -338,7 +338,11 @@ export function callerOf(
     // The service runs on macOS and Linux only; anywhere else the old rule (no lookup there).
     if (!found) return { kind: 'person', pid: 0 };
     // Nobody of this user holds it (another user, or it went away): no answer to keep, the next request looks again.
-    if (!found.peers.length) throw new Error(noPeerWhy(found.owner, process.getuid?.()));
+    // Only the phone listener trusts root on a server (its Taskdesk network node): root can already read the token.
+    if (!found.peers.length) {
+      if (o.trustRoot && found.owner === 0) return { kind: 'person', pid: 0 };
+      throw new Error(noPeerWhy(found.owner, process.getuid?.()));
+    }
     return classify(found.peers, found.procs, rules());
   };
   let timer: NodeJS.Timeout | undefined;

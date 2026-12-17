@@ -15,18 +15,11 @@ enum ShareTargets {
     }
 
     static func ids(_ tasks: [Item], query: String = "") -> [String] {
-        let want = words(query)
-        return tasks.filter { matches($0.title, $0.cwd, want) }.map(\.id)
+        SearchMatch.filter(tasks, query) { [$0.title, folder($0.cwd)] }.map(\.id)
     }
 
-    static func words(_ query: String) -> [String] {
-        query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-    }
-
-    static func matches(_ title: String, _ cwd: String?, _ want: [String]) -> Bool {
-        let folder = (cwd ?? "").split(separator: "/").last.map(String.init) ?? ""
-        let hay = "\(title) \(folder)".lowercased()
-        return want.allSatisfy { hay.contains($0) }
+    static func folder(_ cwd: String?) -> String {
+        cwd?.split(separator: "/").last.map(String.init) ?? ""
     }
 }
 
@@ -44,19 +37,21 @@ struct SharePicker: View {
     @State private var query = ""
     @State private var section: Section4 = .input
 
-    private var want: [String] { ShareTargets.words(query) }
-    private var rows: [TaskItem] { store.listed(section).filter { ShareTargets.matches($0.rowTitle, $0.cwd, want) } }
+    private var searching: Bool { !SearchMatch.terms(query).isEmpty }
+    private var rows: [TaskItem] {
+        SearchMatch.filter(store.listed(section), query) { [$0.rowTitle, ShareTargets.folder($0.cwd)] }
+    }
     /// The Bots, under Active as in the list. The Personal Assistant lives in WhatsApp: no chat to share into.
     private var bots: [BotStats] {
         guard section == .input, store.me?.caps?.bots == true else { return [] }
-        return store.bots.filter { !$0.isAssistant && ShareTargets.matches($0.bot.name, nil, want) }
+        return SearchMatch.filter(store.bots.filter { !$0.isAssistant }, query) { [$0.bot.name] }
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section { SharePreview(share: share) }
-                if query.isEmpty {
+                if !searching {
                     Section {
                         Button(action: newTask) {
                             Label(tr("New chat"), systemImage: "square.and.pencil").font(.body.weight(.semibold))
@@ -70,7 +65,7 @@ struct SharePicker: View {
                     Section {
                         ForEach(rows) { t in
                             Button { into(t.id) } label: {
-                                TaskRow(task: t, owner: store.rowOwner(t), unread: store.isUnread(t)).contentShape(Rectangle())
+                                TaskRow(task: t, owner: store.rowOwner(t), unread: store.isUnread(t), searchQuery: query).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -85,7 +80,7 @@ struct SharePicker: View {
                 ForEach(TaskListView.botGroups(bots), id: \.name) { g in
                     Section {
                         ForEach(g.bots) { b in
-                            Button { into(b.id) } label: { BotRow(b: b).contentShape(Rectangle()) }
+                            Button { into(b.id) } label: { BotRow(b: b, searchQuery: query).contentShape(Rectangle()) }
                                 .buttonStyle(.plain)
                         }
                     } header: {
@@ -93,15 +88,19 @@ struct SharePicker: View {
                     }
                 }
                 if rows.isEmpty && bots.isEmpty && store.loaded {
-                    Text(want.isEmpty ? TaskListView.emptyNote(section, store) : tr("No chat matches “{query}”.", ["query": query]))
-                        .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 24)
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    if searching {
+                        SearchEmptyView(query: query, things: tr("chats")) { query = "" }
+                    } else {
+                        Text(TaskListView.emptyNote(section, store))
+                            .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 24)
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    }
                 }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Palette.bg)
-            .resettableSearchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: tr("Search chats"))
+            .pinnedSearch($query, prompt: tr("Search chats"))
             .navigationTitle(tr("Share to…"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel"), action: cancel) } }

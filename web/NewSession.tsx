@@ -27,8 +27,14 @@ import { PickPopover, RepeatPicker } from './Repeat.tsx';
 import { useT } from './i18n.ts';
 import { Notice, Empty, Chip, Button, IconButton, Kbd, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
-import { Textarea } from "./components/ui/textarea.tsx";
+import { ChatComposer } from "./ChatComposer.tsx";
 import { chipClass } from "./ui/classes.ts";
+import { BotFace, followBotPointer, stopBotPointer } from "./BotFace.tsx";
+import type { BotTemplate } from "./Bots.tsx";
+import type { BuildExtra } from "./HireBot.tsx";
+import { lazyPage, PageSkeleton } from "./lazypage.tsx";
+
+const InlineHireBot = lazyPage(() => import("./HireBot.tsx").then((m) => m.HireBot), <PageSkeleton kind="hire" />);
 
 const NEW_FILES = keptKey('new');
 
@@ -154,9 +160,32 @@ export type NewTask = {
   files?: Promise<DraftFile[]>;
 };
 
+export type BotBuilderProps = {
+  companies: string[];
+  units: string[];
+  onBuild: (want: string, start: BotTemplate | undefined, extra: BuildExtra) => Promise<void>;
+};
+
 /** `developer` (web/features.ts): folders, branches and places show. Off: the agent picks the folder by itself and the
  *  chips are the person's projects (the sidebar's own folders) instead of folders on disk. */
-export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], discardVoice, onTake, developer = true, projects = [], initialProject = null }: { onCancel: () => void; onStart: (n: NewTask) => void; waiting: Draft[]; voiceOutbox?: NewTask[]; discardVoice?: (id: string) => void; onTake: (draft: Draft) => void; developer?: boolean; projects?: SidebarProject[]; initialProject?: string | null }) {
+export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], discardVoice, onTake, developer = true, projects = [], initialProject = null, initialMode = 'task', botBuilder }: { onCancel: () => void; onStart: (n: NewTask) => void; waiting: Draft[]; voiceOutbox?: NewTask[]; discardVoice?: (id: string) => void; onTake: (draft: Draft) => void; developer?: boolean; projects?: SidebarProject[]; initialProject?: string | null; initialMode?: 'task' | 'bot'; botBuilder?: BotBuilderProps }) {
+  const canBot = !!botBuilder && getCaps().bots;
+  const [mode, setMode] = useState<'task' | 'bot'>(() => (initialMode === 'bot' && canBot ? 'bot' : 'task'));
+  const [modeDir, setModeDir] = useState<'left' | 'right' | null>(null);
+  const switchMode = (next: 'task' | 'bot') => {
+    if (next === mode || (next === 'bot' && !canBot)) return;
+    setModeDir(next === 'bot' ? 'right' : 'left');
+    setMode(next);
+  };
+  useEffect(() => {
+    if (initialMode === 'bot' && canBot) {
+      setMode('bot');
+      setModeDir(null);
+    } else if (initialMode === 'task') {
+      setMode('task');
+      setModeDir(null);
+    }
+  }, [initialMode, canBot]);
   const [draft] = useState(() => openDraft(read(NEW_FILES) ? [] : waiting, initialProject));
   const nextDraft = waiting.find((d) => d !== draft);
   const [prompt, setPrompt] = useState(draft.text);
@@ -431,7 +460,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       ? [{ id: 'instructions', icon: I.pencil, title: tr('Add instructions'), sub: tr('The agent writes instructions it reads every time'), run: () => { setPrompt(INSTRUCTIONS_PROMPT); textRef.current?.focus(); } }]
       : []),
     ...(canIncognito ? [{ id: 'incognito', icon: I.incognito, title: tr('Incognito'), sub: tr('An agent that knows nothing of you · ⇧⌘U'), on: incognito, run: toggleIncognito }] : []),
-    ...(getCaps().bots && !incognito ? [{ id: 'bot', icon: I.user, title: tr('Hire a Bot'), sub: tr('A teammate with a job and its own schedule · ⇧N'), run: () => { location.hash = '#/bots/new'; } }] : []),
+    ...(getCaps().bots && !incognito && !canBot ? [{ id: 'bot', icon: I.user, title: tr('Hire a Bot'), sub: tr('A teammate with a job and its own schedule · ⇧N'), run: () => { location.hash = '#/bots/new'; } }] : []),
   ];
 
   const shownModel = resolveSessionModel(picked, defaultModel, incognito, incognitoOk, readyOrder);
@@ -473,6 +502,7 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
       className="new ns"
       {...files.dropProps}
       onKeyDown={(e) => {
+        if (mode === 'bot') return;
         if (e.key === 'Escape') {
           e.stopPropagation();
           if (picker) closePicker();
@@ -502,9 +532,65 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
     >
       {files.overlay}
       <div className="drag-strip" />
-      <div className="ns-head">{incognito ? tr('Incognito chat') : project ? tr('New chat in {project}', { project }) : tr('New chat')}</div>
+      <div className="ns-head">{mode === 'bot' ? tr('New bot') : incognito ? tr('Incognito chat') : project ? tr('New chat in {project}', { project }) : tr('New chat')}</div>
       <div className="ns-center">
         <div className="ns-stack">
+          {canBot && (
+            <div className="ns-mode-bar">
+              <div
+                className="ns-mode-switch"
+                role="tablist"
+                aria-label={tr('Create type')}
+                data-mode={mode}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    switchMode(mode === 'task' ? 'bot' : 'task');
+                  }
+                }}
+              >
+                <span className="ns-mode-thumb" aria-hidden="true" />
+                {/* design-lint: allow animated pill tab button inside NewSession mode switch (css/new-session.css) */}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'task'}
+                  className={`ns-mode-tab${mode === 'task' ? ' on' : ''}`}
+                  onClick={() => switchMode('task')}
+                >
+                  <I.message />
+                  <span>{tr('New task')}</span>
+                </button>
+                {/* design-lint: allow animated pill tab button inside NewSession mode switch (css/new-session.css) */}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'bot'}
+                  className={`ns-mode-tab${mode === 'bot' ? ' on' : ''}`}
+                  onClick={() => switchMode('bot')}
+                  onPointerEnter={followBotPointer}
+                  onPointerMove={followBotPointer}
+                  onPointerLeave={stopBotPointer}
+                  onPointerCancel={stopBotPointer}
+                >
+                  <BotFace face="g:smile" size={19} mascot rowHover />
+                  <span>{tr('New bot')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+          {mode === 'bot' && botBuilder ? (
+            <div key="bot" className={`ns-mode-panel${modeDir ? ` from-${modeDir}` : ''}`} role="tabpanel">
+              <InlineHireBot
+                inline
+                companies={botBuilder.companies}
+                units={botBuilder.units}
+                onClose={onCancel}
+                onBuild={botBuilder.onBuild}
+              />
+            </div>
+          ) : (
+          <div key="task" className={`ns-mode-panel${modeDir ? ` from-${modeDir}` : ''}`} role="tabpanel">
           {voiceOutbox.map((item) => (
             <Notice key={item.task.id} tone="danger">
               {tr('Not sent')} · {item.task.title}
@@ -603,59 +689,68 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
             </div>
           )}
           <div className="new-inner ns-bottom">
-            <div ref={composerRef} className={`composer big ${incognito ? 'incognito' : ''}${voice.recording ? ' voicing' : ''}`}>
-              {files.chips}
-              {files.picker}
-              {folderPick && (
-                <FolderRefPicker
-                  base={cwd === AUTO_FOLDER ? '' : cwd}
-                  onPick={insertFolderRef}
-                  onClose={() => {
-                    setFolderPick(null);
-                    requestAnimationFrame(() => textRef.current?.focus());
-                  }}
-                />
-              )}
-              <Textarea
-                bare
-                ref={textRef}
-                className={liveText && !prompt ? 'has-live' : undefined}
-                onPaste={files.onPaste}
-                autoFocus
-                value={prompt}
-                rows={Math.min(14, Math.max(3, prompt.split('\n').length + 1))}
-                placeholder={tr('Describe what to do')}
-                onChange={(e) => {
-                  setPrompt(e.target.value);
-                  // "@" at the start of a word opens the folder picker (folderrefs.ts), as in the reply box.
-                  const ne = e.nativeEvent as InputEvent;
-                  const at = ne.inputType === 'insertText' && ne.data === '@' ? atTrigger(e.target.value, e.target.selectionStart) : -1;
-                  if (at >= 0) setFolderPick({ from: at, to: at + 1 });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void submit();
-                  }
-                }}
-              />
-              <VoiceLive text={liveText} onFocus={() => textRef.current?.focus()} />
-              <RefChips
-                target={textRef}
-                text={prompt}
-                images={files.previews}
-                picks={files.pickNames}
-                onMove={(text, caret) => {
-                  setPrompt(text);
-                  requestAnimationFrame(() => {
-                    textRef.current?.focus();
-                    textRef.current?.setSelectionRange(caret, caret);
-                  });
-                }}
-              />
-              <VoiceError voice={voice} />
-              <div className="composer-bar">
-                <span className="bar-left">
+            <ChatComposer
+              composerRef={composerRef}
+              className={`big ${incognito ? 'incognito' : ''}${voice.recording ? ' voicing' : ''}`.trim()}
+              textareaRef={textRef}
+              textareaClassName={liveText && !prompt ? 'has-live' : undefined}
+              onPaste={files.onPaste}
+              autoFocus
+              value={prompt}
+              rows={Math.min(14, Math.max(3, prompt.split('\n').length + 1))}
+              placeholder={tr('Describe what to do')}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                // "@" at the start of a word opens the folder picker (folderrefs.ts), as in the reply box.
+                const ne = e.nativeEvent as InputEvent;
+                const at = ne.inputType === 'insertText' && ne.data === '@' ? atTrigger(e.target.value, e.target.selectionStart) : -1;
+                if (at >= 0) setFolderPick({ from: at, to: at + 1 });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+              top={
+                <>
+                  {files.chips}
+                  {files.picker}
+                  {folderPick && (
+                    <FolderRefPicker
+                      base={cwd === AUTO_FOLDER ? '' : cwd}
+                      onPick={insertFolderRef}
+                      onClose={() => {
+                        setFolderPick(null);
+                        requestAnimationFrame(() => textRef.current?.focus());
+                      }}
+                    />
+                  )}
+                </>
+              }
+              afterText={
+                <>
+                  <VoiceLive text={liveText} onFocus={() => textRef.current?.focus()} />
+                  <RefChips
+                    target={textRef}
+                    text={prompt}
+                    images={files.previews}
+                    picks={files.pickNames}
+                    onMove={(text, caret) => {
+                      setPrompt(text);
+                      requestAnimationFrame(() => {
+                        textRef.current?.focus();
+                        textRef.current?.setSelectionRange(caret, caret);
+                      });
+                    }}
+                  />
+                  <VoiceError voice={voice} />
+                </>
+              }
+              leftClassName="bar-left"
+              rightClassName="bar-right"
+              left={
+                <>
                   <IconButton size="sm" onClick={files.pick} tip={tr('Attach files (or drop or paste them)')} label={tr('Attach files')}>
                     <I.clip />
                   </IconButton>
@@ -696,8 +791,10 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
                     </span>
                   )}
                   {info && !info.exists && !incognito && <span className="pill flat bad">{tr('Folder not found')}</span>}
-                </span>
-                <span className="bar-right">
+                </>
+              }
+              right={
+                <>
                   {!incognito && developer && places && places.length > 1 && (
                     <PickPopover
                       below
@@ -772,9 +869,9 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
                       <I.arrowUp />
                     </Button>
                   )}
-                </span>
-              </div>
-            </div>
+                </>
+              }
+            />
             {error && <Notice tone="danger" inline className="new-error">{error}</Notice>}
             {nextDraft && (
               <Notice tone="info" inline className="new-error">
@@ -789,6 +886,8 @@ export function NewSession({ onCancel, onStart, waiting, voiceOutbox = [], disca
               <span className="hint-item"><Kbd>esc</Kbd> {tr('back')}</span>
             </div>
           </div>
+          </div>
+          )}
         </div>
       </div>
     </div>

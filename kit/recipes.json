@@ -219,8 +219,8 @@
         ],
         "env": {
           "MS365_MCP_TENANT_ID": "consumers",
-          "MS365_MCP_TOKEN_CACHE_PATH": "${HOME}/.config/taskdesk/ms365/token-cache.json",
-          "MS365_MCP_SELECTED_ACCOUNT_PATH": "${HOME}/.config/taskdesk/ms365/selected-account.json"
+          "MS365_MCP_TOKEN_CACHE_PATH": "${TASKDESK_KIT_HOME}/ms365/token-cache.json",
+          "MS365_MCP_SELECTED_ACCOUNT_PATH": "${TASKDESK_KIT_HOME}/ms365/selected-account.json"
         }
       },
       "requires": [

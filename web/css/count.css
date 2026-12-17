@@ -1,6 +1,22 @@
-/* Count (web/ui/parts.tsx): a small number next to a label (a filter, a sidebar row, a header). 16 px high and round,
-   2xs semibold; neutral grey, strong (the ink fill) for what needs the person. Never red inside the app: only the
-   system's own places (the phones' tab bar, the dock) keep their red badge. It replaced .ib-n, .bp-count, .pcount,
-   .peek-n, .attach-tile-n, .team-step-n, .wdg-pin and .seg-n. */
-.count { font-family: inherit; font-variant-numeric: tabular-nums; font-size: var(--fs-2xs); font-weight: 600; line-height: 1; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; background: var(--surface-strong); color: var(--ink-muted); }
+/* One digit is a circle. More digits grow horizontally. */
+.count {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  box-sizing: border-box; min-width: 16px; height: 16px; min-height: 1.25em; padding: 0 var(--space-1);
+  border-radius: var(--radius-full); background: var(--surface-strong); color: var(--ink-muted);
+  font-family: var(--font-sans); font-size: var(--fs-2xs); font-weight: 600; font-variant-numeric: tabular-nums;
+  letter-spacing: normal; line-height: 1; text-transform: none; white-space: nowrap;
+}
 .count.strong { background: var(--action); color: var(--on-action); }
+.count.count-compact { min-width: 14px; height: 14px; padding: 0 2px; }
+.count.count-step { min-width: 20px; height: 20px; }
+/* A wider neighbour must not nudge the preceding circle off the pixel grid. */
+.count + .count { width: calc-size(max-content, round(nearest, size, 1px)); }
+/* Let enlarged digits raise the diameter as well as the width. */
+.count[data-digit] { width: 1.25em; padding-inline: 0; }
+.count.count-done { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
+.count-step > svg { width: 12px; height: 12px; }
+/* Line boxes include space for descenders. Centre the digit height instead, leaving icons alone. */
+.count-value { display: block; text-box: trim-both cap alphabetic; }
+/* Geist's 3 and 4 carry more ink on the right. Split the difference between
+   their bounding box and their optical centre, only when they stand alone. */
+.count:is([data-digit="3"], [data-digit="4"]) > .count-value { position: relative; right: .02em; }

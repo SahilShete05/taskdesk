@@ -24,6 +24,10 @@ import { Label } from "./components/ui/label.tsx";
 import { SetGroup, SetRow } from "./Settings.tsx";
 import { LiveAccesses } from "./LiveAccess.tsx";
 
+/** A paired computer's platform as an icon before its name, its word in the tooltip (translated at render). */
+const PLATFORM_ICON: Record<"mac" | "windows" | "linux", ReactNode> = { mac: <I.apple />, windows: <I.windows />, linux: <I.monitor /> };
+const PLATFORM_TEXT: Record<"mac" | "windows" | "linux", string> = { mac: "Mac", windows: "Windows PC", linux: "Linux computer" };
+
 type Ev<K extends ChatEvent["kind"]> = Extract<ChatEvent, { kind: K }>;
 export const MAC_EVENT = "taskdesk:mac";
 /** App fires it when the server says the person's Chrome extension connected, disconnected, or tab claims changed. */
@@ -827,12 +831,33 @@ export function MacDialog({ onClose, onImport, top, thisComputer }: { onClose: (
               {rows.map((m) => (
                 <div className="mrow" key={m.id} data-tip={`${tr("Agents run a command on your computer only when it concerns that machine; the computer connects by itself while Taskdesk runs on it")}${rows.length > 1 ? ` · ${tr(m.primary ? "Default: agents use it when they name no computer" : "Agents use it when they name it")}` : ""}`}>
                   <div className="mrow-main">
-                    <span className={`team-state ${m.online ? "ok" : "wait"}`} />
-                    <span className="set-label">{computerLabel(m)}</span>
-                    <Badge>{tr(computerName(m.platform ?? "mac"))}</Badge>
-                    <Badge tone={m.online ? "ok" : "neutral"}>{tr(m.online ? "Connected" : "Offline")}</Badge>
-                    {rows.length > 1 && m.primary && <Badge>{tr("Default")}</Badge>}
-                    {m.online && m.since && <span className="mrow-usage">{tr("since {when}", { when: ago(m.since) })}</span>}
+                    {/* The dot says online or offline (its tooltip since when); the platform's icon before the name; on the
+                        right a star for the default computer and its CPU in use, in fixed columns (the tooltip says it). */}
+                    <span className={`team-state ${m.online ? "ok" : "wait"}`} data-tip={m.online ? (m.since ? tr("Connected for {when}", { when: ago(m.since) }) : tr("Connected")) : tr("Offline")} role="img" aria-label={tr(m.online ? "Connected" : "Offline")} />
+                    <span className="icol lead" data-tip={tr(PLATFORM_TEXT[m.platform ?? "mac"])} role="img" aria-label={tr(PLATFORM_TEXT[m.platform ?? "mac"])}>
+                      {PLATFORM_ICON[m.platform ?? "mac"]}
+                    </span>
+                    <span className="icol-who">
+                      <span className="set-label">{computerLabel(m)}</span>
+                      {!m.online && <span className="icol-sub">{tr("Offline")}</span>}
+                    </span>
+                    <span className="icol-cells">
+                      {rows.length > 1 && m.primary ? (
+                        <span className="icol on" data-tip={tr("Default: agents use it when they name no computer")} role="img" aria-label={tr("Default")}>
+                          <I.star />
+                        </span>
+                      ) : (
+                        <span className="icol" />
+                      )}
+                      {m.online && typeof m.info?.cpuPct === "number" ? (
+                        <span className="icol-num" data-tip={tr("{n} % of its CPU in use", { n: Math.round(m.info.cpuPct) })}>
+                          <I.cpu />
+                          {Math.round(m.info.cpuPct)}%
+                        </span>
+                      ) : (
+                        <span className="icol-num" />
+                      )}
+                    </span>
                     <RowMenu
                       label={tr("Computer")}
                       items={[

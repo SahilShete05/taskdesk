@@ -1,8 +1,8 @@
 /* Non-Bot task with active recurring jobs: a small centred status pill under the header so stray crons never hide silently. */
 .sched-strip { flex: none; display: flex; justify-content: center; padding: var(--space-3) var(--space-5) 0; }
-.sched-pill { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 3px 4px 3px var(--space-3); border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-card); font-size: var(--fs-sm); color: var(--ink); }
+.sched-pill { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; overflow: hidden; padding: 3px 4px 3px var(--space-3); border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-card); font-size: var(--fs-sm); color: var(--ink); }
 .sched-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--add); flex: none; }
-.sched-strip-text { min-width: 0; line-height: 1.35; }
+.sched-strip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
 .sched-pill-note { color: var(--ink-muted); }
-.sched-pill .sched-strip-stop { height: 26px; width: 26px; padding: 0; }
+.sched-pill .sched-strip-stop { flex: none; height: 26px; padding: 0 var(--space-3); border-radius: 999px; }
 @media (max-width: 640px) { .sched-strip { padding: var(--space-2) var(--space-3) 0; } .sched-pill-note { display: none; } }

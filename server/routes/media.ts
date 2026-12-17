@@ -13,6 +13,7 @@ import { DATA_DIR, eventPatches, getTask, listTasks, rawEvents, type ChatEvent }
 import { can, personHome } from '../authz.ts';
 import { getPerson, isMultiplayer, listPeople } from '../people.ts';
 import { voiceAudio, voiceOf, voiceTask } from '../voice.ts';
+import type { CardQuestion } from '../cardqa.ts';
 
 const UPLOAD_LIMIT = 50 * 1024 * 1024;
 
@@ -69,6 +70,8 @@ const uploadOwner = (person: string | null): string | null => (isMultiplayer() &
 export const uploadsDir = (person: string | null): string => (uploadOwner(person) ? path.join(DATA_DIR, 'uploads', 'people', uploadOwner(person)!) : path.join(DATA_DIR, 'uploads'));
 
 const MEDIA_MIME: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+/** The file types a card shows and a messenger sends. */
+export const MEDIA_TYPES = Object.keys(MEDIA_MIME);
 /** Where an agent puts card media in its home: the folders the `media` field of its tools names (tools.ts). */
 export const homeMediaRoots = (home: string) => [path.join(home, 'ui-walkthroughs'), path.join(home, '.taskdesk', 'uploads')];
 
@@ -186,10 +189,19 @@ export function openMedia(f: string, ctx: Ctx, maxBytes?: number): Opened | null
   return null;
 }
 
+const openMediaFor = (person: string | null, f: string, maxBytes?: number) => openMedia(f, person === null ? LOCAL_CTX : { person, actor: { kind: 'person', person } }, maxBytes);
+
+/** Whether `readMediaFor` gives this file. */
+export function mediaReadableFor(person: string | null, f: string, maxBytes?: number): boolean {
+  const o = openMediaFor(person, f, maxBytes);
+  if (o) fs.closeSync(o.fd);
+  return !!o;
+}
+
 /** The bytes of a media file a messenger sends to `person` (their chat's card media), read once (`openMedia`): only
  *  their own files or what a task they may read shows. Null when it may not go out. */
 export function readMediaFor(person: string | null, f: string, maxBytes?: number): Buffer<ArrayBuffer> | null {
-  const o = openMedia(f, person === null ? LOCAL_CTX : { person, actor: { kind: 'person', person } }, maxBytes);
+  const o = openMediaFor(person, f, maxBytes);
   if (!o) return null;
   try {
     return fs.readFileSync(o.fd);
@@ -242,22 +254,41 @@ export function mediaSpans(s: string): string[] {
   return out;
 }
 
+/** What of an event names files, whose it is and from when: a text with paths in it, or the paths themselves. */
+type Said = { by: string | null; at: number } & ({ text: string } | { files: string[] });
+
+/** The pictures of the agent's answers on a card. The answer sits in the card's event, so it has a time of its own;
+ *  without one it counts as new, so it never unlocks a file without an owner. */
+const answersOf = (qa: CardQuestion[] | undefined, by: string | null): Said[] =>
+  (qa ?? []).map((q) => ({ by, at: q.aAt ?? Infinity, files: q.media ?? [] }));
+
 /** What of an event counts as a mention, and whose: only what its author wrote. A person's message (its writer), the
- *  agent's text and its cards' text, media and links (the task's owner: their agent). Not tool calls, to-dos, activity
- *  rows or anything else another person or another task can put into the event. */
-function mentionOf(ev: ChatEvent, owner: string | undefined): { by: string | null; text: string } | null {
+ *  agent's text and its cards' text, media and links (the task's owner: their agent); of a decision stack and of the
+ *  answers on a card only the media, what the card shows. Not a question on a card, the note on a decision, tool calls,
+ *  to-dos, activity rows or anything else another person or another task can put into the event. */
+function mentionsOf(ev: ChatEvent, owner: string | undefined): Said[] {
+  const by = owner ?? null;
+  const at = ev.at;
   switch (ev.kind) {
     case 'user':
-      return ev.by === 'person' ? { by: ev.person ?? owner ?? null, text: ev.text } : null;
+      return ev.by === 'person' ? [{ by: ev.person ?? by, at, text: ev.text }] : [];
     case 'assistant':
-      return { by: owner ?? null, text: ev.text };
+      return [{ by, at, text: ev.text }];
     case 'ask':
-      return { by: owner ?? null, text: JSON.stringify([ev.question, ev.context ?? '', ev.media ?? [], ev.links.map((l) => l.url)]) };
+      return [{ by, at, text: JSON.stringify([ev.question, ev.context ?? '', ev.media ?? [], ev.links.map((l) => l.url)]) }, ...answersOf(ev.qa, by)];
     case 'done':
-      return { by: owner ?? null, text: JSON.stringify([ev.summary, ev.media ?? [], ev.links.map((l) => l.url)]) };
+      return [{ by, at, text: JSON.stringify([ev.summary, ev.media ?? [], ev.links.map((l) => l.url)]) }, ...answersOf(ev.qa, by)];
+    case 'stack':
+      return ev.cards.flatMap((c) => [{ by, at, files: c.media ?? [] }, ...answersOf(c.qa, by)]);
     default:
-      return null;
+      return [];
   }
+}
+
+/** The paths a text may name. A match may start at an earlier "/" of the text ("I/O, see /a/b.png"): every "/" in it may
+ *  start the path. */
+function* pathsIn(text: string): Generator<string> {
+  for (const span of mediaSpans(JSON.stringify(text))) for (let k = 0; k >= 0; k = span.indexOf('/', k + 1)) yield span.slice(k);
 }
 
 function indexOf(taskId: string): Map<string, Mention[]> {
@@ -266,26 +297,20 @@ function indexOf(taskId: string): Map<string, Mention[]> {
   const patches = eventPatches(taskId);
   let c = mentions.get(taskId);
   if (!c || c.patches !== patches || c.n > evs.length) c = { n: 0, patches, refs: new Map() };
-  for (const ev of evs.slice(c.n)) {
-    const m0 = mentionOf(ev, owner);
-    if (!m0) continue;
-    for (const span of mediaSpans(JSON.stringify(m0.text))) {
-      // A match may start at an earlier "/" of the text ("I/O, see /a/b.png"): every "/" in it may start the path.
-      for (let k = 0; k >= 0; k = span.indexOf('/', k + 1)) {
-        const key = span.slice(k);
-        if (key.length > 4096) continue;
-        // Also under its real path (a home reached through a link, "..") when the file is there: lookups use that.
-        let real: string | undefined;
-        try {
-          real = fs.realpathSync(key);
-        } catch {
-          /* no such file */
-        }
-        for (const ref of real && real !== key ? [key, real] : [key]) {
-          const list = c.refs.get(ref) ?? [];
-          list.push({ by: m0.by, at: ev.at });
-          c.refs.set(ref, list);
-        }
+  for (const said of evs.slice(c.n).flatMap((ev) => mentionsOf(ev, owner))) {
+    for (const key of 'files' in said ? said.files : pathsIn(said.text)) {
+      if (key.length > 4096) continue;
+      // Also under its real path (a home reached through a link, "..") when the file is there: lookups use that.
+      let real: string | undefined;
+      try {
+        real = fs.realpathSync(key);
+      } catch {
+        /* no such file */
+      }
+      for (const ref of real && real !== key ? [key, real] : [key]) {
+        const list = c.refs.get(ref) ?? [];
+        list.push({ by: said.by, at: said.at });
+        c.refs.set(ref, list);
       }
     }
   }

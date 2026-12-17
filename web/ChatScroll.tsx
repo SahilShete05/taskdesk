@@ -87,8 +87,9 @@ export function useChatScroll(scrollRef: RefObject<HTMLDivElement | null>, event
     if (!el) return;
     const prev = lastTop.current;
     lastTop.current = el.scrollTop;
-    if (atBottom(el.scrollHeight, el.scrollTop, el.clientHeight)) return setStuck(true);
-    if (stick.current && !leavesBottom(prev, el.scrollTop)) {
+    const leaves = leavesBottom(prev, el.scrollTop, el.scrollHeight - el.clientHeight);
+    if (!leaves && atBottom(el.scrollHeight, el.scrollTop, el.clientHeight)) return setStuck(true);
+    if (!leaves && stick.current) {
       // Content grew below while following: back to the bottom, still following.
       el.scrollTop = el.scrollHeight;
       lastTop.current = el.scrollTop;

@@ -14,8 +14,9 @@
 // - `taskdesk secret set NAME` as every command on the card: the key is stored (or replaced) after the card came up,
 //   seen in the key store's list (never its value);
 // - a connector sign-in or key (a link to Settings › Connectors, `taskdesk login <name>`, or a card with a sign-in
-//   phrase that names a connector; shared servers): the connector was seen signed out (or failing twice in a row)
-//   while the card was open and works now, or its key was stored since;
+//   phrase that names a connector; shared servers): the connector was seen signed out or with a key missing (or
+//   failing twice in a row) while the card was open and works now with all its keys, or its key was stored since and
+//   none is missing;
 // - an AI provider sign-in (its own sign-in command on the card, or a link to Settings › AI providers and its name):
 //   the provider was seen not signed in while the card was open and is now (account and key lists only);
 // - a sign-in link (server): the task's server-browser tab was on that site's sign-in page and then left the sign-in
@@ -442,18 +443,22 @@ async function checkDerived(d: WatchDeps, taskId: string, ask: WatchedAsk, w: De
       const mine = w.connectors.length ? w.connectors : rows.filter((r) => names(text, r.name)).map((r) => r.name);
       // The card names no connector the person has: no need to ask the kit again every few seconds.
       if (!mine.length) st.noConnector = true;
-      const keyed = mine.map(row).find((r) => r?.keys?.some((k) => stored(k)));
+      // A connector that uses keys works only once each of them is in the key store, as Connectors counts it ("Key
+      // missing"): its state is `ok` either way, and `taskdesk add` saves it before it asks for the key. In the store
+      // at all is the same list read with no time (since 0); cannot tell (null) is no missing key.
+      const lacking = new Set(mine.filter((n) => row(n)?.keys?.some((k) => d.secretSince?.(taskId, k, 0) === false)));
+      const keyed = mine.map(row).find((r) => r && !lacking.has(r.name) && r.keys?.some((k) => stored(k)));
       if (keyed) return derivedNote(ask, `${who} stored a new key for the connector \`${keyed.name}\` (${list(keyed.keys!.filter((k) => stored(k)))}; Taskdesk saw it in the key store, it did not read the value)`);
       for (const n of mine) {
         const r = row(n);
-        if (!r || r.state === 'needs-login' || r.state === 'expired') st.connectors.add(n);
+        if (!r || r.state === 'needs-login' || r.state === 'expired' || lacking.has(n)) st.connectors.add(n);
         else if (r.state === 'error') {
           const k = (st.errors.get(n) ?? 0) + 1;
           st.errors.set(n, k);
           if (k >= ERROR_READS) st.connectors.add(n);
         } else st.errors.delete(n);
       }
-      const armed = mine.filter((n) => st.connectors.has(n)).map((n) => ({ name: n, ok: row(n)?.state === 'ok' }));
+      const armed = mine.filter((n) => st.connectors.has(n)).map((n) => ({ name: n, ok: row(n)?.state === 'ok' && !lacking.has(n) }));
       if (armed.length && armed.every((r) => r.ok)) return derivedNote(ask, `the ${plural(armed.length, 'connector', 'connectors')} ${list(armed.map((r) => r.name))} ${plural(armed.length, 'works', 'work')} now (Connectors showed ${plural(armed.length, 'it', 'them')} not signed in while the card was open), so ${who} signed in`);
     }
   }

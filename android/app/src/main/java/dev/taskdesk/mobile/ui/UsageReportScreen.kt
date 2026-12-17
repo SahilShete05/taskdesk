@@ -37,8 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,25 +81,18 @@ fun UsageReportScreen(
     val p = LocalPalette.current
     var days by rememberSaveable { mutableIntStateOf(30) }
     var month by rememberSaveable { mutableStateOf(UsageRules.monthOf()) }
-    var s by remember { mutableStateOf<UsageSummary?>(null) }
-    // The numbers of the period shown before: while another period loads they stay, shimmering, instead of a blank page.
-    var old by remember { mutableStateOf<UsageSummary?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
     var actual by rememberSaveable { mutableStateOf(true) }
     var retry by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
+    // A changed period must never show the previous period's prices, even for the first frame.
+    var s by remember(days, month, retry) { mutableStateOf<UsageSummary?>(null) }
+    var error by remember(days, month, retry) { mutableStateOf<String?>(null) }
     var allTasks by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(days, month, retry) {
-        loading = true
-        error = null
-        old = s ?: old
-        s = null
         val selectedDays = days
         val selectedMonth = month.takeIf { selectedDays == 0 }
         try {
             val first = load(selectedDays, selectedMonth, false)
             s = first
-            loading = false
             if (first.plansPending) {
                 val complete = load(selectedDays, selectedMonth, true)
                 s = complete
@@ -111,7 +102,6 @@ fun UsageReportScreen(
             throw e
         } catch (_: Exception) {
             error = if (s == null) tr("Could not load the usage.") else tr("Subscription costs are still unavailable.")
-            loading = false
         }
     }
     val U = dev.taskdesk.mobile.SettingsTree.Usage
@@ -125,8 +115,7 @@ fun UsageReportScreen(
             )
         },
     ) { pad ->
-        val view = s ?: old?.takeIf { loading }
-        CompositionLocalProvider(LocalStale provides (s == null && loading)) {
+        val view = s
         LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             item {
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,29 +137,55 @@ fun UsageReportScreen(
                     TextButton(onClick = { retry++ }) { Text(tr("Retry")) }
                 }
             } }
-            if (loading && view == null) item { UsageReportSkeleton(actual) }
+            if (error == null && view == null) item { UsageReportSkeleton(actual) }
             val sum = view?.showing(actual) ?: return@LazyColumn
+            // The vendors whose plans are still being read: in Actual cost their subscriptions are missing, so their rows,
+            // the totals and everything split by what was paid show as loading until they are in.
+            val waiting = UsageRules.waiting(sum, actual)
+            val provisional = waiting.isNotEmpty()
+            // Could not be read in time (the error line says so, with Retry): unknown, no longer loading.
+            val stalled = provisional && error != null
             item {
-                val notes = if (actual && !sum.plansPending) UsageRules.planNotes(sum) else emptyList()
+                val notes = if (actual) UsageRules.planNotes(sum) else emptyList()
                 Section(if (actual) tr(U.WHAT_YOU_PAY) else tr("Value at API prices"), note = notes.takeIf { it.isNotEmpty() }?.joinToString(" "), warn = true) {
-                    Text(UsageRules.money(if (actual) sum.total.paid else sum.total.cost), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = p.ink)
-                    if (actual) {
+                    when {
+                        stalled -> Text("–", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = p.inkMuted)
+                        provisional -> Skeleton(width = 140.dp, height = 34.dp, radius = 8.dp)
+                        else -> Text(UsageRules.money(if (actual) sum.total.paid else sum.total.cost), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = p.ink)
+                    }
+                    if (provisional) {
+                        if (!stalled) ShimmerText(tr("Reading the subscription plans…"))
+                        Text(tr("Pay per use {perUse}", "perUse" to UsageRules.money(sum.total.perUse)), color = p.ink)
+                    } else if (actual) {
                         Text(tr("Plans {plans} + pay per use {perUse}", "plans" to UsageRules.money(sum.total.subscriptions), "perUse" to UsageRules.money(sum.total.perUse)), color = p.ink)
                         if (sum.actual == null) Text(tr("At pay-per-token API prices this work would cost {cost}.", "cost" to UsageRules.money(sum.total.cost)), color = p.inkMuted)
-                        if (sum.plansPending && error == null) ShimmerText(tr("Updating subscription costs…"))
                     }
                 }
             }
-            if (sum.providers.isNotEmpty()) item {
+            val loadingRows = UsageRules.loadingRows(sum, waiting)
+            if (sum.providers.isNotEmpty() || loadingRows.isNotEmpty()) item {
                 Section(tr(U.BY_PROVIDER)) {
                     sum.providers.forEach { pv ->
-                        ProviderLine(pv, actual && !sum.plansPending && UsageRules.planUnknown(sum, pv.kind))
-                        if (pv.kind == "claude" && setPlan != null) UsageRules.editable(sum).forEach { f ->
+                        val rowLoading = UsageRules.loading(pv, waiting)
+                        ProviderLine(pv, actual && !rowLoading && UsageRules.planUnknown(sum, pv.kind), loading = rowLoading, barLoading = provisional, stalled = stalled)
+                        if (pv.kind == "claude" && !rowLoading && setPlan != null) UsageRules.editable(sum).forEach { f ->
                             PlanPick(f, sum.plans["claude"]?.list.orEmpty(), setPlan) { retry++ }
                         }
                     }
+                    loadingRows.forEach { (kind, label) -> LoadingProviderLine(kind, label, stalled) }
                 }
             }
+            if (provisional) {
+                if (!stalled) {
+                    item { Section(tr(U.PER_DAY)) { SkeletonBarChart(height = 120.dp) } }
+                    if (UsageRules.people(sum).isNotEmpty()) item {
+                        Section(tr(U.PER_PERSON)) { SkeletonRows(count = minOf(UsageRules.people(sum).size, 4), label = tr("Reading the subscription plans…"), meta = false, leading = SkeletonLeading.CIRCLE, trailing = SkeletonTrailing.VALUE, divided = false) }
+                    }
+                    if (UsageRules.tasks(sum, false).isNotEmpty()) item {
+                        Section(tr(U.PER_TASK)) { SkeletonRows(count = UsageRules.tasks(sum, false).size, label = tr("Reading the subscription plans…"), meta = false, trailing = SkeletonTrailing.VALUE, divided = false) }
+                    }
+                }
+            } else {
             if (sum.perDay.any { it.cost > 0 }) item {
                 val note = if (actual && sum.actual != null) {
                     tr("Subscription fees are allocated by recorded usage. Fees without matching usage appear as unassigned.")
@@ -193,13 +208,13 @@ fun UsageReportScreen(
                     }
                 }
             }
+            }
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (onLimits != null) Text(tr("Limits are on AI providers ›"), color = p.inkMuted, modifier = Modifier.clickable(onClick = onLimits).padding(vertical = 6.dp))
                     if (sum.otherAgents.isNotEmpty()) Text(tr("Not counted: {agents}. They report no usage.", "agents" to sum.otherAgents.joinToString(", ")), style = MaterialTheme.typography.bodySmall, color = p.inkFaint)
                 }
             }
-        }
         }
     }
 }
@@ -237,9 +252,6 @@ private fun UsageReportSkeleton(actual: Boolean) {
     }
 }
 
-/** True while the numbers shown are the period before (another one loads): its sections shimmer. */
-private val LocalStale = compositionLocalOf { false }
-
 @Composable
 private fun MonthStepper(month: String, set: (String) -> Unit) {
     val p = LocalPalette.current
@@ -257,7 +269,7 @@ private fun MonthStepper(month: String, set: (String) -> Unit) {
 private fun Section(title: String, note: String? = null, warn: Boolean = false, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     Text(title, style = MaterialTheme.typography.labelLarge, color = p.inkFaint, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 6.dp))
-    Column(Modifier.padding(horizontal = 16.dp).shimmer(LocalStale.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         content()
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (warn) p.warn else p.inkFaint) }
     }
@@ -274,10 +286,20 @@ private fun ShareBar(share: Double, color: Color, modifier: Modifier = Modifier)
 
 /** One provider: its logo, name, how it is paid and its cost; a thin bar of its share under them. No second line of text. */
 @Composable
-private fun ProviderLine(pv: UsageSummary.Provider, unknown: Boolean) {
+private fun ProviderLine(
+    pv: UsageSummary.Provider,
+    unknown: Boolean,
+    /** its plans are still being read: its cost isn't known yet */
+    loading: Boolean = false,
+    /** another provider's cost isn't known yet, so no share is */
+    barLoading: Boolean = false,
+    /** the plans could not be read: unknown, no shimmer */
+    stalled: Boolean = false,
+) {
     val p = LocalPalette.current
-    val label = tr("{share} of the total", "share" to UsageRules.pct(pv.share))
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${pv.label}, ${UsageRules.paidAs(pv)}, ${UsageRules.cost(pv)}, $label" }, verticalAlignment = Alignment.CenterVertically) {
+    val label = if (stalled) tr("Subscription costs are still unavailable.") else if (loading || barLoading) tr("Reading the subscription plans…") else tr("{share} of the total", "share" to UsageRules.pct(pv.share))
+    val cost = if (loading) "–" else UsageRules.cost(pv)
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${pv.label}, ${UsageRules.paidAs(pv)}, $cost, $label" }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(28.dp).background(p.surfaceStrong, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { ProviderLogo(pv.kind, 16) }
         Column(Modifier.padding(start = 10.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,9 +308,34 @@ private fun ProviderLine(pv: UsageSummary.Provider, unknown: Boolean) {
                     modifier = Modifier.padding(start = 6.dp).background(p.surfaceStrong, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp))
                 Spacer(Modifier.weight(1f))
                 if (unknown) Text(tr("Plan unknown"), style = MaterialTheme.typography.labelSmall, color = p.warn, modifier = Modifier.padding(end = 8.dp))
-                Text(UsageRules.cost(pv), color = p.ink, fontWeight = FontWeight.SemiBold)
+                when {
+                    loading && stalled -> Text("–", color = p.inkMuted, fontWeight = FontWeight.SemiBold)
+                    loading -> Skeleton(width = 52.dp, height = 13.dp)
+                    else -> Text(UsageRules.cost(pv), color = p.ink, fontWeight = FontWeight.SemiBold)
+                }
             }
-            if (pv.paidAs != "local") ShareBar(pv.share, providerColor(pv.kind), Modifier.fillMaxWidth())
+            if (pv.paidAs != "local") {
+                if ((loading || barLoading) && !stalled) Skeleton(height = 6.dp, radius = 3.dp)
+                else if (!loading && !barLoading) ShareBar(pv.share, providerColor(pv.kind), Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** A provider whose plans are still being read and that has no row yet: its mark and name, the cost loading. */
+@Composable
+private fun LoadingProviderLine(kind: String, label: String, stalled: Boolean) {
+    val p = LocalPalette.current
+    val desc = if (stalled) tr("Subscription costs are still unavailable.") else tr("Reading the subscription plans…")
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "$label, $desc" }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(28.dp).background(p.surfaceStrong, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) { ProviderLogo(kind, 16) }
+        Column(Modifier.padding(start = 10.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, color = p.ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.weight(1f))
+                if (stalled) Text("–", color = p.inkMuted, fontWeight = FontWeight.SemiBold) else Skeleton(width = 52.dp, height = 13.dp)
+            }
+            if (!stalled) Skeleton(height = 6.dp, radius = 3.dp)
         }
     }
 }

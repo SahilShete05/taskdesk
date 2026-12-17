@@ -45,6 +45,8 @@ export type LinearNode = {
   team: { key: string; name: string };
   labels: { nodes: { name: string; color?: string | null; parent?: { name: string } | null }[] };
   assignee?: { email?: string | null; name?: string | null } | null;
+  /** In Linear's trash (deleted there): its state still says what it was before. */
+  trashed?: boolean | null;
 };
 
 /** Linear's state → ours: a started state named like "review" is In review. */
@@ -72,7 +74,7 @@ export function fromLinear(n: LinearNode, personOf: (email: string) => string | 
     return name;
   });
   const assignee = n.assignee?.email ? personOf(n.assignee.email) : null;
-  const status = statusOf(n.state);
+  const status = n.trashed ? 'canceled' : statusOf(n.state);
   return {
     ext: { linear: n.id, url: n.url },
     key: n.identifier,
@@ -90,10 +92,12 @@ export function fromLinear(n: LinearNode, personOf: (email: string) => string | 
   };
 }
 
-const FIELDS = 'id identifier title description priority dueDate url createdAt state { name type } team { key name } labels { nodes { name color parent { name } } } assignee { email name }';
+const FIELDS = 'id identifier title description priority dueDate url createdAt state { name type } team { key name } labels { nodes { name color parent { name } } } assignee { email name } trashed';
 const QUERY = `query($after: String, $teams: [String!]) { issues(first: 100, after: $after, filter: { state: { type: { nin: ["completed", "canceled"] } }, team: { key: { in: $teams } } }) { nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } } }`;
 const QUERY_ALL = QUERY.replace(', $teams: [String!]', '').replace(', team: { key: { in: $teams } }', '');
-const QUERY_IDS = `query($ids: [ID!]) { issues(first: 100, filter: { id: { in: $ids } }) { nodes { ${FIELDS} } } }`;
+// With the archived ones: Linear archives a done issue after a while and a deleted one at once (its trash), and lists
+// neither without includeArchived, so they would stay open here for good.
+const QUERY_IDS = `query($ids: [ID!]) { issues(first: 100, includeArchived: true, filter: { id: { in: $ids } }) { nodes { ${FIELDS} } } }`;
 
 /** The Linear key this person imports with: their own (LINEAR_API_KEY in their Keys), else the server's. */
 export function linearKeyFor(person: string | null): { key: string; own: boolean } | null {
@@ -253,9 +257,10 @@ const lines = <T>(out: string): T[] =>
     .filter(Boolean)
     .map((l) => JSON.parse(l) as T);
 
-/** The repositories the person's GitHub login can read, most recently pushed first (the repo picker). */
+/** The repositories the person's GitHub login can read, most recently pushed first (the repo picker): every page, as
+ *  a login in an organization often sees more than 100. */
 export async function githubRepos(person: Person | undefined): Promise<{ name: string; private: boolean; open: number }[]> {
-  const out = await ghApi(person, ['user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member', '--jq', '.[] | select(.has_issues) | {name: .full_name, private, open: .open_issues_count}']);
+  const out = await ghApi(person, ['--paginate', 'user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member', '--jq', '.[] | select(.has_issues) | {name: .full_name, private, open: .open_issues_count}']);
   return lines<{ name: string; private: boolean; open: number }>(out);
 }
 
@@ -300,11 +305,13 @@ export async function importGithub(personId: string | null, repos: string[]): Pr
 
 // ---------- CSV ----------
 
-/** RFC 4180 rows; the separator is the one of , ; or tab the header line has most of. */
+/** RFC 4180 rows; the separator is the one of , ; or tab the header line has most of. A header with none of them is a
+ * list of one column: each line is one cell, so a title with a comma ("Buy milk, eggs and bread") stays whole. */
 export function parseCsv(text: string): string[][] {
   const t = text.replace(/^﻿/, '');
   const head = t.slice(0, t.search(/\r?\n/) >>> 0 || t.length);
-  const sep = [',', ';', '\t'].map((s) => [s, head.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const [best, parts] = [',', ';', '\t'].map((s) => [s, head.split(s).length] as const).sort((a, b) => b[1] - a[1])[0];
+  const sep = parts > 1 ? best : null;
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -396,15 +403,30 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? 2000 + y : y}-${pad(m)}-${pad(d)}` : null);
 
-/** A date in the exports' forms as YYYY-MM-DD: ISO, Jira's 16/Dec/26, US 12/16/2026, German 16.12.2026, "Dec 16, 2026". */
-export function csvDate(s: string): string | null {
+const SLASH_DATE = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/;
+
+/** Whether a column's d/d/yyyy dates put the day first (UK, Europe, India: 16/12/2026) rather than the month (US):
+ *  one date whose first number cannot be a month, and none whose second one cannot, as a spreadsheet decides. */
+export function dayFirstDates(cells: string[]): boolean {
+  const slash = cells.map((c) => SLASH_DATE.exec(c.trim())).filter((m) => m !== null);
+  return slash.some((m) => +m[1] > 12) && !slash.some((m) => +m[2] > 12);
+}
+
+/** A date in the exports' forms as YYYY-MM-DD: ISO, Jira's 16/Dec/26, US 12/16/2026 (16/12/2026 with `dayFirst`, see
+ *  dayFirstDates), German 16.12.2026, "Dec 16, 2026",
+ *  and Unix time in milliseconds or seconds (ClickUp's Due Date and Date Created; the text is in its "… Text" columns). */
+export function csvDate(s: string, dayFirst = false): string | null {
   const v = s.trim();
+  if (/^\d{10}(?:\d{3})?$/.test(v)) {
+    const d = new Date(v.length === 10 ? +v * 1000 : +v);
+    return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
   let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
   if (m) return ymd(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})\/([A-Za-z]{3})[a-z]*\/(\d{2,4})/.exec(v);
   if (m && MONTHS.includes(m[2].toLowerCase())) return ymd(+m[3], MONTHS.indexOf(m[2].toLowerCase()) + 1, +m[1]);
-  m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(v);
-  if (m) return ymd(+m[3], +m[1], +m[2]);
+  m = SLASH_DATE.exec(v);
+  if (m) return dayFirst ? ymd(+m[3], +m[2], +m[1]) : ymd(+m[3], +m[1], +m[2]);
   m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(v);
   if (m) return ymd(+m[3], +m[2], +m[1]);
   const t = Date.parse(v);
@@ -437,6 +459,10 @@ export function fromCsv(rows: string[][], name: string, personOf: (cell: string)
   const columns = Object.fromEntries(Object.entries(col).map(([f, at]) => [f, [...new Set(at!.map((i) => header[i].trim()))].join(', ')])) as Partial<Record<CsvField, string>>;
   if (col.title === undefined) return { items: [], columns };
   const cell = (r: string[], f: CsvField) => (col[f] ? (r[col[f]![0]] ?? '').trim() : '');
+  // Each date column reads its d/d/yyyy dates in one order, the one its cells show.
+  const dayFirst = (f: CsvField) => dayFirstDates(body.map((r) => cell(r, f)));
+  const dueDayFirst = dayFirst('due');
+  const createdDayFirst = dayFirst('created');
   const fileGroup = name.replace(/\.(csv|tsv|txt)$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 60) || 'Imported';
   const items: ImportedIssue[] = [];
   for (const r of body) {
@@ -451,8 +477,8 @@ export function fromCsv(rows: string[][], name: string, personOf: (cell: string)
     const assignee = personOf(cell(r, 'assignee'));
     if (status === 'todo' && !assignee) status = 'backlog';
     const labels = [...new Set((col.labels ?? []).flatMap((i) => (r[i] ?? '').split(/[,;|]/).map((l) => l.trim().slice(0, 30)).filter(Boolean)))];
-    const due = csvDate(cell(r, 'due'));
-    const created = csvDate(cell(r, 'created'));
+    const due = csvDate(cell(r, 'due'), dueDayFirst);
+    const created = csvDate(cell(r, 'created'), createdDayFirst);
     const notes = cell(r, 'notes');
     const url = cell(r, 'url');
     // The same row again (the same file once more, or a newer export): its id, else its title, group and date.

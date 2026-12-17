@@ -45,45 +45,143 @@ enum Notes {
         case .switchAccount: return tr("Switch account")
         case .signIn: return tr("Sign in")
         case .move: return tr("Move task")
+        case .prioritize: return tr("Prioritize")
         case .unknown: return nil
         }
+    }
+
+    private static let urlCut = try! NSRegularExpression(pattern: #"(?: (?:for|to|from|at|on|in|fetching|loading|reaching|calling|opening|getting|posting))?\s+https?://\S.*$"#, options: [.caseInsensitive])
+    private static let hasUrl = try! NSRegularExpression(pattern: #"https?://"#, options: [.caseInsensitive])
+    private static let jsonCut = try! NSRegularExpression(pattern: #"\s+[\{\[].*$"#)
+    private static let dashCut = try! NSRegularExpression(pattern: #"\s+[—–]\s+.*$"#)
+    private static let parenCut = try! NSRegularExpression(pattern: #"\s+\([^)]{20,}.*$"#)
+    private static let colonCut = try! NSRegularExpression(pattern: #":\s+.{25,}$"#)
+    private static let trailPunct = try! NSRegularExpression(pattern: #"[:;,—–-]+\s*$"#)
+
+    /// Short one-line summary for a freeform error row when folded; expanding reveals the full error text.
+    /// Matches shared/items/originsummary.ts errorSummary and runs errorCases in originsummary.cases.json.
+    static func errorSummary(_ text: String) -> String {
+        guard let first = text.components(separatedBy: "\n")
+            .map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) })
+            .first(where: { !$0.isEmpty }) else { return "" }
+        var s = first
+        func apply(_ re: NSRegularExpression) {
+            let stripped = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+            let next = trailPunct.stringByReplacingMatches(in: stripped, range: NSRange(stripped.startIndex..., in: stripped), withTemplate: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if next.count >= 4 { s = next }
+        }
+        if hasUrl.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil { apply(urlCut) }
+        if s.count > 60 {
+            apply(jsonCut)
+            apply(dashCut)
+            apply(parenCut)
+            apply(colonCut)
+        }
+        return s
     }
 }
 
 /// One note at body size like a step line: muted, a warning in its color, an error in red.
+/// Always strictly one line when folded; if shortened (e.g. a verbose error) or clipped by the viewport,
+/// a chevron lets the person expand the full text.
 struct NoteRow: View {
     let event: ChatEvent
     var canAct = false
     var onAction: ((ChatItem.Action) -> Void)? = nil
     @State private var acted = false
+    @State private var open = false
+    @State private var renderedWidth: CGFloat = 0
+    @State private var naturalWidth: CGFloat = 0
 
     private var noticeAction: ChatItem.Action? {
         if case .notice(let n) = event.item { return n.action }
         return nil
     }
 
+    private var overflows: Bool { naturalWidth > renderedWidth + 1 && renderedWidth > 0 }
+
     var body: some View {
         let tone = Notes.tone(event)
-        let text = Notes.text(event)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let raw = Notes.text(event)
+        let fullText = event.kind == "user" ? (raw.components(separatedBy: "\n").first ?? raw) : raw
+        let foldedText: String = {
+            if event.kind == "error" && event.labelKey == nil {
+                let s = Notes.errorSummary(fullText)
+                return s.isEmpty ? fullText : s
+            }
+            return fullText.components(separatedBy: "\n").first ?? fullText
+        }()
+        let hasDetail = foldedText != fullText
+        let expandable = hasDetail || overflows || open
+        let lineText = (open && !hasDetail) ? fullText : foldedText
+        let ink = tone == "danger" ? Palette.danger : tone == "warn" ? Palette.inkMuted : Palette.inkFaint
+        let iconColor = tone == "danger" ? Palette.danger : tone == "warn" ? Palette.warn : Palette.inkFaint
+
+        let mainLine = HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: Notes.symbol(event.icon, kind: event.kind)).font(.footnote)
-                .foregroundStyle(tone == "danger" ? Palette.danger : tone == "warn" ? Palette.warn : Palette.inkFaint)
-            Text(event.kind == "user" ? (text.components(separatedBy: "\n").first ?? text) : text)
+                .foregroundStyle(iconColor)
+            Text(lineText)
                 .font(.body)
-                .foregroundStyle(tone == "danger" ? Palette.danger : tone == "warn" ? Palette.inkMuted : Palette.inkFaint)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if canAct, !acted, let action = noticeAction, let label = Notes.actionLabel(action.key), let onAction {
-                Button(label) {
-                    acted = true
-                    onAction(action)
+                .foregroundStyle(ink)
+                .lineLimit(open && !hasDetail ? nil : 1)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.leading)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { w in
+                    if !open { renderedWidth = w }
                 }
-                .font(.caption.weight(.medium))
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .background(
+                    Text(foldedText)
+                        .font(.body)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .hidden()
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { naturalWidth = $0 }
+                )
+            if expandable {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(ink)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if expandable {
+                    Button { withAnimation(.snappy) { open.toggle() } } label: { mainLine }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    mainLine
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if canAct, !acted, let action = noticeAction, let label = Notes.actionLabel(action.key), let onAction {
+                    Button(label) {
+                        acted = true
+                        onAction(action)
+                    }
+                    .font(.caption.weight(.medium))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            if open && hasDetail {
+                Text(fullText)
+                    .font(.footnote)
+                    .foregroundStyle(tone == "danger" ? Palette.danger : Palette.inkMuted)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(tone == "danger" ? Palette.dangerSoft : Palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Palette.line, lineWidth: 1))
+                    .padding(.leading, 20)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -132,7 +230,12 @@ struct AutomationRow: View {
               let m = re.firstMatch(in: first, range: NSRange(location: 0, length: ns.length)) else { return first }
         if m.range.length == ns.length && lines.count > 1 { return lines[1] }
         guard let r = Range(m.range(at: 1), in: first) else { return first }
-        let inner = first[r].trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawInner = first[r].trimmingCharacters(in: .whitespacesAndNewlines)
+        let inner: String = if let dot = rawInner.range(of: ". "), dot.lowerBound > rawInner.startIndex {
+            String(rawInner[..<rawInner.index(after: dot.lowerBound)])
+        } else {
+            rawInner
+        }
         guard let c = inner.first else { return first }
         return c.uppercased() + inner.dropFirst()
     }
@@ -175,37 +278,27 @@ struct AutomationRow: View {
     }
 }
 
-/// Agent-sent message: one folded line "From <task title>" + "Open task" link; tap opens full text.
+/// Agent-sent message: one folded line "Received a message from <task title>"; tap opens full text.
 struct AgentSentRow: View {
     let event: ChatEvent
     let taskTitle: String
-    var taskId: String? = nil
-    var onOpenTask: ((String) -> Void)? = nil
     @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Button { withAnimation(.snappy) { open.toggle() } } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "person.crop.circle.badge.checkmark").font(.footnote).foregroundStyle(Palette.inkFaint)
-                        Text(tr("From {title}", ["title": taskTitle])).font(.body).foregroundStyle(Palette.inkMuted).lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Palette.inkFaint)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
+            Button { withAnimation(.snappy) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "person.crop.circle.badge.checkmark").font(.footnote).foregroundStyle(Palette.inkFaint)
+                    Text(tr("Received a message from {title}", ["title": taskTitle])).font(.body).foregroundStyle(Palette.inkFaint).lineLimit(open ? nil : 1).multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.inkFaint)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.plain)
-                if let taskId, !taskId.isEmpty, let onOpenTask {
-                    Button(tr("Open task")) { onOpenTask(taskId) }
-                        .font(.caption.weight(.medium))
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Palette.info)
-                }
-                Spacer(minLength: 0)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             if open {
                 Markdown(text: OriginHelpers.stripAgentPrefix(event.text ?? "")).font(.body)
                     .padding(.leading, 20)

@@ -2,14 +2,12 @@
 .bind-switch { max-width: 520px; }
 .bind-intro p { margin: 0 0 10px; line-height: 1.45; }
 .bind-steps { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.bind-step { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; }
+.bind-step { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
 .bind-step.next .bind-step-title, .bind-step.skip .bind-step-title { color: var(--ink-muted); }
 .bind-step-title { font-weight: 500; }
 .bind-preview { margin: 0 0 4px; padding-left: 20px; line-height: 1.6; }
-.bind-num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; background: color-mix(in srgb, var(--ink-faint) 22%, transparent); color: var(--ink-muted); margin-top: 1px; }
-.bind-step.now .bind-num { background: var(--action); color: var(--on-action); }
+.bind-num { margin-top: 1px; }
 .bind-step.now.busy .bind-num, .bind-step.now:last-child .bind-num { animation: bind-pulse 1.6s ease-in-out infinite; }
-.bind-step.done .bind-num, .bind-step.skip .bind-num { background: color-mix(in srgb, var(--live) 22%, transparent); color: var(--add); }
 .bind-step.blocked .bind-num { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
 @keyframes bind-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--action) 25%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .bind-num { animation: none !important; } }

@@ -24,7 +24,7 @@
 # minutes, and at once when an admin asks in the app (⇧U, Settings › Maintenance, POST /api/server-update; the service
 # leaves a request in /srv/taskdesk/data/update/, server/serverupdate.ts). It is quiet when nothing changed, and applies the
 # channel and on/off switch asked for in the app. An update that restarts the service (also one run by hand) is bundled:
-# while tasks work, at most one restart every 45 min (TASKDESK_UPDATE_GAP seconds), unless someone asked for it now
+# while tasks work, at most one restart every 15 min (TASKDESK_UPDATE_GAP seconds), unless someone asked for it now
 # (Update now, RESTART_NOW=1). The result goes
 # to /var/lib/taskdesk-update/status.json (what the app shows) and the output of the last run that did something to
 # /var/lib/taskdesk-update/last.log.
@@ -304,7 +304,7 @@ fi
 
 # An update that restarts the service pauses every working task (drain) and ends the current step of some: restarts are
 # bundled. With a working task (not counting the task that runs this), at most one restart every TASKDESK_UPDATE_GAP
-# seconds (default 2700 = 45 min, since the last one): a newer commit waits and the timer installs it when the gap is
+# seconds (default 900 = 15 min, since the last one): a newer commit waits and the timer installs it when the gap is
 # over (every merge in between goes live with it). Without a working task it goes at once. This holds for the timer
 # and for a deploy an agent runs after a merge alike; Update now in the app (NOW) or RESTART_NOW=1 (a hotfix the person
 # asked for) skips it. A change without server code (web only) never waits: it restarts nothing.
@@ -315,8 +315,8 @@ if git_root cat-file -e "$NEW^{commit}" 2>/dev/null \
   RESTARTS=1
 fi
 if [ "$RESTARTS" = 1 ] && [ "$NOW" = 0 ] && [ "${RESTART_NOW:-0}" != 1 ]; then
-  GAP="${TASKDESK_UPDATE_GAP:-2700}"
-  case "$GAP" in '' | *[!0-9]*) GAP=2700 ;; esac
+  GAP="${TASKDESK_UPDATE_GAP:-900}"
+  case "$GAP" in '' | *[!0-9]*) GAP=900 ;; esac
   SELF="${TASKDESK_TASK:-}"
   WORKING="$(jq --arg self "$SELF" '[.[] | select(.status == "working" and .id != $self)] | length' "$DATA_DIR/tasks.json" 2>/dev/null || echo 0)"
   LAST="$(cat "$STATE_DIR/restarted-at" 2>/dev/null || echo 0)"

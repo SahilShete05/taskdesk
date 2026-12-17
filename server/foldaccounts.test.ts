@@ -42,3 +42,43 @@ test('foldAccounts: one Codex with its accounts, ready while one is, limited onl
   assert.equal(out.limited, null);
   assert.equal(out.allLimited, 50);
 });
+
+test('foldAccounts: duplicate reported email on a second account is marked not ready', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'td-fold-dup-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'td-fold-dup-home-'));
+  const AGY = { id: 'antigravity', kind: 'antigravity', name: 'Google Antigravity', models: [''] };
+  fs.writeFileSync(path.join(data, 'providers.json'), JSON.stringify([
+    AGY,
+    { ...AGY, id: 'antigravity-2', name: 'Antigravity 2' },
+    { ...AGY, id: 'antigravity-3', name: 'Antigravity 3' },
+  ]));
+  const code = `
+    const { foldAccounts } = await import('./routes/accounts.ts');
+    const st = (id, name, more) => ({ id, kind: 'antigravity', name, models: [''], engine: 'antigravity', caps: {}, editableUrl: false, status: 'Ready', ...more });
+    const claude = { ...st('claude', 'Claude', { ready: true }), kind: 'claude' };
+    const usage = [{ label: '5-hour', pct: 15 }];
+    const folded = foldAccounts([
+      claude,
+      st('antigravity', 'Google Antigravity', { ready: true, email: 'same@example.org', emailReported: true, usage }),
+      st('antigravity-2', 'Antigravity 2', { ready: true, email: 'SAME@example.org', emailReported: true, usage }),
+      st('antigravity-3', 'Antigravity 3', { ready: true, email: 'other@example.org', emailReported: true, usage }),
+    ], null);
+    const agy = folded.find((p) => p.id === 'antigravity');
+    console.log(JSON.stringify(agy.accounts.map((a) => ({ id: a.id, ready: a.ready, hasUsage: !!a.usage, status: a.status }))));
+  `;
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^TASKDESK_/.test(k)));
+  const r = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], { cwd: here, env: { ...clean, HOME: home, TASKDESK_MODE: 'server', TASKDESK_DATA: data, TASKDESK_ACCOUNT_USAGE: 'off' } as NodeJS.ProcessEnv, encoding: 'utf8' });
+  fs.rmSync(data, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim().split('\n').pop()!) as { id: string; ready: boolean; hasUsage: boolean; status: string }[];
+  assert.equal(out[0].id, 'antigravity');
+  assert.equal(out[0].ready, true);
+  assert.equal(out[0].hasUsage, true);
+  assert.equal(out[1].id, 'antigravity-2');
+  assert.equal(out[1].ready, false);
+  assert.equal(out[1].hasUsage, false);
+  assert.match(out[1].status, /already added on Google Antigravity/);
+  assert.equal(out[2].id, 'antigravity-3');
+  assert.equal(out[2].ready, true);
+});

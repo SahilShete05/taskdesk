@@ -29,7 +29,7 @@ const agent = (p: string, taskId: string) => ({ person: p, actor: { kind: 'agent
 
 function relayed(owner = 'bob') {
   const t = store.createTask({ prompt: 'x', cwd: path.join(dir, 'home', `td-${owner}`), model: 'opus', owner });
-  store.updateTask(t.id, { relay: { unit: 'u', offset: 1, pending: [], at: 1, run: {}, engine: { kind: 'codex' }, token: SECRET } });
+  store.updateTask(t.id, { relay: { unit: 'u', offset: 1, pending: [], at: 1, run: {}, engine: { kind: 'codex' }, token: SECRET }, judgingStop: 123456 });
   assert.equal(store.getTask(t.id)!.relay?.token, SECRET, 'the runner still has it');
   return store.getTask(t.id)!;
 }
@@ -37,6 +37,7 @@ const clean = (body: unknown, what: string) => {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   assert.ok(!text.includes(SECRET), `${what} carries the token`);
   assert.ok(!text.includes('"relay"'), `${what} carries relay`);
+  assert.ok(!text.includes('"judgingStop"'), `${what} carries judgingStop`);
 };
 
 test('GET /api/tasks/<id> leaves the internal fields out, for the owner, another person and an agent', async () => {
@@ -61,6 +62,14 @@ test('the list and the archive pages leave them out', async () => {
   store.updateTask(t.id, { status: 'archived', archivedAt: Date.now() });
   const page = await callApi(ctx('bob'), 'GET', '/api/tasks/archive');
   assert.equal(page.status, 200);
+  assert.ok((page.body as { total: number }).total >= 1);
+  const counts = await callApi(ctx('bob'), 'GET', '/api/tasks/archive?counts=1&limit=1');
+  assert.equal(counts.status, 200);
+  assert.ok((counts.body as { mine: number }).mine >= 1);
+  assert.equal('tasks' in (counts.body as object), false);
+  store.updateTask(t.id, { status: 'working' });
+  const next = await callApi(ctx('bob'), 'GET', '/api/tasks/archive?counts=1');
+  assert.equal((next.body as { mine: number }).mine, (counts.body as { mine: number }).mine - 1);
   clean(page.body, 'the archive page');
 });
 

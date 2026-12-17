@@ -200,7 +200,7 @@ struct GithubSettingsView: View {
                 if let u = URL(string: s.url.isEmpty ? "https://github.com/login/device" : s.url), u.scheme == "https" {
                     Button(tr("Open github.com/login/device")) { openURL(u) }.buttonStyle(InkButtonStyle(small: true))
                 }
-                ShimmerText(tr("Waiting for GitHub…"), font: .footnote)
+                Text(tr("Finish signing in on GitHub. Taskdesk continues automatically.")).font(.footnote).foregroundStyle(Palette.inkMuted)
             } else {
                 ShimmerText(tr("Starting…"), font: .footnote)
             }

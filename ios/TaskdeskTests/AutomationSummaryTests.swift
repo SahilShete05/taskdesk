@@ -14,5 +14,11 @@ final class AutomationSummaryTests: XCTestCase {
             let text = c["text"] as? String ?? ""
             XCTAssertEqual(AutomationRow.summary(text), c["summary"] as? String, text)
         }
+        let errorCases = try XCTUnwrap(root["errorCases"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(errorCases.count, 5)
+        for c in errorCases {
+            let text = c["text"] as? String ?? ""
+            XCTAssertEqual(Notes.errorSummary(text), c["summary"] as? String, text)
+        }
     }
 }

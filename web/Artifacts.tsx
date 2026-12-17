@@ -9,7 +9,7 @@ import { Lightbox, mediaSrc } from './Lightbox.tsx';
 import { ago } from './md.tsx';
 import { FullView, WidgetThumb } from './Widget.tsx';
 import { t, useT } from './i18n.ts';
-import { Button } from './ui.tsx';
+import { Count, Button } from './ui.tsx';
 import { openExternal } from './links.ts';
 import { artifactMeta, collectArtifacts, type ArtifactItem } from './artifacts.ts';
 
@@ -55,7 +55,7 @@ export function ArtifactsPanel({ task, events, onPreview }: { task: Task; events
             }
           }}
         >
-          {tr('Artifacts')} <span className="pcount">{items.length}</span>
+          {tr('Artifacts')} <Count>{items.length}</Count>
         </h3>
         <div className="art-grid">
           {shown.map((it) => (
