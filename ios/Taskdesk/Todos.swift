@@ -172,20 +172,16 @@ extension Store {
         }
     }
 
-    /// Deletes an own to-do. A refresh failure does not undo a successful deletion.
     func deleteTodo(_ id: String) async -> Bool {
-        guard let api else {
-            error = APIError.notPaired.localizedDescription
-            return false
-        }
+        guard let api else { return false }
         do {
             try await api.deleteTodo(id)
+            await refresh()
+            return true
         } catch {
-            self.error = error.localizedDescription
+            notice = error.localizedDescription
             return false
         }
-        await refresh()
-        return true
     }
 
     /// The live task an agent does this to-do in: in the list and not archived.
@@ -310,11 +306,6 @@ struct TodoEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let error = store.error {
-                    Section {
-                        Text(error).font(.footnote).foregroundStyle(Palette.danger)
-                    }
-                }
                 Section {
                     TextField(tr("What needs doing"), text: $text, axis: .vertical)
                     if entry?.own != nil || entry == nil {
@@ -375,9 +366,10 @@ struct TodoEditor: View {
                         }
                         if let own = e.own {
                             Button(tr("Delete"), role: .destructive) {
-                                Task { await delete(own.id) }
+                                Task {
+                                    if await store.deleteTodo(own.id) { dismiss() }
+                                }
                             }
-                            .disabled(busy)
                         }
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -458,13 +450,6 @@ struct TodoEditor: View {
         if entry?.own != nil || entry == nil { fields["notes"] = notes }
         if await store.saveTodo(entry, fields) { dismiss() }
         busy = false
-    }
-
-    private func delete(_ id: String) async {
-        busy = true
-        defer { busy = false }
-        guard await store.deleteTodo(id) else { return }
-        dismiss()
     }
 }
 

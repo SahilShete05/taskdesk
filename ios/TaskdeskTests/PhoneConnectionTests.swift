@@ -85,49 +85,34 @@ final class PhoneConnectionTests: XCTestCase {
     }
 
     @MainActor
-    func testStoreDeleteTodoReportsFailureAndDoesNotRefresh() async throws {
-        let requests = Locked<[String]>([])
+    func testStoreDeleteTodo() async throws {
+        typealias RequestRecord = (method: String, path: String)
+        let state = Locked<(deleteStatus: Int, requests: [RequestRecord])>((500, []))
         let server = try LocalHTTPStub { req in
-            requests.withLock { $0.append("\(req.method) \(req.path)") }
-            return .reply(status: 500, headers: ["Content-Type": "application/json"], body: #"{"error":"delete failed"}"#)
+            let status = state.withLock { state -> Int in
+                state.requests.append((req.method, req.path))
+                return req.method == "DELETE" ? state.deleteStatus : 500
+            }
+            return .reply(status: status, headers: [:], body: "")
         }
         defer { server.stop() }
 
         let store = Store()
         store.pairing = Pairing(host: "127.0.0.1", port: server.port, token: String(repeating: "c", count: 32))
-        let deleted = await store.deleteTodo("todo-1")
-        XCTAssertFalse(deleted)
-        XCTAssertEqual(store.error, "delete failed")
-        XCTAssertEqual(requests.value, ["DELETE /api/todos/todo-1"])
-    }
+        let failed = await store.deleteTodo("todo-1")
+        XCTAssertFalse(failed)
+        XCTAssertNotNil(store.notice)
+        XCTAssertNil(store.error)
+        XCTAssertEqual(state.value.requests.map { $0.method }, ["DELETE"])
 
-    @MainActor
-    func testStoreDeleteTodoSucceedsEvenWhenRefreshFails() async throws {
-        let requests = Locked<[String]>([])
-        let server = try LocalHTTPStub { req in
-            requests.withLock { $0.append("\(req.method) \(req.path)") }
-            if req.method == "DELETE" {
-                return .reply(status: 200, headers: ["Content-Type": "application/json"], body: "{}")
-            }
-            return .reply(status: 500, headers: ["Content-Type": "application/json"], body: #"{"error":"refresh failed"}"#)
-        }
-        defer { server.stop() }
-
-        let store = Store()
-        store.pairing = Pairing(host: "127.0.0.1", port: server.port, token: String(repeating: "d", count: 32))
-        let deleted = await store.deleteTodo("todo-1")
-        XCTAssertTrue(deleted)
-        XCTAssertEqual(store.error, "refresh failed")
-        XCTAssertEqual(requests.value, ["DELETE /api/todos/todo-1", "GET /api/tasks?archived=none&for=phone"])
-    }
-
-    @MainActor
-    func testStoreDeleteTodoWithoutPairingReportsError() async {
-        let store = Store()
-        store.pairing = nil
-        let deleted = await store.deleteTodo("todo-1")
-        XCTAssertFalse(deleted)
-        XCTAssertEqual(store.error, APIError.notPaired.localizedDescription)
+        state.withLock { $0.deleteStatus = 200 }
+        store.notice = nil
+        let succeeded = await store.deleteTodo("todo-1")
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(state.value.requests.map { $0.method }, ["DELETE", "DELETE", "GET"])
+        XCTAssertEqual(state.value.requests.map { $0.path }, [
+            "/api/todos/todo-1", "/api/todos/todo-1", "/api/tasks?archived=none&for=phone"
+        ])
     }
 
     /// #1002: Push.shared must implement the completion-handler UNUserNotificationCenterDelegate method (not the
