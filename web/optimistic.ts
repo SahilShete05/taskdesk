@@ -8,7 +8,8 @@ import { isMultiplayer, myId } from "./team.ts";
 import { isEcho, isLost, settle, type PendingMsg, type SendState } from "./unsent.ts";
 
 export type TaskPatch = Partial<Pick<Task, "status" | "pending" | "remindAt" | "remindThen" | "busy" | "title" | "workflow" | "archivedAt" | "bot">> & { deleted?: true };
-type Local = { patch: TaskPatch; at: number; seq: number };
+export type TaskMutation = { seq: number; patch: TaskPatch; at: number; state: "pending" | "succeeded" };
+type Local = { layers: TaskMutation[] };
 
 const KEEP_MS = 15_000;
 
@@ -33,7 +34,7 @@ export function localMessage(id: string, text: string, mode: "wait" | "continue"
   return { id, at: Date.now(), kind: "user", text, by: "person", mode, local: true, ...(person ? { person } : {}), ...(voice ? { voice } : {}) };
 }
 
-/** The service shows the change: the local copy can go. busy is not compared (the service sets it when the turn starts). */
+/** The service shows the change. busy is intentionally excluded: the service changes it as a turn starts/stops. */
 function shows(t: Task | undefined, p: TaskPatch): boolean {
   if (p.deleted) return !t;
   if (!t) return true;
@@ -43,6 +44,104 @@ function shows(t: Task | undefined, p: TaskPatch): boolean {
   if (p.title !== undefined && t.title !== p.title) return false;
   if (p.workflow !== undefined && !!t.workflow?.jobs.length !== !!p.workflow?.jobs.length) return false;
   return true;
+}
+
+/** Deletion is terminal; otherwise later mutations win when they write the same field. */
+export function mergeTaskPatches(layers: readonly Pick<TaskMutation, "patch">[]): TaskPatch {
+  if (layers.some((layer) => layer.patch.deleted)) return { deleted: true };
+  let out: TaskPatch = {};
+  for (const layer of layers) out = { ...out, ...layer.patch };
+  return out;
+}
+
+/** Render the current server task with its operation layers; deletion hides the task entirely. */
+export function applyTaskMutations(task: Task, layers: readonly TaskMutation[]): Task | null {
+  const patch = mergeTaskPatches(layers);
+  if (patch.deleted) return null;
+  const { deleted: _, ...fields } = patch;
+  const at = layers.reduce((max, layer) => Math.max(max, layer.at), 0);
+  return {
+    ...task,
+    ...fields,
+    remindAt: "remindAt" in fields ? fields.remindAt : task.remindAt,
+    updatedAt: Math.max(task.updatedAt, at),
+  } as Task;
+}
+
+/** Remove exactly one operation; a failed operation never removes another task mutation. */
+export function removeTaskPatch<T extends { seq: number }>(layers: readonly T[], seq: number): T[] {
+  return layers.filter((layer) => layer.seq !== seq);
+}
+
+export function startTaskMutation(layers: readonly TaskMutation[], seq: number, patch: TaskPatch, at = Date.now()): TaskMutation[] {
+  return [...layers, { seq, patch, at, state: "pending" }];
+}
+
+const patchFields = (p: TaskPatch): (keyof TaskPatch)[] => Object.keys(p) as (keyof TaskPatch)[];
+
+/** HTTP success makes this layer presentation-stable until matching server state arrives.
+ *  A newer success supersedes all older layers with the same fields; a newer failure removes
+ *  only itself, preserving any earlier successful presentation.
+ *
+ *  Same-field server ordering is not assumed: WebSocket order can differ from HTTP completion,
+ *  and each successful layer is removed only when server state actually matches that layer.
+ */
+export function succeedTaskMutation<T extends TaskMutation>(layers: readonly T[], seq: number): T[] {
+  const succeeded = layers.find((layer) => layer.seq === seq);
+  if (!succeeded) return [...layers];
+  if (succeeded.patch.deleted) return [{ ...succeeded, state: "succeeded" as const }];
+  const fields = new Set(patchFields(succeeded.patch));
+  return layers.flatMap((layer) => {
+    if (layer.seq === seq) return [{ ...layer, state: "succeeded" as const }];
+    if (layer.seq > seq || !fields.size || layer.patch.deleted) return [layer];
+    const patch = { ...layer.patch };
+    for (const field of fields) delete patch[field];
+    return Object.keys(patch).length ? [{ ...layer, patch }] : [];
+  });
+}
+
+/** Rejection removes exactly one operation. */
+export function rejectTaskMutation<T extends { seq: number }>(layers: readonly T[], seq: number): T[] {
+  return removeTaskPatch(layers, seq);
+}
+
+/** Keep pending operations until their request settles; successful operations clear when the service shows them. */
+export function reconcileTaskMutations(layers: readonly TaskMutation[], server: Task | undefined, now = Date.now()): TaskMutation[] {
+  return layers.filter((layer) => {
+    if (now - layer.at > KEEP_MS) return false;
+    if (layer.state !== "succeeded") return true;
+    return !shows(server, layer.patch);
+  });
+}
+
+export type TaskMutationAction =
+  | { type: "start"; layer: TaskMutation }
+  | { type: "succeed"; seq: number }
+  | { type: "reject"; seq: number };
+
+export function updateTaskMutations(layers: readonly TaskMutation[], action: TaskMutationAction): TaskMutation[] {
+  if (action.type === "start") return [...layers, action.layer];
+  if (action.type === "succeed") return succeedTaskMutation(layers, action.seq);
+  return rejectTaskMutation(layers, action.seq);
+}
+
+/** Production mutation lifecycle. HTTP outcome is handled separately from server reconciliation. */
+export async function runTaskMutation<T>(
+  seq: number,
+  patch: TaskPatch,
+  at: number,
+  call: () => Promise<T>,
+  update: (action: TaskMutationAction) => void,
+): Promise<T> {
+  update({ type: "start", layer: { seq, patch, at, state: "pending" } });
+  try {
+    const result = await call();
+    update({ type: "succeed", seq });
+    return result;
+  } catch (e) {
+    update({ type: "reject", seq });
+    throw e;
+  }
 }
 
 /** IDs of optimistically added tasks the service does not list yet (per-task fetches wait for creation). */
@@ -63,25 +162,37 @@ export function useOptimisticTasks(server: Task[]) {
     setAdded((list) => (list.some((t) => server.some((s) => s.id === t.id)) ? list.filter((t) => !server.some((s) => s.id === t.id)) : list));
   }, [server]);
 
-  // Drop local changes the service shows, and old ones.
+  // Reconcile when either the server snapshot or a mutation layer changes.
   useEffect(() => {
     setLocal((all) => {
       const now = Date.now();
       let changed = false;
       const next = { ...all };
       for (const [id, l] of Object.entries(all)) {
-        if (now - l.at > KEEP_MS || shows(server.find((t) => t.id === id), l.patch)) {
-          delete next[id];
-          changed = true;
-        }
+        const layers = reconcileTaskMutations(l.layers, server.find((t) => t.id === id), now);
+        if (layers.length !== l.layers.length) changed = true;
+        if (layers.length) next[id] = { layers };
+        else delete next[id];
       }
       return changed ? next : all;
     });
-  }, [server]);
+  }, [server, local]);
   useEffect(() => {
     const ids = Object.keys(local);
     if (!ids.length) return;
-    const t = setTimeout(() => setLocal((all) => Object.fromEntries(Object.entries(all).filter(([, l]) => Date.now() - l.at <= KEEP_MS))), KEEP_MS + 100);
+    const now = Date.now();
+    const nextExpiry = Math.min(...Object.values(local).flatMap((l) => l.layers.map((layer) => layer.at + KEEP_MS + 1)));
+    const t = setTimeout(() => setLocal((all) => {
+      const now = Date.now();
+      const next: Record<string, Local> = {};
+      let changed = false;
+      for (const [id, l] of Object.entries(all)) {
+        const layers = l.layers.filter((layer) => now - layer.at <= KEEP_MS);
+        if (layers.length !== l.layers.length) changed = true;
+        if (layers.length) next[id] = { layers };
+      }
+      return changed ? next : all;
+    }), Math.max(0, nextExpiry - now));
     return () => clearTimeout(t);
   }, [local]);
 
@@ -92,9 +203,9 @@ export function useOptimisticTasks(server: Task[]) {
     for (const t of server) {
       const l = local[t.id];
       if (!l) out.push(t);
-      else if (!l.patch.deleted) {
-        const { deleted: _, ...p } = l.patch;
-        out.push({ ...t, ...p, remindAt: "remindAt" in p ? p.remindAt : t.remindAt, updatedAt: Math.max(t.updatedAt, l.at) } as Task);
+      else {
+        const projected = applyTaskMutations(t, l.layers);
+        if (projected) out.push(projected);
       }
     }
     return out;
@@ -104,18 +215,19 @@ export function useOptimisticTasks(server: Task[]) {
   const mutate = useCallback(async <T,>(id: string, patch: TaskPatch, call: () => Promise<T>): Promise<T> => {
     if (isViewOnly()) throw new Error(VIEW_ONLY);
     const mine = ++seq.current;
-    setLocal((all) => ({ ...all, [id]: { patch: { ...all[id]?.patch, ...patch }, at: Date.now(), seq: mine } }));
-    try {
-      return await call();
-    } catch (e) {
+    const at = Date.now();
+    return runTaskMutation(mine, patch, at, call, (action) => {
       setLocal((all) => {
-        if (all[id]?.seq !== mine) return all;
-        const next = { ...all };
-        delete next[id];
-        return next;
+        const l = all[id];
+        const layers = updateTaskMutations(l?.layers ?? [], action);
+        if (!layers.length) {
+          const next = { ...all };
+          delete next[id];
+          return next;
+        }
+        return { ...all, [id]: { layers } };
       });
-      throw e;
-    }
+    });
   }, []);
 
   /** Show a new task now, create it in the background; a failed call takes it out again and throws. */
