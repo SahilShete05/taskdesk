@@ -22,6 +22,7 @@ import { downloadPercent, formatSize, shownRole, speechLanguageChoices } from ".
 import { langCursor, langList, suggestLangs, type LangRow } from "./langsearch.ts";
 import { installLive, liveLocale, liveStatus, loadLiveLanguage, localRecognition, readLiveLanguage, saveLiveLanguage, type LiveLanguage, type LiveStatus } from "./livetext.ts";
 import { DEFAULT_MIC, dropEntry, firstMic, loadOrder, mergeOrder, moveEntry, realInputs, saveOrder, type Mic } from "./mics.ts";
+import { saveDraft } from "./voice-settings-draft.ts";
 
 const GrokMark = () => (
   // design-lint: allow (the Grok brand mark, from lobehub/lobe-icons, MIT)
@@ -98,7 +99,7 @@ export function VoicePage({ flash, server, top }: { flash: (text: string) => voi
 
   const current = useRef(s);
   current.current = s;
-  const save = async (patch: Partial<SpeechPrefs>) => {
+  const save = async (patch: Partial<SpeechPrefs>): Promise<boolean> => {
     // Undo (Z): the same keys back to what they were before this click.
     const before = current.current?.prefs;
     if (before) {
@@ -109,8 +110,10 @@ export function VoicePage({ flash, server, top }: { flash: (text: string) => voi
       await api.speechPrefs(patch);
       await load();
       window.dispatchEvent(new Event(VOICE_SETTING));
+      return true;
     } catch (e) {
       flash((e as Error).message);
+      return false;
     }
   };
   const useModel = async (id: string) => {
@@ -589,7 +592,7 @@ function Toggle({ on, label, onChange }: { on: boolean; label: string; onChange:
   return <Switch aria-label={label} checked={on} onCheckedChange={onChange} />;
 }
 
-function CloudRows({ s, p, cloud, save, reload, flash }: { s: SpeechStatus; p: SpeechPrefs; cloud: SpeechStatus["cloud"][number]; save: (patch: Partial<SpeechPrefs>) => Promise<void>; reload: () => Promise<unknown>; flash: (t: string) => void }) {
+function CloudRows({ s, p, cloud, save, reload, flash }: { s: SpeechStatus; p: SpeechPrefs; cloud: SpeechStatus["cloud"][number]; save: (patch: Partial<SpeechPrefs>) => Promise<boolean>; reload: () => Promise<unknown>; flash: (t: string) => void }) {
   const tr = useT();
   const [url, setUrl] = useState(p.cloud?.url ?? "");
   const [open, setOpen] = useState(false);
@@ -855,7 +858,7 @@ function TestRow({ onMac, cleanup }: { onMac: boolean; cleanup: boolean }) {
 
 /** The languages you speak. None picked: only the app's language. One: always transcribed as that language. Several:
  *  the engine detects which of them you speak. */
-function Languages({ s, save }: { s: SpeechStatus; save: (patch: Partial<SpeechPrefs>) => Promise<void> }) {
+function Languages({ s, save }: { s: SpeechStatus; save: (patch: Partial<SpeechPrefs>) => Promise<boolean> }) {
   const tr = useT();
   const [lang] = useLang();
   const names = new Intl.DisplayNames([langLocale(lang)], { type: "language" });
@@ -997,7 +1000,7 @@ function LanguageAdd({ offered, added, nameOf, add }: { offered: string[]; /** a
   );
 }
 
-function Dictionary({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPrefs>) => Promise<void> }) {
+function Dictionary({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPrefs>) => Promise<boolean> }) {
   const tr = useT();
   const [term, setTerm] = useState("");
   const add = () => {
@@ -1005,9 +1008,8 @@ function Dictionary({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechP
     if (!t) return setTerm("");
     const existing = p.words.find((w) => w.term.toLowerCase() === t.toLowerCase());
     if (existing && !existing.learned && existing.term === t) return setTerm("");
-    setTerm("");
     const rest = p.words.filter((w) => w.term.toLowerCase() !== t.toLowerCase());
-    void save({ words: [...rest, { term: t, aliases: existing?.aliases ?? [] }] });
+    void saveDraft(() => save({ words: [...rest, { term: t, aliases: existing?.aliases ?? [] }] }), () => setTerm(""));
   };
   return (
     <SetGroup>
@@ -1046,7 +1048,7 @@ function Dictionary({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechP
   );
 }
 
-function Snippets({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPrefs>) => Promise<void> }) {
+function Snippets({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPrefs>) => Promise<boolean> }) {
   const tr = useT();
   const [cue, setCue] = useState("");
   const [text, setText] = useState("");
@@ -1055,10 +1057,11 @@ function Snippets({ p, save }: { p: SpeechPrefs; save: (patch: Partial<SpeechPre
     const c = cue.replace(/\s+/g, " ").trim();
     const t = text.trim();
     if (c.length < 2 || !t) return;
-    setCue("");
-    setText("");
     const next = [...snippets.filter((s) => s.cue.toLowerCase() !== c.toLowerCase()), { cue: c, text: t }].sort((a, b) => a.cue.localeCompare(b.cue));
-    void save({ snippets: next });
+    void saveDraft(() => save({ snippets: next }), () => {
+      setCue("");
+      setText("");
+    });
   };
   return (
     <SetGroup>
